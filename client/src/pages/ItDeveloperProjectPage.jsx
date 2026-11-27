@@ -9,12 +9,24 @@ export default function ItDeveloperProjectPage() {
   const [project, setProject] = useState(null);
   const [deliverables, setDeliverables] = useState([]);
   const [maintenanceLogs, setMaintenanceLogs] = useState([]);
+  const [milestones, setMilestones] = useState([]);
+  const [environments, setEnvironments] = useState([]);
   const [developers, setDevelopers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   const [form, setForm] = useState({});
+  const [milestoneForm, setMilestoneForm] = useState({ title: '', phase: 'development', due_date: '' });
+  const [envForm, setEnvForm] = useState({
+    env_type: 'hosting_server',
+    label: '',
+    provider_name: '',
+    endpoint_url: '',
+    access_identifier: '',
+    renewal_date: '',
+    notes: '',
+  });
   const [delivForm, setDelivForm] = useState({
     title: '',
     deliverable_type: 'deployment',
@@ -45,6 +57,8 @@ export default function ItDeveloperProjectPage() {
       });
       setDeliverables(res.deliverables || []);
       setMaintenanceLogs(res.maintenance_logs || []);
+      setMilestones(res.milestones || []);
+      setEnvironments(res.environments || []);
       setDevelopers(res.developers || []);
     } catch (err) {
       setFeedback({ type: 'danger', text: err.message });
@@ -136,6 +150,97 @@ export default function ItDeveloperProjectPage() {
     }
   };
 
+  const handleAddMilestone = async (e) => {
+    e.preventDefault();
+    if (!milestoneForm.title.trim()) return;
+    setSaving(true);
+    try {
+      await apiFetch(`/it-developers/projects/${id}/milestones`, {
+        method: 'POST',
+        body: milestoneForm,
+      });
+      setMilestoneForm({ title: '', phase: 'development', due_date: '' });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAutoSplitRequirements = async () => {
+    setSaving(true);
+    try {
+      const res = await apiFetch(`/it-developers/projects/${id}/milestones`, {
+        method: 'POST',
+        body: { split_from_requirements: true },
+      });
+      setFeedback({ type: 'success', text: `Generated ${(res.milestones || []).length} requirement checklist items.` });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMilestoneStatus = async (ms, nextStatus) => {
+    try {
+      await apiFetch(`/it-developers/milestones/${ms.id}`, {
+        method: 'PUT',
+        body: { status: nextStatus },
+      });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    }
+  };
+
+  const handleDeleteMilestone = async (msId) => {
+    try {
+      await apiFetch(`/it-developers/milestones/${msId}`, { method: 'DELETE' });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    }
+  };
+
+  const handleAddEnvironment = async (e) => {
+    e.preventDefault();
+    if (!envForm.label.trim()) return;
+    setSaving(true);
+    try {
+      await apiFetch(`/it-developers/projects/${id}/environments`, {
+        method: 'POST',
+        body: envForm,
+      });
+      setEnvForm({
+        env_type: 'hosting_server',
+        label: '',
+        provider_name: '',
+        endpoint_url: '',
+        access_identifier: '',
+        renewal_date: '',
+        notes: '',
+      });
+      setFeedback({ type: 'success', text: 'Technical asset / environment record added.' });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteEnvironment = async (envId) => {
+    try {
+      await apiFetch(`/it-developers/environments/${envId}`, { method: 'DELETE' });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    }
+  };
+
   if (loading) {
     return (
       <Layout title="Loading IT Project...">
@@ -155,6 +260,8 @@ export default function ItDeveloperProjectPage() {
 
   const tm = TRACK_META[project.service_track] || TRACK_META.web_developer;
   const dbadge = DELIVERY_BADGE[project.delivery_status] || DELIVERY_BADGE.intake;
+  const doneCount = milestones.filter((m) => m.status === 'done').length;
+  const progressPct = milestones.length > 0 ? Math.round((doneCount / milestones.length) * 100) : 0;
 
   return (
     <Layout title={`${project.project_code} — ${project.business_name}`}>
@@ -175,6 +282,11 @@ export default function ItDeveloperProjectPage() {
             {project.project_code} · Business: <strong>{project.business_name}</strong> · Client: {project.client_name}
             {project.sales_project_code ? ` · Linked Sales Project: ${project.sales_project_code}` : ''}
           </div>
+        </div>
+        <div className="d-flex gap-2">
+          <button type="button" onClick={() => window.print()} className="btn btn-sm btn-outline-dark">
+            <i className="bi bi-printer me-1" /> Print Handover & AMC Sheet
+          </button>
         </div>
       </div>
 
@@ -390,10 +502,231 @@ export default function ItDeveloperProjectPage() {
               </div>
             </form>
           </div>
+
+          {/* Requirement Milestones & Delivery Progress */}
+          <div className="zippy-card bg-body p-4 mt-4">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 className="fw-bold mb-0">
+                  <i className="bi bi-list-check text-primary me-2" />
+                  Requirement Checklist & Milestones
+                </h5>
+                <div className="text-secondary small">
+                  {doneCount} of {milestones.length} completed ({progressPct}%)
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-primary"
+                onClick={handleAutoSplitRequirements}
+                disabled={saving}
+                title="Splits lines from Total Requirements above into trackable tasks"
+              >
+                <i className="bi bi-magic me-1" /> Auto-Split Requirements
+              </button>
+            </div>
+
+            {milestones.length > 0 && (
+              <div className="progress mb-3" style={{ height: '8px' }}>
+                <div
+                  className="progress-bar bg-success"
+                  role="progressbar"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            )}
+
+            <form onSubmit={handleAddMilestone} className="row g-2 mb-3">
+              <div className="col-md-6">
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Add requirement / sprint milestone *"
+                  value={milestoneForm.title}
+                  onChange={(e) => setMilestoneForm({ ...milestoneForm, title: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <select
+                  className="form-select form-select-sm"
+                  value={milestoneForm.phase}
+                  onChange={(e) => setMilestoneForm({ ...milestoneForm, phase: e.target.value })}
+                >
+                  <option value="planning">Planning</option>
+                  <option value="design">UI / Design</option>
+                  <option value="development">Development</option>
+                  <option value="testing">Testing / QA</option>
+                  <option value="deployment">Deployment</option>
+                  <option value="handover">Handover</option>
+                </select>
+              </div>
+              <div className="col-md-3 d-grid">
+                <button type="submit" className="btn btn-sm btn-primary" disabled={saving}>
+                  + Add Task
+                </button>
+              </div>
+            </form>
+
+            {milestones.length === 0 ? (
+              <div className="text-secondary small text-center py-2">
+                No milestones yet. Add tasks manually or click &ldquo;Auto-Split Requirements&rdquo;.
+              </div>
+            ) : (
+              <div className="d-flex flex-column gap-2">
+                {milestones.map((ms) => (
+                  <div
+                    key={ms.id}
+                    className="d-flex justify-content-between align-items-center p-2 rounded-3 border bg-body-tertiary small gap-2"
+                  >
+                    <div className="d-flex align-items-center gap-2 min-w-0">
+                      <span className={`badge ${ms.status === 'done' ? 'bg-success' : ms.status === 'in_progress' ? 'bg-primary' : 'bg-secondary'}`}>
+                        {ms.phase}
+                      </span>
+                      <span className={ms.status === 'done' ? 'text-decoration-line-through text-secondary' : 'fw-semibold'}>
+                        {ms.title}
+                      </span>
+                    </div>
+                    <div className="d-flex align-items-center gap-1 flex-shrink-0">
+                      <select
+                        className="form-select form-select-sm py-0"
+                        style={{ width: '122px', fontSize: '.78rem' }}
+                        value={ms.status}
+                        onChange={(e) => handleMilestoneStatus(ms, e.target.value)}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="done">Done</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger py-0 px-2"
+                        onClick={() => handleDeleteMilestone(ms.id)}
+                        title="Remove milestone"
+                      >
+                        <i className="bi bi-trash" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Column 2: Deliverables Submission & Maintenance Service Tickets */}
+        {/* Column 2: Environments, Deliverables Submission & Maintenance Service Tickets */}
         <div className="col-lg-5 d-flex flex-column gap-4">
+          {/* Client Technical Environments & Renewal Tracker */}
+          <div className="zippy-card bg-body p-4">
+            <h5 className="fw-bold mb-3">
+              <i className="bi bi-hdd-network-fill text-info me-2" />
+              Technical Environments & Renewal Assets
+            </h5>
+            <form onSubmit={handleAddEnvironment} className="row g-2 mb-3">
+              <div className="col-md-5">
+                <select
+                  className="form-select form-select-sm"
+                  value={envForm.env_type}
+                  onChange={(e) => setEnvForm({ ...envForm, env_type: e.target.value })}
+                >
+                  <option value="domain_dns">Domain / DNS</option>
+                  <option value="hosting_server">Hosting / Cloud Server</option>
+                  <option value="database">Database</option>
+                  <option value="play_store">Google Play Store</option>
+                  <option value="app_store">Apple App Store</option>
+                  <option value="whatsapp_waba">WhatsApp Cloud / WABA</option>
+                  <option value="llm_webhook">AI Model / Webhook API</option>
+                  <option value="admin_panel">Admin Portal</option>
+                  <option value="other">Other Asset</option>
+                </select>
+              </div>
+              <div className="col-md-7">
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Asset label (e.g., Production VPS / Play Console) *"
+                  value={envForm.label}
+                  onChange={(e) => setEnvForm({ ...envForm, label: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="col-md-6">
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Provider (Hostinger, AWS, Meta...)"
+                  value={envForm.provider_name}
+                  onChange={(e) => setEnvForm({ ...envForm, provider_name: e.target.value })}
+                />
+              </div>
+              <div className="col-md-6">
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  title="Renewal / Expiry Date"
+                  value={envForm.renewal_date}
+                  onChange={(e) => setEnvForm({ ...envForm, renewal_date: e.target.value })}
+                />
+              </div>
+              <div className="col-md-6">
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Endpoint URL / Package ID"
+                  value={envForm.endpoint_url}
+                  onChange={(e) => setEnvForm({ ...envForm, endpoint_url: e.target.value })}
+                />
+              </div>
+              <div className="col-md-6">
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Account / Vault Reference ID"
+                  value={envForm.access_identifier}
+                  onChange={(e) => setEnvForm({ ...envForm, access_identifier: e.target.value })}
+                />
+              </div>
+              <div className="col-12 d-flex justify-content-end">
+                <button type="submit" className="btn btn-sm btn-outline-info fw-semibold" disabled={saving}>
+                  + Save Environment Asset
+                </button>
+              </div>
+            </form>
+
+            {environments.length === 0 ? (
+              <div className="text-secondary small text-center py-2">
+                No hosting, domain, app store, or AI endpoint assets recorded yet.
+              </div>
+            ) : (
+              <div className="d-flex flex-column gap-2">
+                {environments.map((env) => (
+                  <div key={env.id} className="p-2 rounded-3 border bg-body-tertiary small d-flex justify-content-between align-items-start gap-2">
+                    <div className="min-w-0">
+                      <div className="fw-semibold">
+                        <span className="badge bg-info-subtle text-info me-1">{env.env_type}</span>
+                        {env.label}
+                      </div>
+                      <div className="text-secondary text-truncate">
+                        {[env.provider_name, env.access_identifier, env.endpoint_url].filter(Boolean).join(' · ')}
+                      </div>
+                      {env.renewal_date && (
+                        <div className="text-warning-emphasis" style={{ fontSize: '.75rem' }}>
+                          Renewal: {String(env.renewal_date).slice(0, 10)}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger py-0 px-2"
+                      onClick={() => handleDeleteEnvironment(env.id)}
+                    >
+                      <i className="bi bi-x-lg" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           {/* Submit Project Deliverable */}
           <div className="zippy-card bg-body p-4">
             <h5 className="fw-bold mb-3">

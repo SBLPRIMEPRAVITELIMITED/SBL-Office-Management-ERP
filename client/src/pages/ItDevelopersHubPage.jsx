@@ -272,7 +272,12 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         <div className="col-6 col-lg-3">
           <div className="zippy-card bg-body p-3">
             <div className="text-secondary small">Open Maintenance Tickets</div>
-            <div className="fs-4 fw-bold text-warning">{stats.open_tickets || 0}</div>
+            <div className="d-flex align-items-baseline justify-content-between">
+              <div className="fs-4 fw-bold text-warning">{stats.open_tickets || 0}</div>
+              {stats.upcoming_renewals > 0 && (
+                <span className="badge bg-danger-subtle text-danger">{stats.upcoming_renewals} AMC Due &lt;30d</span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -566,6 +571,19 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                       <td>
                         <div className="fw-semibold">{p.project_title}</div>
                         <div className="text-secondary small">{p.project_code}</div>
+                        {p.milestones_total > 0 && (
+                          <div className="mt-1" style={{ maxWidth: '150px' }}>
+                            <div className="progress" style={{ height: '5px' }}>
+                              <div
+                                className="progress-bar bg-success"
+                                style={{ width: `${Math.round((p.milestones_done / p.milestones_total) * 100)}%` }}
+                              />
+                            </div>
+                            <div className="text-secondary" style={{ fontSize: '.7rem' }}>
+                              {p.milestones_done}/{p.milestones_total} milestones
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>

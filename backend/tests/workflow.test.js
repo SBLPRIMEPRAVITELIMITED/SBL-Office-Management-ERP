@@ -449,5 +449,41 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(dashWeb.status, 200);
     assert.equal(dashWeb.json.projects.length, 1);
     assert.equal(dashWeb.json.projects[0].business_name, 'Sri Sai Textiles Pvt Ltd');
+
+    // Auto-split requirements into trackable milestones and complete first milestone
+    const splitRes = await req(`/api/v1/it-developers/projects/${projectId}/milestones`, {
+      method: 'POST',
+      cookie: webCookie,
+      body: { split_from_requirements: true },
+    });
+    assert.equal(splitRes.status, 201);
+    assert.equal(splitRes.json.milestones.length, 4);
+
+    const msDone = await req(`/api/v1/it-developers/milestones/${splitRes.json.milestones[0].id}`, {
+      method: 'PUT',
+      cookie: webCookie,
+      body: { status: 'done' },
+    });
+    assert.equal(msDone.status, 200);
+    assert.equal(msDone.json.milestone.status, 'done');
+
+    // Save hosting / domain technical environment record
+    const envRes = await req(`/api/v1/it-developers/projects/${projectId}/environments`, {
+      method: 'POST',
+      cookie: webCookie,
+      body: {
+        env_type: 'hosting_server',
+        label: 'Production Cloud VPS',
+        provider_name: 'Hostinger',
+        endpoint_url: 'https://srisaitextiles.example.com',
+        renewal_date: '2027-03-31',
+      },
+    });
+    assert.equal(envRes.status, 201);
+
+    const detail = await req(`/api/v1/it-developers/projects/${projectId}`, { cookie: webCookie });
+    assert.equal(detail.status, 200);
+    assert.equal(detail.json.milestones.length, 4);
+    assert.equal(detail.json.environments.length, 1);
   });
 });

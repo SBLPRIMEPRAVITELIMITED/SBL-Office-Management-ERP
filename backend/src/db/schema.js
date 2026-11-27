@@ -595,6 +595,33 @@ const TABLES_DDL = [
     FOREIGN KEY (it_project_id) REFERENCES it_projects(id) ON DELETE CASCADE,
     FOREIGN KEY (developer_id) REFERENCES users(id) ON DELETE SET NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS it_project_milestones (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    it_project_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(220) NOT NULL,
+    phase VARCHAR(60) NOT NULL DEFAULT 'development',
+    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    due_date DATE NULL,
+    completed_at DATETIME NULL,
+    sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (it_project_id) REFERENCES it_projects(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS it_project_environments (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    it_project_id BIGINT UNSIGNED NOT NULL,
+    env_type VARCHAR(50) NOT NULL,
+    label VARCHAR(160) NOT NULL,
+    endpoint_url VARCHAR(500) NULL,
+    access_identifier VARCHAR(200) NULL,
+    provider_name VARCHAR(150) NULL,
+    renewal_date DATE NULL,
+    notes TEXT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (it_project_id) REFERENCES it_projects(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 export async function runSchemaMigrations() {

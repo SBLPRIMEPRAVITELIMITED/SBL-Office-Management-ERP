@@ -23,6 +23,18 @@ const VALID_DELIVERY_STATUSES = [
 const VALID_MAINTENANCE_PLANS = ['none', 'monthly', 'quarterly', 'annual', 'on_demand'];
 const VALID_MAINTENANCE_STATUSES = ['inactive', 'active', 'paused', 'expired'];
 const VALID_TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
+const VALID_MILESTONE_STATUSES = ['pending', 'in_progress', 'done'];
+const VALID_ENV_TYPES = [
+  'domain_dns',
+  'hosting_server',
+  'database',
+  'play_store',
+  'app_store',
+  'whatsapp_waba',
+  'llm_webhook',
+  'admin_panel',
+  'other',
+];
 
 const IT_DEV_GUARD = [
   authenticate,
@@ -83,14 +95,16 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
                 u.name AS developer_name,
                 u.email AS developer_email,
                 (SELECT COUNT(*) FROM it_project_deliverables d WHERE d.it_project_id = p.id) AS deliverables_count,
-                (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = p.id AND m.status IN ('open', 'in_progress')) AS open_tickets_count
+                (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = p.id AND m.status IN ('open', 'in_progress')) AS open_tickets_count,
+                (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = p.id) AS milestones_total,
+                (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = p.id AND ms.status = 'done') AS milestones_done
          FROM it_projects p
          LEFT JOIN users u ON u.id = p.assigned_developer_id
          WHERE ${where.join(' AND ')}
          ORDER BY p.updated_at DESC, p.id DESC`,
         params
       ),
-      db.query('SELECT service_track, delivery_status, maintenance_status FROM it_projects'),
+      db.query('SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date FROM it_projects'),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
       db.query(
         `SELECT p.id, p.project_code, p.project_name, p.confirmed_at,
@@ -108,6 +122,9 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       listItDevelopers(db),
     ]);
 
+    const in30Days = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+    const todayStr = new Date().toISOString().slice(0, 10);
+
     const stats = {
       total: allStatsRows.length,
       web_developer: allStatsRows.filter((r) => r.service_track === 'web_developer').length,
@@ -117,6 +134,11 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       submitted: allStatsRows.filter((r) => ['submitted_delivered', 'maintenance_active', 'completed'].includes(r.delivery_status)).length,
       active_maintenance: allStatsRows.filter((r) => r.maintenance_status === 'active').length,
       open_tickets: Number(openTicketsRow?.cnt || 0),
+      upcoming_renewals: allStatsRows.filter((r) => {
+        if (!r.maintenance_renewal_date || r.maintenance_status !== 'active') return false;
+        const d = String(r.maintenance_renewal_date).slice(0, 10);
+        return d >= todayStr && d <= in30Days;
+      }).length,
     };
 
     res.json({
@@ -255,7 +277,7 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
     );
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
 
-    const [deliverables, maintenanceLogs, developers] = await Promise.all([
+    const [deliverables, maintenanceLogs, milestones, environments, developers] = await Promise.all([
       db.query(
         `SELECT d.*, u.name AS submitted_by_name
          FROM it_project_deliverables d
@@ -272,10 +294,22 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
          ORDER BY m.logged_at DESC, m.id DESC`,
         [project.id]
       ),
+      db.query(
+        `SELECT * FROM it_project_milestones
+         WHERE it_project_id = ?
+         ORDER BY sort_order ASC, id ASC`,
+        [project.id]
+      ),
+      db.query(
+        `SELECT * FROM it_project_environments
+         WHERE it_project_id = ?
+         ORDER BY id DESC`,
+        [project.id]
+      ),
       listItDevelopers(db),
     ]);
 
-    res.json({ project, deliverables, maintenance_logs: maintenanceLogs, developers });
+    res.json({ project, deliverables, maintenance_logs: maintenanceLogs, milestones, environments, developers });
   } catch (err) {
     next(err);
   }
@@ -471,6 +505,140 @@ router.put('/maintenance/:logId', ...IT_DEV_GUARD, async (req, res, next) => {
     );
 
     res.json({ log: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/projects/:id/milestones', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
+    if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+
+    const { title, phase = 'development', due_date: dueDate = null, split_from_requirements: splitFromReq = false } = req.body;
+    const now = nowSql();
+
+    if (splitFromReq) {
+      const existingCountRow = await db.queryOne('SELECT COUNT(*) AS cnt FROM it_project_milestones WHERE it_project_id = ?', [project.id]);
+      let order = Number(existingCountRow?.cnt || 0);
+      const rawLines = String(project.total_requirements || '')
+        .split(/[\n,;]+/)
+        .map((s) => s.replace(/^[-*\d.)\s]+/, '').trim())
+        .filter((s) => s.length >= 3);
+
+      const created = [];
+      for (const line of rawLines.slice(0, 25)) {
+        order += 1;
+        const ins = await db.execute(
+          `INSERT INTO it_project_milestones (it_project_id, title, phase, status, sort_order, created_at)
+           VALUES (?, ?, 'development', 'pending', ?, ?)`,
+          [project.id, line.slice(0, 210), order, now]
+        );
+        created.push(await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [ins.insertId]));
+      }
+      await db.execute('UPDATE it_projects SET updated_at = ? WHERE id = ?', [now, project.id]);
+      return res.status(201).json({ milestones: created });
+    }
+
+    if (!title?.trim()) return res.status(400).json({ error: 'Milestone title is required.' });
+
+    const orderRow = await db.queryOne('SELECT COALESCE(MAX(sort_order), 0) AS max_ord FROM it_project_milestones WHERE it_project_id = ?', [project.id]);
+    const nextOrder = Number(orderRow?.max_ord || 0) + 1;
+    const ins = await db.execute(
+      `INSERT INTO it_project_milestones (it_project_id, title, phase, status, due_date, sort_order, created_at)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
+      [project.id, title.trim(), phase || 'development', dueDate || null, nextOrder, now]
+    );
+    await db.execute('UPDATE it_projects SET updated_at = ? WHERE id = ?', [now, project.id]);
+    const milestone = await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [ins.insertId]);
+    res.status(201).json({ milestone });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/milestones/:milestoneId', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const existing = await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [req.params.milestoneId]);
+    if (!existing) return res.status(404).json({ error: 'Milestone not found.' });
+
+    const safeStatus = req.body.status && VALID_MILESTONE_STATUSES.includes(req.body.status) ? req.body.status : existing.status;
+    const now = nowSql();
+    const completedAt = safeStatus === 'done' ? existing.completed_at || now : null;
+
+    await db.execute(
+      `UPDATE it_project_milestones SET title = ?, phase = ?, status = ?, due_date = ?, completed_at = ? WHERE id = ?`,
+      [
+        req.body.title?.trim() || existing.title,
+        req.body.phase || existing.phase,
+        safeStatus,
+        req.body.due_date !== undefined ? (req.body.due_date || null) : existing.due_date,
+        completedAt,
+        existing.id,
+      ]
+    );
+    await db.execute('UPDATE it_projects SET updated_at = ? WHERE id = ?', [now, existing.it_project_id]);
+    const updated = await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [existing.id]);
+    res.json({ milestone: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/milestones/:milestoneId', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const existing = await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [req.params.milestoneId]);
+    if (!existing) return res.status(404).json({ error: 'Milestone not found.' });
+    await db.execute('DELETE FROM it_project_milestones WHERE id = ?', [existing.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/projects/:id/environments', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
+    if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+
+    const {
+      env_type: envType = 'other',
+      label,
+      endpoint_url: endpointUrl = null,
+      access_identifier: accessIdentifier = null,
+      provider_name: providerName = null,
+      renewal_date: renewalDate = null,
+      notes = null,
+    } = req.body;
+
+    if (!label?.trim()) return res.status(400).json({ error: 'Environment label is required.' });
+    const safeType = VALID_ENV_TYPES.includes(envType) ? envType : 'other';
+    const now = nowSql();
+
+    const ins = await db.execute(
+      `INSERT INTO it_project_environments (it_project_id, env_type, label, endpoint_url, access_identifier, provider_name, renewal_date, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [project.id, safeType, label.trim(), endpointUrl || null, accessIdentifier || null, providerName || null, renewalDate || null, notes || null, now]
+    );
+    await db.execute('UPDATE it_projects SET updated_at = ? WHERE id = ?', [now, project.id]);
+    const environment = await db.queryOne('SELECT * FROM it_project_environments WHERE id = ?', [ins.insertId]);
+    res.status(201).json({ environment });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/environments/:envId', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const existing = await db.queryOne('SELECT * FROM it_project_environments WHERE id = ?', [req.params.envId]);
+    if (!existing) return res.status(404).json({ error: 'Environment entry not found.' });
+    await db.execute('DELETE FROM it_project_environments WHERE id = ?', [existing.id]);
+    res.json({ deleted: true });
   } catch (err) {
     next(err);
   }
