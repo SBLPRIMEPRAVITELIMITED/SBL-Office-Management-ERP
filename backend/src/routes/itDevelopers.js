@@ -94,7 +94,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
       db.query(
         `SELECT p.id, p.project_code, p.project_name, p.confirmed_at,
-                l.customer_name, l.phone_e164, l.email, l.requirement_summary, l.additional_requirements,
+                l.customer_name, l.phone_e164, l.email, l.requirements_summary AS requirement_summary,
                 m.code AS model_code, m.name AS model_name
          FROM projects p
          JOIN leads l ON l.id = p.lead_id

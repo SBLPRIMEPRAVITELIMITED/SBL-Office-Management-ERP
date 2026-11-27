@@ -438,5 +438,16 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(summary.json.summary.it_developers.app, 1);
     assert.equal(summary.json.summary.it_developers.ai_agent, 1);
     assert.equal(summary.json.summary.it_developers.open_maintenance, 0);
+
+    // Dashboard endpoint works for each track and returns won candidates + developers
+    const dashAll = await req('/api/v1/it-developers/dashboard', { cookie: webCookie });
+    assert.equal(dashAll.status, 200);
+    assert.equal(dashAll.json.projects.length, 3);
+    assert.ok(dashAll.json.developers.length >= 3);
+
+    const dashWeb = await req('/api/v1/it-developers/dashboard?track=web_developer', { cookie: webCookie });
+    assert.equal(dashWeb.status, 200);
+    assert.equal(dashWeb.json.projects.length, 1);
+    assert.equal(dashWeb.json.projects[0].business_name, 'Sri Sai Textiles Pvt Ltd');
   });
 });
