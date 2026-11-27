@@ -125,14 +125,14 @@ const LEAD_SOURCES = [
 ];
 
 const STAFF = [
-  ['Zippy CEO', 'ceo@zippyenterprises.in', '+919000000001', 'ceo', 'ZIP-EMP-001', 'Executive', 'Chief Executive Officer', 0, 0],
-  ['Marketing Manager', 'marketing.manager@zippyenterprises.in', '+919000000002', 'digital_marketing_manager', 'ZIP-EMP-002', 'Digital Marketing', 'Digital Marketing Manager', 0, 0],
-  ['Marketing Specialist', 'marketing@zippyenterprises.in', '+919000000003', 'digital_marketing_employee', 'ZIP-EMP-003', 'Digital Marketing', 'Performance Marketer', 0, 0],
-  ['Sales Manager', 'sales.manager@zippyenterprises.in', '+919000000004', 'sales_manager', 'ZIP-EMP-004', 'Sales', 'Sales Operations Manager', 1, 0],
-  ['Telecaller Team Member', 'telecaller@zippyenterprises.in', '+919000000005', 'sales_telecaller', 'ZIP-EMP-005', 'Sales Calling', 'Sales Telecaller', 1, 0],
-  ['Sales Executive', 'sales.exec@zippyenterprises.in', '+919000000006', 'sales_executive', 'ZIP-EMP-006', 'Sales', 'Senior Sales Executive', 0, 0],
-  ['Lead Software Developer', 'developer@zippyenterprises.in', '+919000000007', 'developer', 'ZIP-EMP-007', 'Engineering', 'Senior Solution Developer', 0, 1],
-  ['Finance Officer', 'finance@zippyenterprises.in', '+919000000008', 'finance_employee', 'ZIP-EMP-008', 'Finance', 'Accounts & Finance Executive', 0, 0],
+  ['Zippy CEO', 'zippyenterprises26@gmail.com', '+919000000001', 'ceo', 'ZIP-EMP-001', 'Executive', 'Chief Executive Officer', 0, 0, 'M.zippy@909'],
+  ['Marketing Manager', 'marketing.manager@zippyenterprises.in', '+919000000002', 'digital_marketing_manager', 'ZIP-EMP-002', 'Digital Marketing', 'Digital Marketing Manager', 0, 0, 'Zippy@2026!'],
+  ['Marketing Specialist', 'marketing@zippyenterprises.in', '+919000000003', 'digital_marketing_employee', 'ZIP-EMP-003', 'Digital Marketing', 'Performance Marketer', 0, 0, 'Zippy@2026!'],
+  ['Sales Manager', 'sales.manager@zippyenterprises.in', '+919000000004', 'sales_manager', 'ZIP-EMP-004', 'Sales', 'Sales Operations Manager', 1, 0, 'Zippy@2026!'],
+  ['Telecaller Team Member', 'telecaller@zippyenterprises.in', '+919000000005', 'sales_telecaller', 'ZIP-EMP-005', 'Sales Calling', 'Sales Telecaller', 1, 0, 'Zippy@2026!'],
+  ['Sales Executive', 'sales.exec@zippyenterprises.in', '+919000000006', 'sales_executive', 'ZIP-EMP-006', 'Sales', 'Senior Sales Executive', 0, 0, 'Zippy@2026!'],
+  ['Lead Software Developer', 'developer@zippyenterprises.in', '+919000000007', 'developer', 'ZIP-EMP-007', 'Engineering', 'Senior Solution Developer', 0, 1, 'Zippy@2026!'],
+  ['Finance Officer', 'finance@zippyenterprises.in', '+919000000008', 'finance_employee', 'ZIP-EMP-008', 'Finance', 'Accounts & Finance Executive', 0, 0, 'Zippy@2026!'],
 ];
 
 export async function runSeeders() {
@@ -237,14 +237,25 @@ export async function runSeeders() {
 
   // Seeded Staff Accounts (only created if missing; zero hardcoded customer records)
   const itDiv = await db.queryOne('SELECT id FROM business_divisions WHERE code = ?', ['IT_SERVICES']);
-  const defaultHash = await hashPassword('Zippy@2026!');
 
-  for (const [name, email, phone, roleSlug, code, dept, designation, calls, dev] of STAFF) {
+  // Migrate legacy seeded CEO username to zippyenterprises26@gmail.com with configured password
+  const legacyCeo = await db.queryOne('SELECT id FROM users WHERE email = ?', ['ceo@zippyenterprises.in']);
+  const newCeoExists = await db.queryOne('SELECT id FROM users WHERE email = ?', ['zippyenterprises26@gmail.com']);
+  if (legacyCeo && !newCeoExists) {
+    const ceoHash = await hashPassword('M.zippy@909');
+    await db.execute(
+      'UPDATE users SET email = ?, password_hash = ? WHERE id = ?',
+      ['zippyenterprises26@gmail.com', ceoHash, legacyCeo.id]
+    );
+  }
+
+  for (const [name, email, phone, roleSlug, code, dept, designation, calls, dev, plainPassword] of STAFF) {
     let user = await db.queryOne('SELECT id FROM users WHERE email = ?', [email]);
     if (!user) {
+      const pwHash = await hashPassword(plainPassword);
       const res = await db.execute(
         'INSERT INTO users (name, email, phone, password_hash, is_active, preferred_theme) VALUES (?, ?, ?, ?, 1, ?)',
-        [name, email, phone, defaultHash, 'light']
+        [name, email, phone, pwHash, 'light']
       );
       user = { id: res.insertId };
     }

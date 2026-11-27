@@ -44,13 +44,13 @@ export default function LoginPage() {
 
             <form onSubmit={handleSubmit}>
               <div className="mb-3">
-                <label className="form-label fw-semibold">Employee Email</label>
+                <label className="form-label fw-semibold">Username</label>
                 <input
-                  type="email"
+                  type="text"
                   className="form-control form-control-lg"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@zippyenterprises.in"
+                  placeholder="zippyenterprises26@gmail.com"
                   required
                   autoFocus
                 />

@@ -41,10 +41,10 @@ async function req(path, { method = 'GET', body = null, headers = {}, cookie = '
   return { status: res.status, json, setCookie };
 }
 
-async function loginAs(email) {
+async function loginAs(email, password = 'Zippy@2026!') {
   const res = await req('/api/v1/auth/login', {
     method: 'POST',
-    body: { email, password: 'Zippy@2026!' },
+    body: { email, password },
   });
   assert.equal(res.status, 200);
   return `zippy_token=${res.json.token}`;
@@ -79,7 +79,7 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     const blocked = await req('/api/v1/ceo/dashboard', { cookie: telCookie });
     assert.equal(blocked.status, 403);
 
-    const ceoCookie = await loginAs('ceo@zippyenterprises.in');
+    const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
     const endpoints = [
       '/api/v1/home/summary',
       '/api/v1/leads-sales/overview',
@@ -298,7 +298,7 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.ok(project);
     assert.equal(Number(project.confirmed_amount), 230000);
 
-    const ceoCookie = await loginAs('ceo@zippyenterprises.in');
+    const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
     const meCeo = await req('/api/v1/auth/me', { cookie: ceoCookie });
     assert.ok(meCeo.json.notifications.some((n) => n.category === 'project_won'));
   });

@@ -8,14 +8,16 @@ const router = Router();
 
 router.post('/login', async (req, res, next) => {
   try {
-    const { email, password } = req.body || {};
-    if (!email || !password) {
-      return res.status(422).json({ error: 'Email and password are required.' });
+    const body = req.body || {};
+    const identifier = body.username ?? body.email;
+    const password = body.password;
+    if (!identifier || !password) {
+      return res.status(422).json({ error: 'Username and password are required.' });
     }
 
     const db = await getDb();
-    const cleanEmail = String(email).trim().toLowerCase();
-    const row = await db.queryOne('SELECT * FROM users WHERE LOWER(email) = ? AND is_active = 1', [cleanEmail]);
+    const clean = String(identifier).trim().toLowerCase();
+    const row = await db.queryOne('SELECT * FROM users WHERE LOWER(email) = ? AND is_active = 1', [clean]);
     if (!row || !(await verifyPassword(String(password), row.password_hash))) {
       return res.status(401).json({ error: 'Invalid credentials or inactive employee account.' });
     }
