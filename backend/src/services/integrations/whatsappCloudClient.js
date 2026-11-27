@@ -77,6 +77,26 @@ export async function dispatchWhatsAppMessage({
   return { id: insertRes.insertId, wamid, delivery_status: 'sent' };
 }
 
+export async function sendWhatsAppTemplate(conversation, lead, templateName, languageCode = 'en', components = []) {
+  return dispatchWhatsAppMessage({
+    conversation,
+    lead,
+    messageType: 'template',
+    templateName,
+    bodyText: `[Template: ${templateName}]`,
+    payload: {
+      messaging_product: 'whatsapp',
+      to: lead.phone_e164.replace(/^\+/, ''),
+      type: 'template',
+      template: {
+        name: templateName,
+        language: { code: languageCode },
+        components,
+      },
+    },
+  });
+}
+
 export async function sendWhatsAppText(conversation, lead, text) {
   return dispatchWhatsAppMessage({
     conversation,

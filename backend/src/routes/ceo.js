@@ -151,6 +151,56 @@ router.post('/divisions/:id/toggle', async (req, res, next) => {
   }
 });
 
+router.put('/divisions/:id', async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const div = await db.queryOne('SELECT * FROM business_divisions WHERE id = ?', [req.params.id]);
+    if (!div) return res.status(404).json({ error: 'Division not found.' });
+
+    const { name, description, default_sla_minutes, requires_developer_option, budget_ranges_text } = req.body || {};
+    const ranges = typeof budget_ranges_text === 'string'
+      ? budget_ranges_text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+      : null;
+
+    await db.execute(
+      `UPDATE business_divisions SET
+         name = COALESCE(?, name),
+         description = COALESCE(?, description),
+         default_sla_minutes = COALESCE(?, default_sla_minutes),
+         requires_developer_option = ?,
+         budget_ranges_json = COALESCE(?, budget_ranges_json)
+       WHERE id = ?`,
+      [
+        name || null,
+        description ?? null,
+        default_sla_minutes ? Number(default_sla_minutes) : null,
+        requires_developer_option === undefined ? div.requires_developer_option : (requires_developer_option ? 1 : 0),
+        ranges && ranges.length ? JSON.stringify(ranges) : null,
+        div.id,
+      ]
+    );
+    const updated = await db.queryOne('SELECT * FROM business_divisions WHERE id = ?', [div.id]);
+    await logAudit({ userId: req.user.id, action: 'division.updated', auditableType: 'BusinessDivision', auditableId: div.id, oldValues: div, newValues: updated, req });
+    res.json({ division: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/business-models/:id/toggle', async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const model = await db.queryOne('SELECT * FROM business_models WHERE id = ?', [req.params.id]);
+    if (!model) return res.status(404).json({ error: 'Model not found.' });
+    const nextVal = model.is_active ? 0 : 1;
+    await db.execute('UPDATE business_models SET is_active = ? WHERE id = ?', [nextVal, model.id]);
+    await logAudit({ userId: req.user.id, action: 'business_model.toggled', auditableType: 'BusinessModel', auditableId: model.id, newValues: { is_active: nextVal }, req });
+    res.json({ is_active: Boolean(nextVal) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/business-models', async (req, res, next) => {
   try {
     const db = await getDb();
@@ -230,6 +280,56 @@ router.post('/employees/:id/toggle', async (req, res, next) => {
     const nextVal = target.is_active ? 0 : 1;
     await db.execute('UPDATE users SET is_active = ? WHERE id = ?', [nextVal, target.id]);
     await logAudit({ userId: req.user.id, action: 'employee.toggled', auditableType: 'User', auditableId: target.id, newValues: { is_active: nextVal }, req });
+    res.json({ is_active: Boolean(nextVal) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/divisions/:id', async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const div = await db.queryOne('SELECT * FROM business_divisions WHERE id = ?', [req.params.id]);
+    if (!div) return res.status(404).json({ error: 'Division not found.' });
+
+    const { name, description, default_sla_minutes, requires_developer_option, budget_ranges_text } = req.body || {};
+    const ranges = typeof budget_ranges_text === 'string'
+      ? budget_ranges_text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+      : null;
+
+    await db.execute(
+      `UPDATE business_divisions SET
+         name = COALESCE(?, name),
+         description = COALESCE(?, description),
+         default_sla_minutes = COALESCE(?, default_sla_minutes),
+         requires_developer_option = ?,
+         budget_ranges_json = COALESCE(?, budget_ranges_json)
+       WHERE id = ?`,
+      [
+        name || null,
+        description ?? null,
+        default_sla_minutes ? Number(default_sla_minutes) : null,
+        requires_developer_option === undefined ? div.requires_developer_option : (requires_developer_option ? 1 : 0),
+        ranges && ranges.length ? JSON.stringify(ranges) : null,
+        div.id,
+      ]
+    );
+    const updated = await db.queryOne('SELECT * FROM business_divisions WHERE id = ?', [div.id]);
+    await logAudit({ userId: req.user.id, action: 'division.updated', auditableType: 'BusinessDivision', auditableId: div.id, oldValues: div, newValues: updated, req });
+    res.json({ division: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/business-models/:id/toggle', async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const model = await db.queryOne('SELECT * FROM business_models WHERE id = ?', [req.params.id]);
+    if (!model) return res.status(404).json({ error: 'Model not found.' });
+    const nextVal = model.is_active ? 0 : 1;
+    await db.execute('UPDATE business_models SET is_active = ? WHERE id = ?', [nextVal, model.id]);
+    await logAudit({ userId: req.user.id, action: 'business_model.toggled', auditableType: 'BusinessModel', auditableId: model.id, newValues: { is_active: nextVal }, req });
     res.json({ is_active: Boolean(nextVal) });
   } catch (err) {
     next(err);

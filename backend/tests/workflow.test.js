@@ -100,6 +100,16 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
       const r = await req(ep, { cookie: ceoCookie });
       assert.equal(r.status, 200, `Expected 200 on ${ep}, got ${r.status}`);
     }
+
+    const divsRes = await req('/api/v1/ceo/divisions', { cookie: ceoCookie });
+    const firstDiv = divsRes.json.divisions[0];
+    const upd = await req(`/api/v1/ceo/divisions/${firstDiv.id}`, {
+      method: 'PUT',
+      cookie: ceoCookie,
+      body: { name: 'IT Services & AI', default_sla_minutes: 8 },
+    });
+    assert.equal(upd.status, 200);
+    assert.equal(upd.json.division.default_sla_minutes, 8);
   });
 
   it('deduplicates public enquiries and creates 10-minute SLA task', async () => {

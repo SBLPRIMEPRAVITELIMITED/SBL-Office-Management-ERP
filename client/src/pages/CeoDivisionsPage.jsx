@@ -45,6 +45,24 @@ export default function CeoDivisionsPage() {
     await load();
   };
 
+  const toggleModel = async (id) => {
+    await apiFetch(`/ceo/business-models/${id}/toggle`, { method: 'POST' });
+    await load();
+  };
+
+  const editDivisionSla = async (div) => {
+    const nextName = window.prompt('Division Name:', div.name);
+    if (!nextName) return;
+    const nextSla = window.prompt('Default Calling SLA (minutes):', String(div.default_sla_minutes));
+    if (!nextSla) return;
+    await apiFetch(`/ceo/divisions/${div.id}`, {
+      method: 'PUT',
+      body: { name: nextName, default_sla_minutes: Number(nextSla) },
+    });
+    setMsg(`Updated ${nextName}.`);
+    await load();
+  };
+
   return (
     <Layout title="CEO Admin — Configurable Business Divisions & Models">
       {msg && <div className="alert alert-success py-2">{msg}</div>}
@@ -83,12 +101,25 @@ export default function CeoDivisionsPage() {
                   <h5 className="fw-bold mb-0">{d.name} <code className="small">{d.code}</code></h5>
                   <div className="small text-secondary">SLA: {d.default_sla_minutes} min · Dev Option: {d.requires_developer_option ? 'Enabled' : 'Optional'}</div>
                 </div>
-                <button className={`btn btn-sm ${d.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => toggle(d.id)}>
-                  {d.is_active ? 'Disable' : 'Enable'}
-                </button>
+                <div className="d-flex gap-2">
+                  <button className="btn btn-sm btn-outline-primary" onClick={() => editDivisionSla(d)}>Edit</button>
+                  <button className={`btn btn-sm ${d.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => toggle(d.id)}>
+                    {d.is_active ? 'Disable' : 'Enable'}
+                  </button>
+                </div>
               </div>
               <div className="d-flex flex-wrap gap-2 mt-2">
-                {(d.models || []).map((m) => <span key={m.id} className="badge bg-primary-subtle text-primary fs-6 fw-normal">{m.name}</span>)}
+                {(d.models || []).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggleModel(m.id)}
+                    title="Click to enable/disable"
+                    className={`btn btn-sm ${m.is_active ? 'btn-outline-primary' : 'btn-outline-secondary text-decoration-line-through'}`}
+                  >
+                    {m.name}
+                  </button>
+                ))}
               </div>
             </div>
           ))}
