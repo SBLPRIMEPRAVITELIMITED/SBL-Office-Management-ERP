@@ -14,7 +14,8 @@ router.post('/login', async (req, res, next) => {
     }
 
     const db = await getDb();
-    const row = await db.queryOne('SELECT * FROM users WHERE email = ? AND is_active = 1', [String(email).trim()]);
+    const cleanEmail = String(email).trim().toLowerCase();
+    const row = await db.queryOne('SELECT * FROM users WHERE LOWER(email) = ? AND is_active = 1', [cleanEmail]);
     if (!row || !(await verifyPassword(String(password), row.password_hash))) {
       return res.status(401).json({ error: 'Invalid credentials or inactive employee account.' });
     }
