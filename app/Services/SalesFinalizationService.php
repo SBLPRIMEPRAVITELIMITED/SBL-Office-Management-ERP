@@ -94,7 +94,7 @@ class SalesFinalizationService
                     $lead,
                     'project_won',
                     "Project Won: {$project->project_code}",
-                    "Confirmed at ₹".number_format($finalAmount, 2)." by {$salesExecutive->name}.",
+                    'Confirmed at ₹'.number_format($finalAmount, 2)." by {$salesExecutive->name}.",
                     ['project_id' => $project->id, 'quotation_id' => $quotation->id],
                     $salesExecutive->id
                 );

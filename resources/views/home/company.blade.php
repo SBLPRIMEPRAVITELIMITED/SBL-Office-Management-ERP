@@ -92,50 +92,20 @@
             </a>
         </div>
 
-        @if($user->isCeo())
+        @foreach($extraModules as $module)
             <div class="col-md-4">
-                <a href="{{ route('ceo.divisions') }}" class="text-decoration-none text-body">
+                <a href="{{ route($module['route']) }}" class="text-decoration-none text-body">
                     <div class="zippy-module-box bg-body p-4 h-100">
                         <div class="d-flex align-items-center gap-3 mb-2">
-                            <i class="bi bi-building-gear fs-3 text-primary"></i>
-                            <h5 class="fw-bold mb-0">Business Divisions</h5>
+                            <i class="bi {{ $module['icon'] }} fs-3 text-primary"></i>
+                            <h5 class="fw-bold mb-0">{{ $module['title'] }}</h5>
                         </div>
-                        <p class="text-secondary small mb-2">Configure IT Services, Innovation Hub, DSA Loan, Rice Exporter & Software Products.</p>
-                        <span class="badge bg-primary-subtle text-primary">{{ $summary['divisions_count'] }} Active Divisions</span>
+                        <p class="text-secondary small mb-2">{{ $module['description'] }}</p>
+                        <span class="badge {{ $module['badge_class'] ?? 'bg-primary-subtle text-primary' }}">{{ $module['badge'] }}</span>
                     </div>
                 </a>
             </div>
-        @endif
-
-        @if($user->hasAnyRole(['ceo', 'digital_marketing_manager']))
-            <div class="col-md-4">
-                <a href="{{ route('integrations.index') }}" class="text-decoration-none text-body">
-                    <div class="zippy-module-box bg-body p-4 h-100">
-                        <div class="d-flex align-items-center gap-3 mb-2">
-                            <i class="bi bi-plug-fill fs-3 text-success"></i>
-                            <h5 class="fw-bold mb-0">Meta & Google APIs</h5>
-                        </div>
-                        <p class="text-secondary small mb-2">Manage WhatsApp Cloud API, Facebook/Instagram Lead Ads & Google Ads OAuth.</p>
-                        <span class="badge bg-success-subtle text-success">{{ $summary['active_campaigns'] }} Active Campaigns</span>
-                    </div>
-                </a>
-            </div>
-        @endif
-
-        @if($user->hasAnyRole(['ceo', 'finance_employee']))
-            <div class="col-md-4">
-                <a href="{{ route('finance.dashboard') }}" class="text-decoration-none text-body">
-                    <div class="zippy-module-box bg-body p-4 h-100">
-                        <div class="d-flex align-items-center gap-3 mb-2">
-                            <i class="bi bi-currency-rupee fs-3 text-warning"></i>
-                            <h5 class="fw-bold mb-0">Finance & Advances</h5>
-                        </div>
-                        <p class="text-secondary small mb-2">Track project confirmation values, advance payments & marketing ad spend.</p>
-                        <span class="badge bg-warning-subtle text-warning">{{ $summary['active_projects'] }} Projects</span>
-                    </div>
-                </a>
-            </div>
-        @endif
+        @endforeach
     </div>
 </div>
 @endsection

@@ -10,6 +10,7 @@ use App\Models\DeveloperAssignment;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WebhookLog;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -177,7 +178,7 @@ class ZippyAutomationWorkflowTest extends TestCase
         $sendWa('wamid.5', '₹1,50,000 - ₹5,00,000', 'budget_2');
         $sendWa('wamid.6', 'Yes, Call Me Now', 'sales_yes');
 
-        $failedWebhookErrors = \App\Models\WebhookLog::where('signature_valid', true)
+        $failedWebhookErrors = WebhookLog::where('signature_valid', true)
             ->where('processing_status', 'failed')
             ->pluck('error_message')
             ->implode(' | ');
@@ -306,5 +307,61 @@ class ZippyAutomationWorkflowTest extends TestCase
 
         $manager = User::where('email', 'sales.manager@zippyenterprises.in')->firstOrFail();
         $this->assertTrue($manager->notifications()->where('data->category', 'sla_escalation')->exists());
+    }
+
+    public function test_all_dashboards_and_detail_views_render_cleanly_without_errors(): void
+    {
+        $division = BusinessDivision::where('code', 'IT_SERVICES')->firstOrFail();
+        $lead = Lead::create([
+            'lead_code' => 'ZIP-2026-888888',
+            'customer_name' => 'UI Smoke Customer',
+            'phone_raw' => '9876500001',
+            'phone_e164' => '+919876500001',
+            'business_division_id' => $division->id,
+            'lead_source_id' => 1,
+            'lead_status' => 'developer_discussion_requested',
+            'developer_discussion_required' => true,
+            'qualified_at' => now(),
+        ]);
+
+        CallingTask::create([
+            'lead_id' => $lead->id,
+            'qualified_at' => now(),
+            'due_at' => now()->addMinutes(10),
+            'status' => 'pending',
+        ]);
+
+        $assignment = DeveloperAssignment::create([
+            'lead_id' => $lead->id,
+            'status' => 'new_discussion_request',
+        ]);
+
+        $ceo = User::where('email', 'ceo@zippyenterprises.in')->firstOrFail();
+
+        $routes = [
+            '/home',
+            '/leads-sales',
+            '/leads',
+            "/leads/{$lead->id}",
+            '/marketing/dashboard',
+            '/telecaller/dashboard',
+            '/telecaller/queue.json',
+            "/telecaller/leads/{$lead->id}",
+            '/sales/dashboard',
+            "/sales/leads/{$lead->id}",
+            '/sales/projects',
+            '/developer/dashboard',
+            "/developer/assignments/{$assignment->id}",
+            '/finance/dashboard',
+            '/integrations',
+            '/ceo/dashboard',
+            '/ceo/divisions',
+            '/ceo/employees',
+            '/ceo/audit-logs',
+        ];
+
+        foreach ($routes as $uri) {
+            $this->actingAs($ceo)->get($uri)->assertOk();
+        }
     }
 }

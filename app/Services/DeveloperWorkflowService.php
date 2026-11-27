@@ -203,7 +203,7 @@ class DeveloperWorkflowService
                 $lead->salesExecutive->notify(new ZippyAlertNotification(
                     'requirements_submitted',
                     "Developer Submitted Scope: {$data['project_name']}",
-                    "Proposed price: ₹".number_format((float) ($data['proposed_price'] ?? 0), 2).". Ready for final customer negotiation.",
+                    'Proposed price: ₹'.number_format((float) ($data['proposed_price'] ?? 0), 2).'. Ready for final customer negotiation.',
                     route('sales.lead', $lead),
                     ['lead_id' => $lead->id, 'project_requirement_id' => $requirement->id]
                 ));
@@ -213,7 +213,7 @@ class DeveloperWorkflowService
                 $lead,
                 'requirements_submitted',
                 "Requirements & proposal submitted: {$data['project_name']}",
-                "Proposed Price: ₹".number_format((float) ($data['proposed_price'] ?? 0), 2).". Timeline: ".($data['delivery_timeline'] ?? 'TBD'),
+                'Proposed Price: ₹'.number_format((float) ($data['proposed_price'] ?? 0), 2).'. Timeline: '.($data['delivery_timeline'] ?? 'TBD'),
                 ['project_requirement_id' => $requirement->id],
                 $developer->id
             );

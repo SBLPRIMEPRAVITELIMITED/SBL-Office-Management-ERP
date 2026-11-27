@@ -32,8 +32,12 @@ class HomeController extends Controller
         ];
 
         $roleDashboardRoute = $user->primaryRole()?->dashboard_route ?? 'leads.automation';
+        $extraModules = collect(config('zippy_modules.modules', []))
+            ->filter(fn (array $mod) => $mod['key'] !== 'leads_sales')
+            ->filter(fn (array $mod) => in_array('*', $mod['roles'] ?? [], true) || $user->isCeo() || $user->hasAnyRole($mod['roles'] ?? []))
+            ->values();
 
-        return view('home.company', compact('user', 'summary', 'roleDashboardRoute'));
+        return view('home.company', compact('user', 'summary', 'roleDashboardRoute', 'extraModules'));
     }
 
     /**

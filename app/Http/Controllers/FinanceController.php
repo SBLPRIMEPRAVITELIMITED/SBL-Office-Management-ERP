@@ -56,7 +56,7 @@ class FinanceController extends Controller
         $audit->logLeadActivity(
             $project->lead,
             'payment_recorded',
-            "Payment recorded: ₹".number_format((float) $payment->amount, 2),
+            'Payment recorded: ₹'.number_format((float) $payment->amount, 2),
             "Type: {$payment->payment_type} ({$payment->payment_method})"
         );
 
