@@ -535,6 +535,66 @@ const TABLES_DDL = [
     FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
     FOREIGN KEY (recorded_by_user_id) REFERENCES users(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS it_projects (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    project_code VARCHAR(40) NOT NULL UNIQUE,
+    linked_project_id BIGINT UNSIGNED NULL,
+    service_track VARCHAR(40) NOT NULL,
+    business_name VARCHAR(200) NOT NULL,
+    client_name VARCHAR(150) NOT NULL,
+    client_phone VARCHAR(40) NULL,
+    client_email VARCHAR(190) NULL,
+    project_title VARCHAR(220) NOT NULL,
+    total_requirements TEXT NOT NULL,
+    tech_stack VARCHAR(255) NULL,
+    repository_url VARCHAR(500) NULL,
+    live_url VARCHAR(500) NULL,
+    assigned_developer_id BIGINT UNSIGNED NULL,
+    delivery_status VARCHAR(40) NOT NULL DEFAULT 'intake',
+    submitted_at DATETIME NULL,
+    submission_notes TEXT NULL,
+    maintenance_plan VARCHAR(40) NOT NULL DEFAULT 'none',
+    maintenance_status VARCHAR(40) NOT NULL DEFAULT 'inactive',
+    maintenance_start_date DATE NULL,
+    maintenance_renewal_date DATE NULL,
+    maintenance_notes TEXT NULL,
+    created_by_user_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (linked_project_id) REFERENCES projects(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_developer_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS it_project_deliverables (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    it_project_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    deliverable_type VARCHAR(40) NOT NULL DEFAULT 'deployment',
+    artifact_url VARCHAR(500) NULL,
+    notes TEXT NULL,
+    submitted_by_user_id BIGINT UNSIGNED NOT NULL,
+    submitted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (it_project_id) REFERENCES it_projects(id) ON DELETE CASCADE,
+    FOREIGN KEY (submitted_by_user_id) REFERENCES users(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS it_maintenance_logs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    it_project_id BIGINT UNSIGNED NOT NULL,
+    developer_id BIGINT UNSIGNED NULL,
+    ticket_type VARCHAR(40) NOT NULL DEFAULT 'general_maintenance',
+    priority VARCHAR(20) NOT NULL DEFAULT 'medium',
+    title VARCHAR(200) NOT NULL,
+    description TEXT NULL,
+    resolution_notes TEXT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'open',
+    logged_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    FOREIGN KEY (it_project_id) REFERENCES it_projects(id) ON DELETE CASCADE,
+    FOREIGN KEY (developer_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 export async function runSchemaMigrations() {

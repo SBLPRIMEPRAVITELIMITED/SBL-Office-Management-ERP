@@ -11,6 +11,7 @@ import developerRoutes from './routes/developer.js';
 import financeRoutes from './routes/finance.js';
 import homeRoutes from './routes/home.js';
 import integrationRoutes from './routes/integrations.js';
+import itDevelopersRoutes from './routes/itDevelopers.js';
 import leadsRoutes from './routes/leads.js';
 import marketingRoutes from './routes/marketing.js';
 import salesRoutes from './routes/sales.js';
@@ -48,6 +49,7 @@ export function createApp() {
   app.use('/api/v1/ceo', ceoRoutes);
   app.use('/api/v1/finance', financeRoutes);
   app.use('/api/v1/integrations', integrationRoutes);
+  app.use('/api/v1/it-developers', itDevelopersRoutes);
 
   // Serve built React frontend SPA in production / full-stack mode
   const clientDist = path.resolve('client/dist');

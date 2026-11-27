@@ -29,13 +29,37 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               <NavLink to="/home" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
                 <i className="bi bi-grid-1x2-fill" /> Company Home
               </NavLink>
-              <NavLink to="/leads-sales" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-diagram-3-fill" /> Leads & Sales Hub
-              </NavLink>
-              <NavLink to="/leads" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-people-fill" /> Centralized CRM
-              </NavLink>
+              {hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee', 'sales_manager', 'sales_telecaller', 'sales_executive', 'developer', 'finance_employee']) && (
+                <>
+                  <NavLink to="/leads-sales" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-diagram-3-fill" /> Leads & Sales Hub
+                  </NavLink>
+                  <NavLink to="/leads" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-people-fill" /> Centralized CRM
+                  </NavLink>
+                </>
+              )}
             </nav>
+
+            {hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager']) && (
+              <>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>IT Service Developers</div>
+                <nav className="d-flex flex-column gap-1 mb-3">
+                  <NavLink to="/it-developers" end className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-code-square" /> IT Service Hub
+                  </NavLink>
+                  <NavLink to="/it-developers/web" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-globe2" /> Web Developer
+                  </NavLink>
+                  <NavLink to="/it-developers/app" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-phone-fill" /> App Developer
+                  </NavLink>
+                  <NavLink to="/it-developers/ai-agent" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-robot" /> AI Agent Automation
+                  </NavLink>
+                </nav>
+              </>
+            )}
 
             <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Department Dashboards</div>
             <nav className="d-flex flex-column gap-1 mb-3">

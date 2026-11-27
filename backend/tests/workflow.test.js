@@ -325,4 +325,118 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     const notif = await db.queryOne("SELECT * FROM notifications WHERE user_id = ? AND category = 'sla_escalation'", [mgr.id]);
     assert.ok(notif);
   });
+
+  it('manages IT Service Developers (Web, App, AI Agent) intake, deliverables & maintenance', async () => {
+    const webCookie = await loginAs('web.dev@zippyenterprises.in');
+    const appCookie = await loginAs('app.dev@zippyenterprises.in');
+    const aiCookie = await loginAs('ai.dev@zippyenterprises.in');
+
+    // Web developer cannot access CEO command center
+    const blockedCeo = await req('/api/v1/ceo/dashboard', { cookie: webCookie });
+    assert.equal(blockedCeo.status, 403);
+
+    // Web Developer enters new client website project with business name & total requirements
+    const webProj = await req('/api/v1/it-developers/projects', {
+      method: 'POST',
+      cookie: webCookie,
+      body: {
+        service_track: 'web_developer',
+        business_name: 'Sri Sai Textiles Pvt Ltd',
+        client_name: 'Ramesh Babu',
+        client_phone: '+919876500001',
+        project_title: 'B2B E-Commerce Portal & Inventory Admin',
+        total_requirements: 'Multi-vendor catalog, GST billing, Razorpay integration, WhatsApp order alerts',
+        tech_stack: 'React.js + Node.js + MySQL 8',
+        delivery_status: 'in_development',
+        maintenance_plan: 'monthly',
+      },
+    });
+    assert.equal(webProj.status, 201);
+    assert.equal(webProj.json.project.service_track, 'web_developer');
+    assert.equal(webProj.json.project.maintenance_status, 'active');
+
+    // App Developer enters mobile app project
+    const appProj = await req('/api/v1/it-developers/projects', {
+      method: 'POST',
+      cookie: appCookie,
+      body: {
+        service_track: 'app_developer',
+        business_name: 'FreshKart Grocery Delivery',
+        client_name: 'Anitha Reddy',
+        project_title: 'Customer & Rider Mobile App (Android + iOS)',
+        total_requirements: 'Live GPS rider tracking, UPI checkout, push notifications',
+        tech_stack: 'Flutter + Node.js API',
+        maintenance_plan: 'quarterly',
+      },
+    });
+    assert.equal(appProj.status, 201);
+
+    // AI Agent Automation Developer enters AI automation project
+    const aiProj = await req('/api/v1/it-developers/projects', {
+      method: 'POST',
+      cookie: aiCookie,
+      body: {
+        service_track: 'ai_agent_developer',
+        business_name: 'Apollo Diagnostics Franchise',
+        client_name: 'Dr. Vikram',
+        project_title: 'Multilingual WhatsApp AI Appointment & Report Agent',
+        total_requirements: '24/7 Telugu/English/Hindi AI booking bot + CRM webhook sync',
+        tech_stack: 'Gemini AI + WhatsApp Cloud API + Node.js',
+        maintenance_plan: 'annual',
+      },
+    });
+    assert.equal(aiProj.status, 201);
+
+    const projectId = webProj.json.project.id;
+
+    // Submit deliverable and transition to submitted_delivered
+    const deliv = await req(`/api/v1/it-developers/projects/${projectId}/deliverables`, {
+      method: 'POST',
+      cookie: webCookie,
+      body: {
+        title: 'Production Deployment v1.0',
+        deliverable_type: 'deployment',
+        artifact_url: 'https://srisaitextiles.example.com',
+        notes: 'Deployed and SSL verified',
+        mark_submitted: true,
+      },
+    });
+    assert.equal(deliv.status, 201);
+    assert.equal(deliv.json.project.delivery_status, 'submitted_delivered');
+    assert.ok(deliv.json.project.submitted_at);
+
+    // Log maintenance service ticket and resolve it
+    const ticket = await req(`/api/v1/it-developers/projects/${projectId}/maintenance`, {
+      method: 'POST',
+      cookie: webCookie,
+      body: {
+        ticket_type: 'feature_update',
+        priority: 'high',
+        title: 'Add bulk CSV price importer',
+        description: 'Client requested CSV upload for 5000 SKUs',
+      },
+    });
+    assert.equal(ticket.status, 201);
+    assert.equal(ticket.json.log.status, 'open');
+
+    const resolved = await req(`/api/v1/it-developers/maintenance/${ticket.json.log.id}`, {
+      method: 'PUT',
+      cookie: webCookie,
+      body: {
+        status: 'resolved',
+        resolution_notes: 'Shipped streaming CSV importer with validation.',
+      },
+    });
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.json.log.status, 'resolved');
+    assert.ok(resolved.json.log.resolved_at);
+
+    // Home summary reflects all 3 IT Service Developer tracks
+    const summary = await req('/api/v1/home/summary', { cookie: webCookie });
+    assert.equal(summary.status, 200);
+    assert.equal(summary.json.summary.it_developers.web, 1);
+    assert.equal(summary.json.summary.it_developers.app, 1);
+    assert.equal(summary.json.summary.it_developers.ai_agent, 1);
+    assert.equal(summary.json.summary.it_developers.open_maintenance, 0);
+  });
 });

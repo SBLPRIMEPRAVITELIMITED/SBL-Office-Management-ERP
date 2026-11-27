@@ -18,6 +18,11 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       activeProjects,
       activeCampaigns,
       divisionsCount,
+      itTotal,
+      itWeb,
+      itApp,
+      itAi,
+      itOpenMaint,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -27,6 +32,11 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       db.queryOne('SELECT COUNT(*) AS cnt FROM projects'),
       db.queryOne("SELECT COUNT(*) AS cnt FROM campaigns WHERE status = 'active'"),
       db.queryOne('SELECT COUNT(*) AS cnt FROM business_divisions WHERE is_active = 1'),
+      db.queryOne('SELECT COUNT(*) AS cnt FROM it_projects'),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'web_developer'"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'app_developer'"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'ai_agent_developer'"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
     ]);
 
     res.json({
@@ -39,6 +49,13 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
         active_projects: Number(activeProjects.cnt),
         active_campaigns: Number(activeCampaigns.cnt),
         divisions_count: Number(divisionsCount.cnt),
+        it_developers: {
+          total: Number(itTotal.cnt),
+          web: Number(itWeb.cnt),
+          app: Number(itApp.cnt),
+          ai_agent: Number(itAi.cnt),
+          open_maintenance: Number(itOpenMaint.cnt),
+        },
       },
     });
   } catch (err) {
