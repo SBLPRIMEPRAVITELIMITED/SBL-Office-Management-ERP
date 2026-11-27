@@ -56,7 +56,7 @@ export default function CeoDashboardPage() {
 
       <div className="row g-4 mb-4">
         <div className="col-lg-6"><div className="zippy-card bg-body p-4 h-100"><h6 className="fw-bold mb-3">Leads by Acquisition Channel</h6><canvas ref={channelRef} height="190" /></div></div>
-        <div className="col-lg-6"><div className="zippy-card bg-body p-4 h-100"><h6 className="fw-bold mb-3">Business Division Pipeline Breakdown</h6><canvas ref={divisionRef} height="190" /></div></div>
+        <div className="col-lg-6"><div className="zippy-card bg-body p-4 h-100"><h6 className="fw-bold mb-3">Service Pipeline Breakdown</h6><canvas ref={divisionRef} height="190" /></div></div>
       </div>
 
       <div className="zippy-card bg-body p-4">

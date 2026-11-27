@@ -49,7 +49,7 @@ export default function LeadsListPage() {
   return (
     <Layout title="Centralized CRM Leads">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <h4 className="fw-bold mb-0">All Leads Across Business Divisions</h4>
+        <h4 className="fw-bold mb-0">Centralized Company Leads</h4>
         <button className="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newLeadModal">
           <i className="bi bi-person-plus-fill me-1" /> Manual CRM Lead Entry
         </button>

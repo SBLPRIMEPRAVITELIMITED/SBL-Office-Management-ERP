@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import CeoAuditLogsPage from './pages/CeoAuditLogsPage.jsx';
 import CeoDashboardPage from './pages/CeoDashboardPage.jsx';
-import CeoDivisionsPage from './pages/CeoDivisionsPage.jsx';
 import CeoEmployeesPage from './pages/CeoEmployeesPage.jsx';
 import CompanyHomePage from './pages/CompanyHomePage.jsx';
 import DeveloperAssignmentPage from './pages/DeveloperAssignmentPage.jsx';
@@ -117,7 +116,7 @@ export default function App() {
       <Route path="/integrations" element={<Protected roles={['digital_marketing_manager']}><IntegrationsPage /></Protected>} />
 
       <Route path="/ceo" element={<Protected roles={['ceo']}><CeoDashboardPage /></Protected>} />
-      <Route path="/ceo/divisions" element={<Protected roles={['ceo']}><CeoDivisionsPage /></Protected>} />
+      <Route path="/ceo/divisions" element={<Navigate to="/ceo" replace />} />
       <Route path="/ceo/employees" element={<Protected roles={['ceo']}><CeoEmployeesPage /></Protected>} />
       <Route path="/ceo/audit-logs" element={<Protected roles={['ceo']}><CeoAuditLogsPage /></Protected>} />
       <Route path="*" element={<Navigate to="/home" replace />} />

@@ -190,19 +190,6 @@ export default function CompanyHomePage() {
               </Link>
             </div>
           ))}
-
-          {/* Placeholder box indicating future company modules */}
-          <div className="col-lg-6">
-            <div className="zippy-card bg-body p-4 h-100 border-dashed d-flex flex-column justify-content-center align-items-center text-center text-secondary">
-              <div className="rounded-4 bg-body-tertiary d-flex align-items-center justify-content-center mb-3" style={{ width: '56px', height: '56px' }}>
-                <i className="bi bi-plus-square-dotted fs-3" />
-              </div>
-              <h5 className="fw-bold text-body mb-1">More Company Management Modules</h5>
-              <p className="small mb-0">
-                Additional modules (HR, Inventory, Billing, Operations) will appear here as boxes when added.
-              </p>
-            </div>
-          </div>
         </div>
       </div>
     </Layout>

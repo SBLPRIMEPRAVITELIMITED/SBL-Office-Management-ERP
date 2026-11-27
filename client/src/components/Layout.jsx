@@ -104,9 +104,6 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                       <NavLink to="/ceo" end className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
                         <i className="bi bi-speedometer2" /> CEO Command Center
                       </NavLink>
-                      <NavLink to="/ceo/divisions" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                        <i className="bi bi-building-gear" /> Business Divisions
-                      </NavLink>
                       <NavLink to="/ceo/employees" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
                         <i className="bi bi-person-badge-fill" /> Employees & Roles
                       </NavLink>
