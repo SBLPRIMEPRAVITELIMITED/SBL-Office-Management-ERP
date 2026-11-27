@@ -36,7 +36,7 @@ export default function LoginPage() {
             <div className="text-center mb-4">
               <img src="/images/zippy-icon.svg" width="56" height="56" alt="Zippy" className="mb-3" />
               <h4 className="fw-bold mb-1">ZIPPY ENTERPRISES PRIVATE LIMITED</h4>
-              <p className="text-secondary small mb-0">AI Business Automation & Sales Management System</p>
+              <p className="text-secondary small mb-0">Company App Portal — Employees & Management</p>
             </div>
 
             {error && <div className="alert alert-danger py-2 small">{error}</div>}

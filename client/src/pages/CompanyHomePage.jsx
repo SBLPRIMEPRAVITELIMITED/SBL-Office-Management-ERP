@@ -21,8 +21,7 @@ export default function CompanyHomePage() {
       .catch(() => {});
   }, []);
 
-  const rolePath = user?.primaryRole?.dashboard_route || '/leads-sales';
-  const visibleModules = COMPANY_MODULES.filter((m) => hasAnyRole(m.roles));
+  const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
 
   return (
     <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
@@ -32,28 +31,29 @@ export default function CompanyHomePage() {
             <span className="badge bg-primary-subtle text-primary mb-2">ZIPPY ENTERPRISES PRIVATE LIMITED</span>
             <h2 className="fw-bold mb-1">Welcome, {user?.name}</h2>
             <p className="text-secondary mb-0">
-              Role: <strong>{user?.primaryRole?.name || 'Employee'}</strong> · Select an application module below.
+              Role: <strong>{user?.primaryRole?.name || 'Employee'}</strong> · Company App Workspace
             </p>
           </div>
-          <Link to="/leads-sales" className="btn btn-primary">
-            <i className="bi bi-box-arrow-in-right me-1" /> Open Leads & Sales Management
-          </Link>
         </div>
 
         <div className="row g-4">
+          {/* Active Box: Leads & Sales Management */}
           <div className="col-lg-6">
             <Link to="/leads-sales" className="text-decoration-none text-body">
               <div className="zippy-module-box bg-body p-4 h-100 position-relative border-primary border-2">
                 <div className="d-flex justify-content-between align-items-start mb-3">
-                  <div className="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center" style={{ width: '56px', height: '56px' }}>
+                  <div
+                    className="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center"
+                    style={{ width: '56px', height: '56px' }}
+                  >
                     <i className="bi bi-diagram-3-fill fs-3" />
                   </div>
-                  <span className="badge bg-success-subtle text-success fs-6">Active Automation Suite</span>
+                  <span className="badge bg-success-subtle text-success fs-6">Active Module</span>
                 </div>
                 <h4 className="fw-bold mb-2">Leads & Sales Management</h4>
                 <p className="text-secondary mb-3">
-                  Complete 7-step AI automation: Meta/Google Ads &rarr; Enquiry Capture &rarr; WhatsApp AI Bot &rarr;
-                  10-Minute Sales Calling &rarr; Sales Executive &rarr; Developer Dashboard &rarr; Project Handover.
+                  Marketing, WhatsApp AI Automation, 10-Min Telecalling, Sales Executive, Developer Desk,
+                  Finance & CEO Control.
                 </p>
                 <div className="row g-2 text-center mb-3">
                   <div className="col-3">
@@ -83,7 +83,7 @@ export default function CompanyHomePage() {
                 </div>
                 <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                   <span className="text-primary fw-semibold">
-                    Enter Leads & Sales Management <i className="bi bi-arrow-right" />
+                    Open Leads & Sales Management <i className="bi bi-arrow-right" />
                   </span>
                   {summary.overdue_calls > 0 && (
                     <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
@@ -93,40 +93,34 @@ export default function CompanyHomePage() {
             </Link>
           </div>
 
-          <div className="col-lg-6">
-            <Link to={rolePath} className="text-decoration-none text-body">
-              <div className="zippy-module-box bg-body p-4 h-100">
-                <div className="d-flex justify-content-between align-items-start mb-3">
-                  <div className="rounded-4 text-white d-flex align-items-center justify-content-center" style={{ width: '56px', height: '56px', background: '#4f46e5' }}>
-                    <i className="bi bi-person-workspace fs-3" />
-                  </div>
-                  <span className="badge bg-secondary-subtle text-secondary">{user?.primaryRole?.name}</span>
-                </div>
-                <h4 className="fw-bold mb-2">My Department Workspace</h4>
-                <p className="text-secondary mb-4">
-                  Jump straight to your assigned role dashboard, pending queue, and live action items.
-                </p>
-                <div className="d-flex justify-content-between align-items-center pt-3 border-top">
-                  <span className="fw-semibold text-primary">Open My Dashboard <i className="bi bi-arrow-right" /></span>
-                </div>
-              </div>
-            </Link>
-          </div>
-
-          {visibleModules.map((mod) => (
-            <div className="col-md-4" key={mod.key}>
+          {/* Any future enabled modules */}
+          {enabledExtraModules.map((mod) => (
+            <div className="col-lg-6" key={mod.key}>
               <Link to={mod.path} className="text-decoration-none text-body">
                 <div className="zippy-module-box bg-body p-4 h-100">
                   <div className="d-flex align-items-center gap-3 mb-2">
                     <i className={`bi ${mod.icon} fs-3 text-primary`} />
-                    <h5 className="fw-bold mb-0">{mod.title}</h5>
+                    <h4 className="fw-bold mb-0">{mod.title}</h4>
                   </div>
-                  <p className="text-secondary small mb-2">{mod.description}</p>
+                  <p className="text-secondary mb-3">{mod.description}</p>
                   <span className={`badge ${mod.badgeClass}`}>{mod.badge}</span>
                 </div>
               </Link>
             </div>
           ))}
+
+          {/* Placeholder box indicating future company modules */}
+          <div className="col-lg-6">
+            <div className="zippy-card bg-body p-4 h-100 border-dashed d-flex flex-column justify-content-center align-items-center text-center text-secondary">
+              <div className="rounded-4 bg-body-tertiary d-flex align-items-center justify-content-center mb-3" style={{ width: '56px', height: '56px' }}>
+                <i className="bi bi-plus-square-dotted fs-3" />
+              </div>
+              <h5 className="fw-bold text-body mb-1">More Company Management Modules</h5>
+              <p className="small mb-0">
+                Additional modules (HR, Inventory, Billing, Operations) will appear here as boxes when added.
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </Layout>
