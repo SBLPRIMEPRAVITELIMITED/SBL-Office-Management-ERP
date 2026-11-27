@@ -49,7 +49,7 @@ erDiagram
 
 ---
 
-## 2. Core Table Specifications (30 Domain Tables + Laravel Queue/Session Tables)
+## 2. Core Table Specifications (31 Relational MySQL Tables)
 
 1. **`users`**: `id`, `name`, `email` (unique), `phone`, `password`, `is_active`, `preferred_theme` (`light`/`dark`), `last_login_at`, timestamps.
 2. **`roles`**: `id`, `slug` (unique: `ceo`, `digital_marketing_manager`, `digital_marketing_employee`, `sales_manager`, `sales_telecaller`, `sales_executive`, `developer`, `finance_employee`), `name`, `description`, `dashboard_route`, timestamps.
@@ -78,7 +78,7 @@ erDiagram
 25. **`quotations`**: `id`, `quotation_number` (unique), `lead_id` (FK), `project_proposal_id` (nullable FK), `sales_executive_id` (FK), `proposed_amount`, `final_amount`, `discount_amount`, `negotiation_status` (`initial`, `negotiating`, `agreed`, `rejected`), `customer_approval_status` (`pending`, `approved`, `rejected`), `final_sales_status` (`project_won`, `project_pending`, `price_negotiation`, `customer_rejected`, `followup_required`), `notes`, `valid_until`, timestamps.
 26. **`projects`**: `id`, `project_code` (unique e.g. `PRJ-2026-0001`), `lead_id` (unique FK), `business_division_id` (FK), `quotation_id` (nullable FK), `sales_executive_id` (FK), `developer_id` (nullable FK), `project_name`, `confirmed_amount`, `advance_payment_status` (`unpaid`, `partial`, `paid`), `handover_status` (`pending_handover`, `handed_over`, `in_delivery`, `completed`), `confirmed_at`, `handed_over_at`, `notes`, timestamps.
 27. **`payments`**: `id`, `project_id` (FK), `lead_id` (FK), `recorded_by_user_id` (FK), `payment_type` (`advance`, `milestone`, `final`, `refund`), `amount`, `currency`, `payment_method`, `reference_number`, `status` (`pending`, `verified`, `failed`), `paid_at`, `notes`, timestamps.
-28. **`notifications`**: `id` (UUID), `type`, `notifiable_type`, `notifiable_id`, `data`, `read_at`, timestamps (standard Laravel notifications).
-29. **`api_integrations`**: `id`, `provider` (`meta_marketing`, `meta_lead_ads`, `whatsapp_cloud`, `google_ads`, `telephony`), `display_name`, `credentials_encrypted` (encrypted JSON via Laravel `Crypt`), `webhook_secret_encrypted`, `verify_token_encrypted`, `token_expires_at`, `is_active`, `last_health_check_at`, `last_error`, `created_by_user_id` (FK), timestamps.
+28. **`notifications`**: `id`, `user_id` (FK), `category`, `title`, `message`, `action_url`, `meta_json`, `read_at`, `created_at`.
+29. **`api_integrations`**: `id`, `provider` (`meta_marketing`, `meta_lead_ads`, `whatsapp_cloud`, `google_ads`, `telephony`), `display_name`, `credentials_encrypted` (AES-256-GCM encrypted JSON), `webhook_secret_encrypted`, `verify_token_encrypted`, `token_expires_at`, `is_active`, `last_health_check_at`, `last_error`, `created_by_user_id` (FK), timestamps.
 30. **`webhook_logs`**: `id`, `provider`, `event_type`, `idempotency_key` (indexed), `signature_valid` (bool), `http_status`, `payload_json`, `processing_status` (`received`, `processed`, `duplicate_ignored`, `failed`), `error_message`, `received_at`, timestamps.
 31. **`audit_logs`**: `id`, `user_id` (nullable FK), `action`, `auditable_type`, `auditable_id`, `old_values_json`, `new_values_json`, `ip_address`, `user_agent`, `created_at`.

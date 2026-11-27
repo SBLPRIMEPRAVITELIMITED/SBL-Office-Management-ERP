@@ -32,7 +32,7 @@ The CEO can **Create, Edit, Reorder, Enable/Disable** Business Divisions, Catego
 
 ## 3. Employee Role Matrix & Access Control (RBAC)
 
-Every user authenticates via secure Laravel session/token auth with role-based permissions (`spatie/laravel-permission` or native modular policy layer) + audit logging.
+Every user authenticates via secure JWT cookie/token auth with role-based permissions (`requireRole` middleware) + audit logging.
 
 | # | Role | Primary Dashboard | Core Capabilities & Boundaries |
 | :--- | :--- | :--- | :--- |
