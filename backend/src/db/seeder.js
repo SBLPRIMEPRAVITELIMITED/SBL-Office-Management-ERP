@@ -1,0 +1,270 @@
+import { getDb } from './client.js';
+import { hashPassword } from '../utils/crypto.js';
+
+const PERMISSIONS = [
+  ['ceo.dashboard', 'ceo', 'View CEO Command Center'],
+  ['divisions.manage', 'divisions', 'Manage Business Divisions & Models'],
+  ['employees.manage', 'employees', 'Manage Employees & Roles'],
+  ['integrations.manage', 'integrations', 'Manage API Integrations'],
+  ['audit.view', 'audit', 'View Audit & Webhook Logs'],
+  ['marketing.dashboard', 'marketing', 'View Digital Marketing Dashboard'],
+  ['campaigns.manage', 'marketing', 'Manage Marketing Campaigns'],
+  ['leads.view', 'leads', 'View Leads & Conversations'],
+  ['leads.create', 'leads', 'Create Manual Leads'],
+  ['telecaller.dashboard', 'telecaller', 'Work 10-Min Calling SLA Queue'],
+  ['sales.escalations', 'sales', 'Manage Overdue SLA Escalations & Reassignments'],
+  ['sales.dashboard', 'sales', 'Manage Quotations & Sales Finalization'],
+  ['developer.dashboard', 'developer', 'Handle Developer Discussions & Requirements'],
+  ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
+];
+
+const ROLES = [
+  ['ceo', 'CEO / Super Admin', 'Full executive control across all departments, divisions, integrations and reports.', '/ceo', PERMISSIONS.map((p) => p[0])],
+  ['digital_marketing_manager', 'Digital Marketing Manager', 'Manages Meta, Google Ads, marketing team assignments and campaign ROI.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'integrations.manage', 'leads.view']],
+  ['digital_marketing_employee', 'Digital Marketing Employee', 'Executes assigned Facebook, Instagram and Google Ads campaigns.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'leads.view']],
+  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers and sales pipeline.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'leads.view', 'leads.create']],
+  ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create']],
+  ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create']],
+  ['developer', 'Developer', 'Discusses technical scope with customers, documents requirements and submits proposals.', '/developer', ['developer.dashboard', 'leads.view']],
+  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments and marketing spend reconciliation.', '/finance', ['finance.dashboard', 'leads.view']],
+];
+
+const DIVISIONS = [
+  {
+    code: 'IT_SERVICES',
+    name: 'IT Services',
+    slug: 'it-services',
+    description: 'Custom web, mobile app, and AI agent automation services.',
+    requires_developer_option: 1,
+    default_sla_minutes: 10,
+    sort_order: 1,
+    budget_ranges: ['₹25,000 - ₹50,000', '₹50,000 - ₹1,50,000', '₹1,50,000 - ₹5,00,000', '₹5,00,000+'],
+    i18n: { en: 'IT Services', te: 'ఐటీ సర్వీసెస్ (IT Services)', hi: 'आईटी सेवाएँ (IT Services)' },
+    models: [
+      ['WEB_DEV', 'Web Development Services', 'web-development-services', { en: 'Website Development', te: 'వెబ్‌సైట్ డెవలప్‌మెంట్', hi: 'वेबसाइट डेवलपमेंट' }],
+      ['APP_DEV', 'App Development Services', 'app-development-services', { en: 'App Development', te: 'యాప్ డెవలప్‌మెంట్', hi: 'ऐप डेवलपमेंट' }],
+      ['AI_AGENT', 'AI Agent Automation Services', 'ai-agent-automation-services', { en: 'AI Agent Automation', te: 'ఏఐ ఏజెంట్ ఆటోమేషన్', hi: 'एआई एजेंट ऑटोमेशन' }],
+    ],
+  },
+  {
+    code: 'INNOVATION_HUB',
+    name: 'Zippy Innovation Hub',
+    slug: 'zippy-innovation-hub',
+    description: 'Software startup ideas, founders, investors, and startup development.',
+    requires_developer_option: 1,
+    default_sla_minutes: 10,
+    sort_order: 2,
+    budget_ranges: ['₹1,00,000 - ₹3,00,000', '₹3,00,000 - ₹10,00,000', '₹10,00,000+ / Equity Partnership'],
+    i18n: { en: 'Zippy Innovation Hub', te: 'జిప్పీ ఇన్నోవేషన్ హబ్', hi: 'ज़िप्पी इनोवेशन हब' },
+    models: [
+      ['STARTUP_IDEAS', 'Software Startup Ideas', 'software-startup-ideas', { en: 'Software Startup Ideas', te: 'సాఫ్ట్‌వేర్ స్టార్టప్ ఐడియాస్', hi: 'सॉफ्टवेयर स्टार्टअप आइडियाज' }],
+      ['FOUNDERS', 'Founders', 'founders', { en: 'Founders', te: 'ఫౌండర్స్', hi: 'फाउंडर्स' }],
+      ['INVESTORS', 'Investors', 'investors', { en: 'Investors', te: 'ఇన్వెస్టర్స్', hi: 'इन्वेस्टर्स' }],
+      ['STARTUP_DEV', 'Startup Development Opportunities', 'startup-development-opportunities', { en: 'Startup Development', te: 'స్టార్టప్ డెవలప్‌మెంట్', hi: 'स्टार्टअप डेवलपमेंट' }],
+    ],
+  },
+  {
+    code: 'DSA_LOAN',
+    name: 'Zippy DSA Loan Services',
+    slug: 'zippy-dsa-loan-services',
+    description: 'Direct Selling Agent loan enquiries, requirements, and customer follow-ups.',
+    requires_developer_option: 0,
+    default_sla_minutes: 10,
+    sort_order: 3,
+    budget_ranges: ['₹1,00,000 - ₹5,00,000', '₹5,00,000 - ₹25,00,000', '₹25,00,000 - ₹1,00,00,000', '₹1 Crore+'],
+    i18n: { en: 'Zippy DSA Loan Services', te: 'జిప్పీ డీఎస్‌ఏ లోన్ సర్వీసెస్', hi: 'ज़िप्पी डीएसए लोन सेवाएँ' },
+    models: [
+      ['LOAN_ENQUIRY', 'Loan Enquiries', 'loan-enquiries', { en: 'Loan Enquiries', te: 'లోన్ ఎంక్వైరీస్', hi: 'लोन पूछताछ' }],
+      ['LOAN_REQ', 'Customer Requirements', 'customer-requirements', { en: 'Customer Requirements', te: 'కస్టమర్ అవసరాలు', hi: 'ग्राहक आवश्यकताएँ' }],
+      ['LOAN_FOLLOWUP', 'Loan Follow-ups', 'loan-follow-ups', { en: 'Loan Follow-ups', te: 'లోన్ ఫాలో-అప్స్', hi: 'लोन फॉलो-अप' }],
+    ],
+  },
+  {
+    code: 'RICE_EXPORTER',
+    name: 'Zippy Rice Exporter',
+    slug: 'zippy-rice-exporter',
+    description: 'Raw rice, boiled rice, wholesale and international export enquiries.',
+    requires_developer_option: 0,
+    default_sla_minutes: 10,
+    sort_order: 4,
+    budget_ranges: ['₹1,00,000 - ₹5,00,000', '₹5,00,000 - ₹20,00,000', '₹20,00,000+ / Container Export'],
+    i18n: { en: 'Zippy Rice Exporter', te: 'జిప్పీ రైస్ ఎక్స్‌పోర్టర్', hi: 'ज़िप्पी राइस एक्सपोर्टर' },
+    models: [
+      ['RAW_RICE', 'Raw Rice', 'raw-rice', { en: 'Raw Rice', te: 'రా రైస్ (ముడి బియ్యం)', hi: 'कच्चा चावल (Raw Rice)' }],
+      ['BOILED_RICE', 'Boiled Rice', 'boiled-rice', { en: 'Boiled Rice', te: 'బాయిల్డ్ రైస్', hi: 'उबला चावल (Boiled Rice)' }],
+      ['WHOLESALE_RICE', 'Wholesale Enquiries', 'wholesale-enquiries', { en: 'Wholesale Enquiries', te: 'హోల్‌సేల్ ఎంక్వైరీస్', hi: 'थोक पूछताछ' }],
+      ['EXPORT_RICE', 'Export Enquiries', 'export-enquiries', { en: 'Export Enquiries', te: 'ఎక్స్‌పోర్ట్ ఎంక్వైరీస్', hi: 'निर्यात पूछताछ' }],
+    ],
+  },
+  {
+    code: 'SOFTWARE_PRODUCTS',
+    name: 'Software Products',
+    slug: 'software-products',
+    description: 'Ready-to-deploy proprietary enterprise software products by Zippy.',
+    requires_developer_option: 1,
+    default_sla_minutes: 10,
+    sort_order: 5,
+    budget_ranges: ['₹15,000 - ₹45,000', '₹45,000 - ₹1,20,000', '₹1,20,000+ (Enterprise)'],
+    i18n: { en: 'Software Products', te: 'సాఫ్ట్‌వేర్ ప్రొడక్ట్స్', hi: 'सॉफ्टवेयर प्रोडक्ट्स' },
+    models: [
+      ['LOAN_CONNECTOR', 'Loan Connector', 'loan-connector', { en: 'Loan Connector', te: 'లోన్ కనెక్టర్', hi: 'लोन कनेक्टर' }],
+      ['DSA_LOAN_SW', 'DSA Loan Management Software', 'dsa-loan-management-software', { en: 'DSA Loan Software', te: 'డీఎస్‌ఏ లోన్ సాఫ్ట్‌వేర్', hi: 'डीएसए लोन सॉफ्टवेयर' }],
+      ['RICE_MILL_SW', 'Rice Mill Management Software', 'rice-mill-management-software', { en: 'Rice Mill Software', te: 'రైస్ మిల్ సాఫ్ట్‌వేర్', hi: 'राइस मिल सॉफ्टवेयर' }],
+      ['CONSTRUCTION_SW', 'Construction Management Software', 'construction-management-software', { en: 'Construction Software', te: 'కన్‌స్ట్రక్షన్ సాఫ్ట్‌వేర్', hi: 'कंस्ट्रक्शन सॉफ्टवेयर' }],
+    ],
+  },
+];
+
+const LEAD_SOURCES = [
+  ['whatsapp', 'WhatsApp Business', 'messaging'],
+  ['facebook_lead_ad', 'Facebook Lead Ads', 'meta_ads'],
+  ['instagram_lead_ad', 'Instagram Lead Ads / Reels', 'meta_ads'],
+  ['google_ads', 'Google Ads Landing Page', 'google_ads'],
+  ['website_form', 'Company Website Enquiry', 'website'],
+  ['manual', 'Manual CRM Entry', 'internal'],
+];
+
+const STAFF = [
+  ['Zippy CEO', 'ceo@zippyenterprises.in', '+919000000001', 'ceo', 'ZIP-EMP-001', 'Executive', 'Chief Executive Officer', 0, 0],
+  ['Marketing Manager', 'marketing.manager@zippyenterprises.in', '+919000000002', 'digital_marketing_manager', 'ZIP-EMP-002', 'Digital Marketing', 'Digital Marketing Manager', 0, 0],
+  ['Marketing Specialist', 'marketing@zippyenterprises.in', '+919000000003', 'digital_marketing_employee', 'ZIP-EMP-003', 'Digital Marketing', 'Performance Marketer', 0, 0],
+  ['Sales Manager', 'sales.manager@zippyenterprises.in', '+919000000004', 'sales_manager', 'ZIP-EMP-004', 'Sales', 'Sales Operations Manager', 1, 0],
+  ['Telecaller Team Member', 'telecaller@zippyenterprises.in', '+919000000005', 'sales_telecaller', 'ZIP-EMP-005', 'Sales Calling', 'Sales Telecaller', 1, 0],
+  ['Sales Executive', 'sales.exec@zippyenterprises.in', '+919000000006', 'sales_executive', 'ZIP-EMP-006', 'Sales', 'Senior Sales Executive', 0, 0],
+  ['Lead Software Developer', 'developer@zippyenterprises.in', '+919000000007', 'developer', 'ZIP-EMP-007', 'Engineering', 'Senior Solution Developer', 0, 1],
+  ['Finance Officer', 'finance@zippyenterprises.in', '+919000000008', 'finance_employee', 'ZIP-EMP-008', 'Finance', 'Accounts & Finance Executive', 0, 0],
+];
+
+export async function runSeeders() {
+  const db = await getDb();
+
+  // Permissions
+  for (const [slug, module, name] of PERMISSIONS) {
+    const existing = await db.queryOne('SELECT id FROM permissions WHERE slug = ?', [slug]);
+    if (!existing) {
+      await db.execute('INSERT INTO permissions (slug, module, name) VALUES (?, ?, ?)', [slug, module, name]);
+    }
+  }
+  const permRows = await db.query('SELECT id, slug FROM permissions');
+  const permMap = Object.fromEntries(permRows.map((r) => [r.slug, r.id]));
+
+  // Roles
+  for (const [slug, name, description, dashboardRoute, permSlugs] of ROLES) {
+    let role = await db.queryOne('SELECT id FROM roles WHERE slug = ?', [slug]);
+    if (!role) {
+      const res = await db.execute(
+        'INSERT INTO roles (slug, name, description, dashboard_route) VALUES (?, ?, ?, ?)',
+        [slug, name, description, dashboardRoute]
+      );
+      role = { id: res.insertId };
+    }
+    for (const pSlug of permSlugs) {
+      const pId = permMap[pSlug];
+      if (!pId) continue;
+      const mapped = await db.queryOne('SELECT id FROM permission_role WHERE permission_id = ? AND role_id = ?', [pId, role.id]);
+      if (!mapped) {
+        await db.execute('INSERT INTO permission_role (permission_id, role_id) VALUES (?, ?)', [pId, role.id]);
+      }
+    }
+  }
+
+  // Business Divisions & Models
+  for (const div of DIVISIONS) {
+    let divRow = await db.queryOne('SELECT id FROM business_divisions WHERE code = ?', [div.code]);
+    if (!divRow) {
+      const res = await db.execute(
+        `INSERT INTO business_divisions
+        (code, name, slug, description, requires_developer_option, default_sla_minutes, budget_ranges_json, i18n_labels_json, sort_order, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [
+          div.code,
+          div.name,
+          div.slug,
+          div.description,
+          div.requires_developer_option,
+          div.default_sla_minutes,
+          JSON.stringify(div.budget_ranges),
+          JSON.stringify(div.i18n),
+          div.sort_order,
+        ]
+      );
+      divRow = { id: res.insertId };
+    }
+
+    let mIdx = 0;
+    for (const [mCode, mName, mSlug, mI18n] of div.models) {
+      mIdx += 1;
+      let modelRow = await db.queryOne(
+        'SELECT id FROM business_models WHERE business_division_id = ? AND slug = ?',
+        [divRow.id, mSlug]
+      );
+      if (!modelRow) {
+        const res = await db.execute(
+          `INSERT INTO business_models
+          (business_division_id, code, name, slug, i18n_labels_json, sort_order, is_active)
+          VALUES (?, ?, ?, ?, ?, ?, 1)`,
+          [divRow.id, mCode, mName, mSlug, JSON.stringify(mI18n), mIdx]
+        );
+        modelRow = { id: res.insertId };
+      }
+
+      const svcSlug = `${mSlug}-standard`;
+      const existingSvc = await db.queryOne(
+        'SELECT id FROM services WHERE business_division_id = ? AND slug = ?',
+        [divRow.id, svcSlug]
+      );
+      if (!existingSvc) {
+        await db.execute(
+          `INSERT INTO services
+          (business_division_id, business_model_id, name, slug, currency, i18n_labels_json, is_active)
+          VALUES (?, ?, ?, ?, 'INR', ?, 1)`,
+          [divRow.id, modelRow.id, `${mName} - Standard Package`, svcSlug, JSON.stringify(mI18n)]
+        );
+      }
+    }
+  }
+
+  // Lead Sources
+  for (const [code, name, channelType] of LEAD_SOURCES) {
+    const exists = await db.queryOne('SELECT id FROM lead_sources WHERE code = ?', [code]);
+    if (!exists) {
+      await db.execute(
+        'INSERT INTO lead_sources (code, name, channel_type, is_active) VALUES (?, ?, ?, 1)',
+        [code, name, channelType]
+      );
+    }
+  }
+
+  // Seeded Staff Accounts (only created if missing; zero hardcoded customer records)
+  const itDiv = await db.queryOne('SELECT id FROM business_divisions WHERE code = ?', ['IT_SERVICES']);
+  const defaultHash = await hashPassword('Zippy@2026!');
+
+  for (const [name, email, phone, roleSlug, code, dept, designation, calls, dev] of STAFF) {
+    let user = await db.queryOne('SELECT id FROM users WHERE email = ?', [email]);
+    if (!user) {
+      const res = await db.execute(
+        'INSERT INTO users (name, email, phone, password_hash, is_active, preferred_theme) VALUES (?, ?, ?, ?, 1, ?)',
+        [name, email, phone, defaultHash, 'light']
+      );
+      user = { id: res.insertId };
+    }
+
+    const role = await db.queryOne('SELECT id FROM roles WHERE slug = ?', [roleSlug]);
+    if (role) {
+      const ru = await db.queryOne('SELECT id FROM role_user WHERE role_id = ? AND user_id = ?', [role.id, user.id]);
+      if (!ru) {
+        await db.execute('INSERT INTO role_user (role_id, user_id) VALUES (?, ?)', [role.id, user.id]);
+      }
+    }
+
+    const emp = await db.queryOne('SELECT id FROM employees WHERE user_id = ?', [user.id]);
+    if (!emp) {
+      await db.execute(
+        `INSERT INTO employees
+        (user_id, employee_code, department, designation, primary_division_id, is_available_for_calls, is_available_for_dev, shift_start, shift_end, max_active_leads)
+        VALUES (?, ?, ?, ?, ?, ?, ?, '09:00:00', '21:00:00', 25)`,
+        [user.id, code, dept, designation, itDiv?.id || null, calls, dev]
+      );
+    }
+  }
+}

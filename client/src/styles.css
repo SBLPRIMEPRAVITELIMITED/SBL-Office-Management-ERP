@@ -1,0 +1,55 @@
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.zippy-sidebar {
+  width: 268px;
+  min-height: 100vh;
+  border-right: 1px solid var(--bs-border-color);
+}
+
+.zippy-nav-link {
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.85rem;
+  color: var(--bs-body-color);
+  font-weight: 500;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.zippy-nav-link:hover,
+.zippy-nav-link.active {
+  background: rgba(13, 110, 253, 0.12);
+  color: #0d6efd;
+}
+
+.zippy-card {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 1rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.zippy-module-box {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 1.25rem;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.zippy-module-box:hover {
+  transform: translateY(-4px);
+  border-color: #0d6efd;
+  box-shadow: 0 14px 30px rgba(13, 110, 253, 0.14);
+}
+
+.sla-pulse {
+  animation: pulseBadge 1.5s infinite;
+}
+
+@keyframes pulseBadge {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}

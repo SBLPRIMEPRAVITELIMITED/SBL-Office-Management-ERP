@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import { after, beforeEach, describe, it } from 'node:test';
+
+process.env.NODE_ENV = 'test';
+process.env.DB_CONNECTION = 'sqlite';
+process.env.JWT_SECRET = 'zippy-test-jwt-secret';
+process.env.APP_ENCRYPTION_KEY = 'zippy-test-encryption-key-32-chars';
+process.env.ZIPPY_PUBLIC_API_KEY = 'test-zippy-key';
+
+const { createApp } = await import('../src/app.js');
+const { getDb, resetTestDatabase } = await import('../src/db/client.js');
+const { initializeDatabase } = await import('../src/db/migrate.js');
+const { processOverdueCallingTasks } = await import('../src/services/callingSlaService.js');
+const { setWhatsAppFetchOverride } = await import('../src/services/integrations/whatsappCloudClient.js');
+const { encryptJson, nowSql } = await import('../src/utils/crypto.js');
+
+let server;
+let baseUrl;
+
+async function req(path, { method = 'GET', body = null, headers = {}, cookie = '' } = {}) {
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      ...(body !== null && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...headers,
+    },
+    body: body === null ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = text;
+  }
+  const setCookie = res.headers.get('set-cookie');
+  return { status: res.status, json, setCookie };
+}
+
+async function loginAs(email) {
+  const res = await req('/api/v1/auth/login', {
+    method: 'POST',
+    body: { email, password: 'Zippy@2026!' },
+  });
+  assert.equal(res.status, 200);
+  return `zippy_token=${res.json.token}`;
+}
+
+describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await initializeDatabase();
+    if (!server) {
+      const app = createApp();
+      server = http.createServer(app);
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      baseUrl = `http://127.0.0.1:${server.address().port}`;
+    }
+  });
+
+  after(async () => {
+    setWhatsAppFetchOverride(null);
+    await resetTestDatabase();
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+      server = null;
+    }
+  });
+
+  it('enforces RBAC across roles and exposes all dashboard APIs', async () => {
+    const telCookie = await loginAs('telecaller@zippyenterprises.in');
+    const home = await req('/api/v1/home/summary', { cookie: telCookie });
+    assert.equal(home.status, 200);
+
+    const blocked = await req('/api/v1/ceo/dashboard', { cookie: telCookie });
+    assert.equal(blocked.status, 403);
+
+    const ceoCookie = await loginAs('ceo@zippyenterprises.in');
+    const endpoints = [
+      '/api/v1/home/summary',
+      '/api/v1/leads-sales/overview',
+      '/api/v1/leads',
+      '/api/v1/marketing/dashboard',
+      '/api/v1/telecaller/dashboard',
+      '/api/v1/developer/assignments',
+      '/api/v1/sales/dashboard',
+      '/api/v1/sales/projects',
+      '/api/v1/finance/dashboard',
+      '/api/v1/integrations',
+      '/api/v1/ceo/dashboard',
+      '/api/v1/ceo/divisions',
+      '/api/v1/ceo/employees',
+      '/api/v1/ceo/audit-logs',
+    ];
+    for (const ep of endpoints) {
+      const r = await req(ep, { cookie: ceoCookie });
+      assert.equal(r.status, 200, `Expected 200 on ${ep}, got ${r.status}`);
+    }
+  });
+
+  it('deduplicates public enquiries and creates 10-minute SLA task', async () => {
+    const db = await getDb();
+    const div = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'IT_SERVICES'");
+    await db.execute(
+      "INSERT INTO campaigns (platform, name, utm_campaign, budget, status) VALUES ('google_ads', 'Google IT', 'google_it_nov', 25000, 'active')"
+    );
+
+    const unauthorized = await req('/api/v1/public/enquiries', { method: 'POST', body: {} });
+    assert.equal(unauthorized.status, 401);
+
+    const payload = {
+      customer_name: 'Ramesh Babu',
+      phone: '9876543210',
+      email: 'ramesh@example.com',
+      preferred_language: 'te',
+      business_division_id: div.id,
+      utm_campaign: 'google_it_nov',
+      gclid: 'GCLID_123',
+      requirements_summary: 'Need ecommerce app',
+      expected_budget_amount: 120000,
+      consent_granted: true,
+    };
+
+    const first = await req('/api/v1/public/enquiries', {
+      method: 'POST',
+      headers: { 'X-Zippy-Api-Key': 'test-zippy-key' },
+      body: payload,
+    });
+    assert.equal(first.status, 201);
+    assert.equal(first.json.duplicate_merged, false);
+
+    const second = await req('/api/v1/public/enquiries', {
+      method: 'POST',
+      headers: { 'X-Zippy-Api-Key': 'test-zippy-key' },
+      body: { ...payload, phone: '+91 98765-43210' },
+    });
+    assert.equal(second.status, 200);
+    assert.equal(second.json.duplicate_merged, true);
+    assert.equal(second.json.lead_code, first.json.lead_code);
+  });
+
+  it('runs complete WhatsApp -> 10m Telecaller -> Dev Discussion -> Proposal -> Project Won -> CEO Alert flow', async () => {
+    let outSeq = 0;
+    setWhatsAppFetchOverride(async () => {
+      outSeq += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ messaging_product: 'whatsapp', messages: [{ id: `wamid.out.${outSeq}` }] }),
+      };
+    });
+
+    const db = await getDb();
+    await db.execute(
+      `INSERT INTO api_integrations (provider, display_name, credentials_encrypted, webhook_secret_encrypted, verify_token_encrypted, is_active)
+       VALUES ('whatsapp_cloud', 'Zippy Official WA', ?, ?, ?, 1)`,
+      [
+        encryptJson({ phone_number_id: '123456789', access_token: 'wa-test-token' }),
+        encryptJson('zippy-meta-app-secret'),
+        encryptJson('zippy-verify-token'),
+      ]
+    );
+
+    const verify = await req('/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=zippy-verify-token&hub.challenge=CHALLENGE_OK');
+    assert.equal(verify.status, 200);
+    assert.equal(verify.json, 'CHALLENGE_OK');
+
+    const badSig = await req('/api/v1/webhooks/whatsapp', {
+      method: 'POST',
+      headers: { 'X-Hub-Signature-256': 'sha256=invalid' },
+      body: { entry: [] },
+    });
+    assert.equal(badSig.status, 401);
+
+    const div = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'IT_SERVICES'");
+    const model = await db.queryOne('SELECT id FROM business_models WHERE business_division_id = ? LIMIT 1', [div.id]);
+
+    const sendWa = async (wamid, text, interactiveId = null) => {
+      const msg = { from: '919123456789', id: wamid, timestamp: String(Date.now()), type: interactiveId ? 'interactive' : 'text' };
+      if (interactiveId) msg.interactive = { type: 'list_reply', list_reply: { id: interactiveId, title: text } };
+      else msg.text = { body: text };
+
+      const raw = JSON.stringify({
+        entry: [{ changes: [{ value: { contacts: [{ wa_id: '919123456789', profile: { name: 'Srinivas Rao' } }], messages: [msg] } }] }],
+      });
+      const sig = `sha256=${crypto.createHmac('sha256', 'zippy-meta-app-secret').update(raw).digest('hex')}`;
+      const res = await req('/api/v1/webhooks/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sig },
+        body: raw,
+      });
+      assert.equal(res.status, 200);
+    };
+
+    await sendWa('wamid.1', 'Hi I saw your Instagram reel');
+    await sendWa('wamid.2', 'IT Services', `div_${div.id}`);
+    await sendWa('wamid.3', 'Web Development', `model_${model.id}`);
+    await sendWa('wamid.4', 'Need an enterprise B2B portal');
+    await sendWa('wamid.5', '₹1,50,000 - ₹5,00,000', 'budget_2');
+    await sendWa('wamid.6', 'Yes, Call Me Now', 'sales_yes');
+
+    const lead = await db.queryOne('SELECT * FROM leads ORDER BY id DESC LIMIT 1');
+    assert.equal(lead.qualification_status, 'qualified');
+    assert.equal(lead.lead_status, 'calling_pending');
+
+    const tenMinMsg = await db.queryOne("SELECT * FROM whatsapp_messages WHERE lead_id = ? AND body_text LIKE '%within 10 minutes%'", [lead.id]);
+    assert.ok(tenMinMsg);
+
+    const task = await db.queryOne('SELECT * FROM calling_tasks WHERE lead_id = ?', [lead.id]);
+    assert.equal(task.status, 'pending');
+
+    const telCookie = await loginAs('telecaller@zippyenterprises.in');
+    await req(`/api/v1/telecaller/tasks/${task.id}/start`, { method: 'POST', cookie: telCookie });
+    const complete = await req(`/api/v1/telecaller/tasks/${task.id}/complete`, {
+      method: 'POST',
+      cookie: telCookie,
+      body: {
+        outcome: 'highly_interested',
+        is_project_interested: 1,
+        is_price_acceptable: 1,
+        expected_budget: 250000,
+        developer_discussion_required: 1,
+        additional_requirements: 'Wants React + Node + PWA',
+        notes: 'Customer wants to speak with developer.',
+      },
+    });
+    assert.equal(complete.status, 200);
+
+    const updatedLead = await db.queryOne('SELECT * FROM leads WHERE id = ?', [lead.id]);
+    assert.equal(updatedLead.developer_discussion_required, 1);
+    assert.equal(updatedLead.lead_status, 'developer_discussion_requested');
+
+    const devAssign = await db.queryOne('SELECT * FROM developer_assignments WHERE lead_id = ?', [lead.id]);
+    assert.ok(devAssign);
+
+    const devCookie = await loginAs('developer@zippyenterprises.in');
+    await req(`/api/v1/developer/assignments/${devAssign.id}/status`, {
+      method: 'POST',
+      cookie: devCookie,
+      body: { status: 'requirement_collection' },
+    });
+    await req(`/api/v1/developer/assignments/${devAssign.id}/discussions`, {
+      method: 'POST',
+      cookie: devCookie,
+      body: { discussion_channel: 'phone', summary: 'Scoped full React + Node.js + MySQL architecture.' },
+    });
+    const reqSubmit = await req(`/api/v1/developer/assignments/${devAssign.id}/requirements`, {
+      method: 'POST',
+      cookie: devCookie,
+      body: {
+        customer_name: lead.customer_name,
+        customer_phone: lead.phone_e164,
+        business_division_name: 'IT Services',
+        project_name: 'Srinivas B2B Enterprise Portal',
+        project_description: 'Full B2B portal with automated WhatsApp CRM.',
+        required_features: 'Auth & RBAC\nWhatsApp Bot\nAdmin Dashboard',
+        technology_preferences: 'React.js + Node.js + MySQL 8',
+        expected_budget: 250000,
+        delivery_timeline: '6 Weeks',
+        proposed_price: 240000,
+      },
+    });
+    assert.equal(reqSubmit.status, 200);
+
+    const salesCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const fin = await req(`/api/v1/sales/leads/${lead.id}/finalize`, {
+      method: 'POST',
+      cookie: salesCookie,
+      body: {
+        project_name: 'Srinivas B2B Enterprise Portal',
+        proposed_amount: 240000,
+        final_amount: 230000,
+        negotiation_status: 'agreed',
+        customer_approval_status: 'approved',
+        final_sales_status: 'project_won',
+        advance_payment_status: 'partial',
+        handover_status: 'handed_over',
+        advance_amount: 75000,
+      },
+    });
+    assert.equal(fin.status, 200);
+
+    const project = await db.queryOne('SELECT * FROM projects WHERE lead_id = ?', [lead.id]);
+    assert.ok(project);
+    assert.equal(Number(project.confirmed_amount), 230000);
+
+    const ceoCookie = await loginAs('ceo@zippyenterprises.in');
+    const meCeo = await req('/api/v1/auth/me', { cookie: ceoCookie });
+    assert.ok(meCeo.json.notifications.some((n) => n.category === 'project_won'));
+  });
+
+  it('escalates overdue 10-minute calling tasks to Sales Manager', async () => {
+    const db = await getDb();
+    const past = new Date(Date.now() - 15 * 60_000).toISOString().slice(0, 19).replace('T', ' ');
+    const duePast = new Date(Date.now() - 5 * 60_000).toISOString().slice(0, 19).replace('T', ' ');
+
+    const lRes = await db.execute(
+      `INSERT INTO leads (lead_code, customer_name, phone_raw, phone_e164, lead_source_id, lead_status, qualified_at, enquired_at)
+       VALUES ('ZIP-2026-999999', 'Overdue Test', '9988776655', '+919988776655', 1, 'calling_pending', ?, ?)`,
+      [past, past]
+    );
+    await db.execute(
+      `INSERT INTO calling_tasks (lead_id, qualified_at, due_at, status, is_overdue) VALUES (?, ?, ?, 'pending', 0)`,
+      [lRes.insertId, past, duePast]
+    );
+
+    const escalated = await processOverdueCallingTasks();
+    assert.equal(escalated, 1);
+
+    const mgr = await db.queryOne("SELECT id FROM users WHERE email = 'sales.manager@zippyenterprises.in'");
+    const notif = await db.queryOne("SELECT * FROM notifications WHERE user_id = ? AND category = 'sla_escalation'", [mgr.id]);
+    assert.ok(notif);
+  });
+});

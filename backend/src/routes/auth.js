@@ -1,0 +1,85 @@
+import { Router } from 'express';
+import { getDb } from '../db/client.js';
+import { authenticate, loadUserWithRoles } from '../middleware/auth.js';
+import { logAudit } from '../services/auditLogger.js';
+import { nowSql, signJwt, verifyPassword } from '../utils/crypto.js';
+
+const router = Router();
+
+router.post('/login', async (req, res, next) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      return res.status(422).json({ error: 'Email and password are required.' });
+    }
+
+    const db = await getDb();
+    const row = await db.queryOne('SELECT * FROM users WHERE email = ? AND is_active = 1', [String(email).trim()]);
+    if (!row || !(await verifyPassword(String(password), row.password_hash))) {
+      return res.status(401).json({ error: 'Invalid credentials or inactive employee account.' });
+    }
+
+    await db.execute('UPDATE users SET last_login_at = ? WHERE id = ?', [nowSql(), row.id]);
+    const user = await loadUserWithRoles(row.id);
+    const token = signJwt({ sub: user.id, email: user.email });
+
+    await logAudit({ userId: user.id, action: 'auth.login', auditableType: 'User', auditableId: user.id, req });
+
+    res.cookie('zippy_token', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    res.json({ user, token });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/logout', authenticate, async (req, res, next) => {
+  try {
+    await logAudit({ userId: req.user.id, action: 'auth.logout', auditableType: 'User', auditableId: req.user.id, req });
+    res.clearCookie('zippy_token');
+    res.json({ status: 'ok' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/me', authenticate, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const notifications = await db.query(
+      'SELECT * FROM notifications WHERE user_id = ? AND read_at IS NULL ORDER BY id DESC LIMIT 10',
+      [req.user.id]
+    );
+    res.json({ user: req.user, notifications });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/theme/toggle', authenticate, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const nextTheme = req.user.preferred_theme === 'dark' ? 'light' : 'dark';
+    await db.execute('UPDATE users SET preferred_theme = ? WHERE id = ?', [nextTheme, req.user.id]);
+    res.json({ preferred_theme: nextTheme });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/notifications/:id/read', authenticate, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    await db.execute('UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ?', [nowSql(), req.params.id, req.user.id]);
+    res.json({ status: 'ok' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

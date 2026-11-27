@@ -1,0 +1,546 @@
+import { getDb } from './client.js';
+
+function adaptSqlForSqlite(sql) {
+  return sql
+    .replace(/BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT')
+    .replace(/BIGINT UNSIGNED/gi, 'INTEGER')
+    .replace(/INT UNSIGNED/gi, 'INTEGER')
+    .replace(/TINYINT\(1\)/gi, 'INTEGER')
+    .replace(/DECIMAL\(\d+,\s*\d+\)/gi, 'REAL')
+    .replace(/\bLONGTEXT\b/gi, 'TEXT')
+    .replace(/\bDATETIME\b/gi, 'TEXT')
+    .replace(/\bDATE\b/gi, 'TEXT')
+    .replace(/\bTIME\b/gi, 'TEXT')
+    .replace(/\bJSON\b/gi, 'TEXT')
+    .replace(/UNIQUE KEY\s+\w+\s*\(/gi, 'UNIQUE (')
+    .replace(/,\s*INDEX\s+\w+\s*\([^)]+\)/gi, '')
+    .replace(/ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci/gi, '');
+}
+
+const TABLES_DDL = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(160) NOT NULL UNIQUE,
+    phone VARCHAR(30) NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    preferred_theme VARCHAR(10) NOT NULL DEFAULT 'light',
+    last_login_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS roles (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    slug VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(255) NULL,
+    dashboard_route VARCHAR(120) NOT NULL DEFAULT '/home',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS permissions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    slug VARCHAR(100) NOT NULL UNIQUE,
+    module VARCHAR(64) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS role_user (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    role_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    UNIQUE KEY uniq_role_user (role_id, user_id),
+    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS permission_role (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    permission_id BIGINT UNSIGNED NOT NULL,
+    role_id BIGINT UNSIGNED NOT NULL,
+    UNIQUE KEY uniq_perm_role (permission_id, role_id),
+    FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE,
+    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS business_divisions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(150) NOT NULL,
+    slug VARCHAR(150) NOT NULL UNIQUE,
+    description TEXT NULL,
+    requires_developer_option TINYINT(1) NOT NULL DEFAULT 1,
+    default_sla_minutes INT UNSIGNED NOT NULL DEFAULT 10,
+    budget_ranges_json JSON NULL,
+    i18n_labels_json JSON NULL,
+    sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS business_models (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    business_division_id BIGINT UNSIGNED NOT NULL,
+    code VARCHAR(80) NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    slug VARCHAR(150) NOT NULL,
+    description TEXT NULL,
+    i18n_labels_json JSON NULL,
+    sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_div_model_slug (business_division_id, slug),
+    FOREIGN KEY (business_division_id) REFERENCES business_divisions(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS services (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    business_division_id BIGINT UNSIGNED NOT NULL,
+    business_model_id BIGINT UNSIGNED NULL,
+    name VARCHAR(150) NOT NULL,
+    slug VARCHAR(150) NOT NULL,
+    base_price DECIMAL(14,2) NULL,
+    currency VARCHAR(10) NOT NULL DEFAULT 'INR',
+    description TEXT NULL,
+    i18n_labels_json JSON NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_div_service_slug (business_division_id, slug),
+    FOREIGN KEY (business_division_id) REFERENCES business_divisions(id) ON DELETE CASCADE,
+    FOREIGN KEY (business_model_id) REFERENCES business_models(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS employees (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    employee_code VARCHAR(40) NOT NULL UNIQUE,
+    department VARCHAR(100) NOT NULL,
+    designation VARCHAR(120) NOT NULL,
+    primary_division_id BIGINT UNSIGNED NULL,
+    is_available_for_calls TINYINT(1) NOT NULL DEFAULT 0,
+    is_available_for_dev TINYINT(1) NOT NULL DEFAULT 0,
+    shift_start TIME NULL,
+    shift_end TIME NULL,
+    max_active_leads INT UNSIGNED NOT NULL DEFAULT 25,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (primary_division_id) REFERENCES business_divisions(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS api_integrations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    provider VARCHAR(60) NOT NULL,
+    display_name VARCHAR(150) NOT NULL,
+    credentials_encrypted LONGTEXT NULL,
+    webhook_secret_encrypted TEXT NULL,
+    verify_token_encrypted TEXT NULL,
+    token_expires_at DATETIME NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 0,
+    last_health_check_at DATETIME NULL,
+    last_error TEXT NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS marketing_accounts (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    platform VARCHAR(40) NOT NULL,
+    account_name VARCHAR(150) NOT NULL,
+    external_account_id VARCHAR(120) NULL,
+    api_integration_id BIGINT UNSIGNED NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'active',
+    metadata_json JSON NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (api_integration_id) REFERENCES api_integrations(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS campaigns (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    marketing_account_id BIGINT UNSIGNED NULL,
+    business_division_id BIGINT UNSIGNED NULL,
+    assigned_employee_id BIGINT UNSIGNED NULL,
+    platform VARCHAR(40) NOT NULL,
+    external_campaign_id VARCHAR(120) NULL,
+    name VARCHAR(200) NOT NULL,
+    utm_campaign VARCHAR(150) NULL,
+    budget DECIMAL(14,2) NOT NULL DEFAULT 0,
+    spend DECIMAL(14,2) NOT NULL DEFAULT 0,
+    impressions BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    clicks BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    leads_count INT UNSIGNED NOT NULL DEFAULT 0,
+    conversions_count INT UNSIGNED NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL DEFAULT 'active',
+    start_date DATE NULL,
+    end_date DATE NULL,
+    last_synced_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (marketing_account_id) REFERENCES marketing_accounts(id) ON DELETE SET NULL,
+    FOREIGN KEY (business_division_id) REFERENCES business_divisions(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_employee_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS webhook_logs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    provider VARCHAR(60) NOT NULL,
+    event_type VARCHAR(100) NULL,
+    idempotency_key VARCHAR(180) NULL,
+    signature_valid TINYINT(1) NOT NULL DEFAULT 0,
+    http_status INT UNSIGNED NOT NULL DEFAULT 200,
+    payload_json JSON NULL,
+    processing_status VARCHAR(40) NOT NULL DEFAULT 'received',
+    error_message TEXT NULL,
+    received_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NULL,
+    action VARCHAR(120) NOT NULL,
+    auditable_type VARCHAR(150) NULL,
+    auditable_id BIGINT UNSIGNED NULL,
+    old_values_json JSON NULL,
+    new_values_json JSON NULL,
+    ip_address VARCHAR(45) NULL,
+    user_agent TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    category VARCHAR(60) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    message TEXT NOT NULL,
+    action_url VARCHAR(255) NULL,
+    meta_json JSON NULL,
+    read_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS lead_sources (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(60) NOT NULL UNIQUE,
+    name VARCHAR(120) NOT NULL,
+    channel_type VARCHAR(60) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS leads (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_code VARCHAR(40) NOT NULL UNIQUE,
+    customer_name VARCHAR(160) NOT NULL,
+    phone_raw VARCHAR(40) NOT NULL,
+    phone_e164 VARCHAR(25) NOT NULL,
+    email VARCHAR(160) NULL,
+    preferred_language VARCHAR(10) NOT NULL DEFAULT 'en',
+    business_division_id BIGINT UNSIGNED NULL,
+    business_model_id BIGINT UNSIGNED NULL,
+    service_id BIGINT UNSIGNED NULL,
+    lead_source_id BIGINT UNSIGNED NOT NULL,
+    campaign_id BIGINT UNSIGNED NULL,
+    external_lead_id VARCHAR(160) NULL,
+    gclid VARCHAR(180) NULL,
+    requirements_summary TEXT NULL,
+    expected_budget_range VARCHAR(120) NULL,
+    expected_budget_amount DECIMAL(14,2) NULL,
+    preferred_contact_time VARCHAR(120) NULL,
+    qualification_status VARCHAR(40) NOT NULL DEFAULT 'new',
+    lead_status VARCHAR(50) NOT NULL DEFAULT 'new',
+    developer_discussion_required TINYINT(1) NOT NULL DEFAULT 0,
+    assigned_telecaller_id BIGINT UNSIGNED NULL,
+    assigned_sales_exec_id BIGINT UNSIGNED NULL,
+    assigned_developer_id BIGINT UNSIGNED NULL,
+    consent_status VARCHAR(30) NOT NULL DEFAULT 'opted_in',
+    enquired_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    qualified_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_leads_phone (phone_e164),
+    INDEX idx_leads_status (lead_status),
+    FOREIGN KEY (business_division_id) REFERENCES business_divisions(id) ON DELETE SET NULL,
+    FOREIGN KEY (business_model_id) REFERENCES business_models(id) ON DELETE SET NULL,
+    FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE SET NULL,
+    FOREIGN KEY (lead_source_id) REFERENCES lead_sources(id),
+    FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_telecaller_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_sales_exec_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_developer_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS lead_assignments (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    assigned_to_user_id BIGINT UNSIGNED NOT NULL,
+    assigned_by_user_id BIGINT UNSIGNED NULL,
+    role_context VARCHAR(40) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'active',
+    notes TEXT NULL,
+    assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_to_user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS lead_activities (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    activity_type VARCHAR(60) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    description TEXT NULL,
+    metadata_json JSON NULL,
+    occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS customer_consents (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    phone_e164 VARCHAR(25) NOT NULL,
+    channel VARCHAR(40) NOT NULL,
+    consent_type VARCHAR(40) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'granted',
+    source_reference VARCHAR(200) NULL,
+    recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ip_address VARCHAR(45) NULL,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS whatsapp_conversations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    wa_phone_number VARCHAR(25) NOT NULL,
+    wa_profile_name VARCHAR(160) NULL,
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    bot_state VARCHAR(50) NOT NULL DEFAULT 'welcome',
+    state_payload_json JSON NULL,
+    last_customer_message_at DATETIME NULL,
+    service_window_expires_at DATETIME NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'active',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS whatsapp_messages (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    whatsapp_conversation_id BIGINT UNSIGNED NOT NULL,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    direction VARCHAR(16) NOT NULL,
+    wamid VARCHAR(180) NULL UNIQUE,
+    message_type VARCHAR(40) NOT NULL DEFAULT 'text',
+    template_name VARCHAR(120) NULL,
+    body_text TEXT NULL,
+    payload_json JSON NULL,
+    delivery_status VARCHAR(30) NOT NULL DEFAULT 'sent',
+    error_message TEXT NULL,
+    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (whatsapp_conversation_id) REFERENCES whatsapp_conversations(id) ON DELETE CASCADE,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS calling_tasks (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    assigned_telecaller_id BIGINT UNSIGNED NULL,
+    qualified_at DATETIME NOT NULL,
+    due_at DATETIME NOT NULL,
+    call_started_at DATETIME NULL,
+    call_completed_at DATETIME NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    is_overdue TINYINT(1) NOT NULL DEFAULT 0,
+    escalated_to_manager_id BIGINT UNSIGNED NULL,
+    escalated_at DATETIME NULL,
+    priority TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_telecaller_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (escalated_to_manager_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS call_logs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    calling_task_id BIGINT UNSIGNED NOT NULL,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    telecaller_id BIGINT UNSIGNED NOT NULL,
+    outcome VARCHAR(50) NOT NULL,
+    is_project_interested TINYINT(1) NULL,
+    is_price_acceptable TINYINT(1) NULL,
+    expected_budget DECIMAL(14,2) NULL,
+    developer_discussion_required TINYINT(1) NOT NULL DEFAULT 0,
+    additional_requirements TEXT NULL,
+    notes TEXT NULL,
+    recording_path VARCHAR(255) NULL,
+    started_at DATETIME NULL,
+    ended_at DATETIME NULL,
+    duration_seconds INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (calling_task_id) REFERENCES calling_tasks(id) ON DELETE CASCADE,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (telecaller_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS sales_followups (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    followup_type VARCHAR(40) NOT NULL DEFAULT 'call',
+    scheduled_at DATETIME NOT NULL,
+    completed_at DATETIME NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS developer_assignments (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    developer_id BIGINT UNSIGNED NULL,
+    assigned_by_user_id BIGINT UNSIGNED NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'new_discussion_request',
+    priority TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    assigned_at DATETIME NULL,
+    completed_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (developer_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS developer_discussions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    developer_assignment_id BIGINT UNSIGNED NOT NULL,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    developer_id BIGINT UNSIGNED NOT NULL,
+    discussion_channel VARCHAR(40) NOT NULL DEFAULT 'phone',
+    summary TEXT NOT NULL,
+    technical_notes TEXT NULL,
+    discussed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (developer_assignment_id) REFERENCES developer_assignments(id) ON DELETE CASCADE,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (developer_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS project_requirements (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    developer_assignment_id BIGINT UNSIGNED NOT NULL,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    developer_id BIGINT UNSIGNED NOT NULL,
+    customer_name VARCHAR(160) NOT NULL,
+    customer_phone VARCHAR(40) NOT NULL,
+    business_division_name VARCHAR(150) NOT NULL,
+    project_name VARCHAR(200) NOT NULL,
+    project_description TEXT NOT NULL,
+    required_features_json JSON NULL,
+    technology_preferences VARCHAR(255) NULL,
+    expected_budget DECIMAL(14,2) NULL,
+    delivery_timeline VARCHAR(120) NULL,
+    additional_requirements TEXT NULL,
+    developer_notes TEXT NULL,
+    proposed_price DECIMAL(14,2) NULL,
+    proposal_document_path VARCHAR(255) NULL,
+    submitted_to_sales_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (developer_assignment_id) REFERENCES developer_assignments(id) ON DELETE CASCADE,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (developer_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS project_proposals (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    project_requirement_id BIGINT UNSIGNED NOT NULL,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    created_by_user_id BIGINT UNSIGNED NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    title VARCHAR(200) NOT NULL,
+    scope_summary TEXT NULL,
+    proposed_amount DECIMAL(14,2) NOT NULL,
+    currency VARCHAR(10) NOT NULL DEFAULT 'INR',
+    document_path VARCHAR(255) NULL,
+    status VARCHAR(40) NOT NULL DEFAULT 'submitted',
+    sent_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (project_requirement_id) REFERENCES project_requirements(id) ON DELETE CASCADE,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS quotations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    quotation_number VARCHAR(50) NOT NULL UNIQUE,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    project_proposal_id BIGINT UNSIGNED NULL,
+    sales_executive_id BIGINT UNSIGNED NOT NULL,
+    proposed_amount DECIMAL(14,2) NOT NULL,
+    final_amount DECIMAL(14,2) NOT NULL,
+    discount_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    negotiation_status VARCHAR(40) NOT NULL DEFAULT 'initial',
+    customer_approval_status VARCHAR(40) NOT NULL DEFAULT 'pending',
+    final_sales_status VARCHAR(40) NOT NULL DEFAULT 'project_pending',
+    notes TEXT NULL,
+    valid_until DATE NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (project_proposal_id) REFERENCES project_proposals(id) ON DELETE SET NULL,
+    FOREIGN KEY (sales_executive_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS projects (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    project_code VARCHAR(40) NOT NULL UNIQUE,
+    lead_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    business_division_id BIGINT UNSIGNED NOT NULL,
+    quotation_id BIGINT UNSIGNED NULL,
+    sales_executive_id BIGINT UNSIGNED NOT NULL,
+    developer_id BIGINT UNSIGNED NULL,
+    project_name VARCHAR(200) NOT NULL,
+    confirmed_amount DECIMAL(14,2) NOT NULL,
+    advance_payment_status VARCHAR(30) NOT NULL DEFAULT 'unpaid',
+    handover_status VARCHAR(40) NOT NULL DEFAULT 'pending_handover',
+    confirmed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    handed_over_at DATETIME NULL,
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (business_division_id) REFERENCES business_divisions(id),
+    FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE SET NULL,
+    FOREIGN KEY (sales_executive_id) REFERENCES users(id),
+    FOREIGN KEY (developer_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS payments (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT UNSIGNED NOT NULL,
+    lead_id BIGINT UNSIGNED NOT NULL,
+    recorded_by_user_id BIGINT UNSIGNED NOT NULL,
+    payment_type VARCHAR(30) NOT NULL DEFAULT 'advance',
+    amount DECIMAL(14,2) NOT NULL,
+    currency VARCHAR(10) NOT NULL DEFAULT 'INR',
+    payment_method VARCHAR(50) NULL,
+    reference_number VARCHAR(100) NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'verified',
+    paid_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+    FOREIGN KEY (recorded_by_user_id) REFERENCES users(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+];
+
+export async function runSchemaMigrations() {
+  const db = await getDb();
+  for (const ddl of TABLES_DDL) {
+    const sql = db.dialect === 'sqlite' ? adaptSqlForSqlite(ddl) : ddl;
+    await db.execRaw(sql);
+  }
+}
