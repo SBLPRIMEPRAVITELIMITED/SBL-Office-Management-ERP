@@ -1321,4 +1321,152 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.ok(after.json.completed_maintenance_list.some((m) => m.business_name === 'Kaveri HealthTech' && m.delivery_status === 'submitted_delivered'));
     assert.ok(after.json.completed_maintenance_list.some((m) => m.business_name === 'Godavari AI Retail' && m.service_track === 'ai_agent_developer'));
   });
+
+  it('strictly isolates Web Sales, App Sales & AI Agent Sales so each role sees and confirms ONLY its own project track', async () => {
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const webSalesCookie = await loginAs('web.sales@zippyenterprises.in');
+    const appSalesCookie = await loginAs('app.sales@zippyenterprises.in');
+    const aiSalesCookie = await loginAs('ai.sales@zippyenterprises.in');
+
+    // Capture 3 Ad Leads across the 3 project tracks from Digital Marketing
+    const webLeadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Kaveri B2B Ecommerce',
+        phone: '+919550111221',
+        service_track: 'web_developer',
+        source_code: 'facebook_lead_ad',
+        requirements_summary: 'B2B wholesale ecommerce portal',
+        expected_budget_amount: 110000,
+      },
+    });
+    assert.equal(webLeadRes.status, 201);
+    const webLeadId = webLeadRes.json.lead.id;
+
+    const appLeadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Vijaya Ride App',
+        phone: '+919550111222',
+        service_track: 'app_developer',
+        source_code: 'instagram_lead_ad',
+        requirements_summary: 'Android & iOS cab booking mobile app',
+        expected_budget_amount: 190000,
+      },
+    });
+    assert.equal(appLeadRes.status, 201);
+    const appLeadId = appLeadRes.json.lead.id;
+
+    const aiLeadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Pragathi Support AI Bot',
+        phone: '+919550111223',
+        service_track: 'ai_agent_developer',
+        source_code: 'google_ads',
+        requirements_summary: 'WhatsApp customer service AI agent workflow',
+        expected_budget_amount: 95000,
+      },
+    });
+    assert.equal(aiLeadRes.status, 201);
+    const aiLeadId = aiLeadRes.json.lead.id;
+
+    // Notifications go strictly to the matching Sales track role
+    const webMe = await req('/api/v1/auth/me', { cookie: webSalesCookie });
+    assert.ok(webMe.json.notifications.some((n) => n.category === 'ad_lead_routed_to_sales' && n.message.includes(webLeadRes.json.lead.lead_code)));
+    assert.ok(!webMe.json.notifications.some((n) => n.message.includes(appLeadRes.json.lead.lead_code) || n.message.includes(aiLeadRes.json.lead.lead_code)));
+
+    // Web Sales sees ONLY web_developer leads and gets 403 on app_developer / ai_agent_developer
+    const webDash = await req('/api/v1/sales/dashboard', { cookie: webSalesCookie });
+    assert.equal(webDash.status, 200);
+    assert.equal(webDash.json.can_see_all_tracks, false);
+    assert.deepEqual(webDash.json.allowed_tracks, ['web_developer']);
+    assert.equal(webDash.json.role_counts.app_developer, 0);
+    assert.equal(webDash.json.role_counts.ai_agent_developer, 0);
+    assert.ok(webDash.json.pipeline_leads.every((l) => l.resolved_service_track === 'web_developer'));
+    assert.ok(webDash.json.pipeline_leads.some((l) => l.id === webLeadId));
+
+    assert.equal((await req('/api/v1/sales/dashboard?track=app_developer', { cookie: webSalesCookie })).status, 403);
+    assert.equal((await req('/api/v1/sales/dashboard?track=ai_agent_developer', { cookie: webSalesCookie })).status, 403);
+    assert.equal((await req(`/api/v1/sales/leads/${appLeadId}`, { cookie: webSalesCookie })).status, 403);
+    assert.equal((await req(`/api/v1/sales/leads/${aiLeadId}`, { cookie: webSalesCookie })).status, 403);
+    assert.equal((await req(`/api/v1/leads/${appLeadId}`, { cookie: webSalesCookie })).status, 403);
+    assert.equal((await req(`/api/v1/sales/leads/${webLeadId}`, { cookie: webSalesCookie })).status, 200);
+
+    // App Sales sees ONLY app_developer leads & AI Sales sees ONLY ai_agent_developer leads
+    const appDash = await req('/api/v1/sales/dashboard', { cookie: appSalesCookie });
+    assert.equal(appDash.status, 200);
+    assert.ok(appDash.json.pipeline_leads.every((l) => l.resolved_service_track === 'app_developer'));
+    assert.ok(appDash.json.pipeline_leads.some((l) => l.id === appLeadId));
+    assert.equal((await req(`/api/v1/sales/leads/${webLeadId}`, { cookie: appSalesCookie })).status, 403);
+
+    const aiDash = await req('/api/v1/sales/dashboard', { cookie: aiSalesCookie });
+    assert.equal(aiDash.status, 200);
+    assert.ok(aiDash.json.pipeline_leads.every((l) => l.resolved_service_track === 'ai_agent_developer'));
+    assert.ok(aiDash.json.pipeline_leads.some((l) => l.id === aiLeadId));
+    assert.equal((await req(`/api/v1/sales/leads/${appLeadId}`, { cookie: aiSalesCookie })).status, 403);
+
+    // Home summary isolates sales track counts for single-track Sales users
+    const webHome = await req('/api/v1/home/summary', { cookie: webSalesCookie });
+    assert.equal(webHome.status, 200);
+    assert.equal(webHome.json.summary.sales.app_leads, 0);
+    assert.equal(webHome.json.summary.sales.ai_agent_leads, 0);
+    assert.equal(webHome.json.summary.sales.pipeline_leads, webHome.json.summary.sales.web_leads);
+
+    // Confirm Clients / Finalize blocks cross-track writes and permits own-track confirms
+    const badConfirm = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: webSalesCookie,
+      body: {
+        business_name: 'Cross Track Attempt',
+        client_name: 'Test',
+        client_phone: '+919550111299',
+        project_title: 'Wrong Track App',
+        total_requirements: 'Blocked mobile app creation',
+        confirmed_amount: 100000,
+        service_track: 'app_developer',
+      },
+    });
+    assert.equal(badConfirm.status, 403);
+
+    const badFinalize = await req(`/api/v1/sales/leads/${webLeadId}/finalize`, {
+      method: 'POST',
+      cookie: webSalesCookie,
+      body: {
+        business_name: 'Kaveri B2B Ecommerce',
+        project_name: 'Cross Track Switch',
+        proposed_amount: 110000,
+        final_amount: 110000,
+        negotiation_status: 'agreed',
+        customer_approval_status: 'approved',
+        final_sales_status: 'project_won',
+        service_track: 'ai_agent_developer',
+        total_requirements: 'Should be blocked',
+      },
+    });
+    assert.equal(badFinalize.status, 403);
+
+    const okFinalize = await req(`/api/v1/sales/leads/${webLeadId}/finalize`, {
+      method: 'POST',
+      cookie: webSalesCookie,
+      body: {
+        business_name: 'Kaveri B2B Ecommerce',
+        project_name: 'Kaveri Wholesale Portal',
+        proposed_amount: 110000,
+        final_amount: 110000,
+        negotiation_status: 'agreed',
+        customer_approval_status: 'approved',
+        final_sales_status: 'project_won',
+        service_track: 'web_developer',
+        total_requirements: 'Catalog, GST billing & Razorpay checkout',
+        advance_payment_status: 'partial',
+        advance_amount: 40000,
+      },
+    });
+    assert.equal(okFinalize.status, 200);
+    assert.equal(okFinalize.json.it_project.service_track, 'web_developer');
+  });
 });

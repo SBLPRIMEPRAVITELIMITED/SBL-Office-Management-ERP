@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const DEVELOPER_ROLES = [
@@ -26,7 +27,7 @@ const EXISTING_CLIENTS_ROLES = [
   'ai_agent_developer',
 ];
 
-function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExistingTrack }) {
+function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExistingTrack, singleSalesTrack }) {
   if (pathname.startsWith('/ceo/employees') || pathname.startsWith('/ceo/audit-logs')) return '/ceo';
   if (pathname.startsWith('/it-developers/projects/')) {
     return !canAllDevTracks && resolvedExistingTrack ? `/it-developers/${resolvedExistingTrack === 'ai_agent_developer' ? 'ai-agent' : resolvedExistingTrack === 'app_developer' ? 'app' : 'web'}` : '/it-developers';
@@ -37,7 +38,9 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
   if (/^\/existing-clients\/[^/]+/.test(pathname)) {
     return !canAllDevTracks && resolvedExistingTrack ? `/existing-clients?track=${resolvedExistingTrack}` : '/existing-clients';
   }
-  if (pathname.startsWith('/sales/leads/') || pathname.startsWith('/sales/confirm-clients') || pathname.startsWith('/sales/projects')) return '/sales';
+  if (pathname.startsWith('/sales/leads/') || pathname.startsWith('/sales/confirm-clients') || pathname.startsWith('/sales/projects')) {
+    return singleSalesTrack ? `/sales?track=${singleSalesTrack}` : '/sales';
+  }
   if (pathname.startsWith('/telecaller/leads/')) return '/telecaller';
   if (/^\/leads\/[^/]+/.test(pathname)) return '/leads';
   if (pathname.startsWith('/integrations')) return '/marketing';
@@ -72,7 +75,14 @@ export default function Layout({
   const hasExactRole = (slugs) => roleSlugs.some((slug) => slugs.includes(slug));
 
   const isMarketingStaff = hasExactRole(['digital_marketing_manager', 'digital_marketing_employee']);
-  const isSalesStaff = hasExactRole(['sales_manager', 'sales_executive', 'sales_telecaller']);
+  const isSalesStaff = hasExactRole([
+    'sales_manager',
+    'sales_executive',
+    'web_sales',
+    'app_sales',
+    'ai_agent_sales',
+    'sales_telecaller',
+  ]);
   const inLeadsPath = pathname.startsWith('/leads');
 
   const inDevelopersArea = pathname.startsWith('/it-developers');
@@ -90,12 +100,18 @@ export default function Layout({
     (inLeadsPath && !user?.isCeo && !isMarketingStaff && isSalesStaff);
 
   const canMarketing = inMarketingArea && hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']);
-  const canSales = inSalesArea && hasAnyRole(['sales_manager', 'sales_executive', 'sales_telecaller']);
+  const canSales =
+    inSalesArea &&
+    hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales', 'sales_telecaller']);
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
   const canAccountant = inAccountantArea && hasAnyRole(['accountant', 'finance_employee']);
   const canAdmin = inAdminArea && Boolean(user?.isCeo);
+
+  const salesTrackScope = resolveSalesTrackScope(user);
+  const canAllSalesTracks = salesTrackScope === null;
+  const singleSalesTrack = !canAllSalesTracks && salesTrackScope.length === 1 ? salesTrackScope[0] : '';
 
   const canAllDevTracks = hasAnyRole(['developer']);
   const canAllExistingTracks =
@@ -103,7 +119,15 @@ export default function Layout({
     hasExactRole(['developer', 'manager', 'sales_manager', 'finance_employee', 'maintenance_manager']);
 
   const isPureTelecaller =
-    !user?.isCeo && hasExactRole(['sales_telecaller']) && !hasExactRole(['sales_manager', 'sales_executive']);
+    !user?.isCeo &&
+    hasExactRole(['sales_telecaller']) &&
+    !hasExactRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']);
+
+  const salesSectionTitle = isPureTelecaller
+    ? 'Telecaller — 10m Calling'
+    : singleSalesTrack
+      ? `${TRACK_META[singleSalesTrack]?.shortLabel || 'Role'} Sales Workspace`
+      : 'Sales Role Workspace';
 
   const devSectionTitle =
     user?.isCeo || hasExactRole(['developer'])
@@ -127,6 +151,7 @@ export default function Layout({
       isCeo: Boolean(user?.isCeo),
       canAllDevTracks,
       resolvedExistingTrack,
+      singleSalesTrack,
     });
 
   const handleBack = () => {
@@ -179,52 +204,59 @@ export default function Layout({
           {canSales && (
             <>
               <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>
-                {isPureTelecaller ? 'Telecaller — 10m Calling' : 'Sales Role Workspace'}
+                {salesSectionTitle}
               </div>
               <nav className="d-flex flex-column gap-1 mb-3">
-                {hasAnyRole(['sales_manager', 'sales_executive']) && (
-                  <>
-                    <Link
-                      to="/sales"
-                      className={`zippy-nav-link ${pathname === '/sales' && !activeTrack ? 'active' : ''}`}
-                      {...dismissProps}
-                    >
-                      <i className="bi bi-briefcase-fill" /> All Sales Leads
-                    </Link>
-                    <Link
-                      to="/sales?track=web_developer"
-                      className={`zippy-nav-link ${activeTrack === 'web_developer' ? 'active' : ''}`}
-                      {...dismissProps}
-                    >
-                      <i className="bi bi-globe2" /> Web Dev Ad Leads
-                    </Link>
-                    <Link
-                      to="/sales?track=app_developer"
-                      className={`zippy-nav-link ${activeTrack === 'app_developer' ? 'active' : ''}`}
-                      {...dismissProps}
-                    >
-                      <i className="bi bi-phone-fill" /> App Dev Ad Leads
-                    </Link>
-                    <Link
-                      to="/sales?track=ai_agent_developer"
-                      className={`zippy-nav-link ${activeTrack === 'ai_agent_developer' ? 'active' : ''}`}
-                      {...dismissProps}
-                    >
-                      <i className="bi bi-robot" /> AI Agent Ad Leads
-                    </Link>
-                    <NavLink to="/sales/confirm-clients" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
-                      <i className="bi bi-person-check-fill" /> Confirm Clients
-                    </NavLink>
-                  </>
+                {canAllSalesTracks && (
+                  <Link
+                    to="/sales"
+                    className={`zippy-nav-link ${pathname === '/sales' && !activeTrack ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-briefcase-fill" /> All Sales Leads
+                  </Link>
+                )}
+                {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales']) && (
+                  <Link
+                    to="/sales?track=web_developer"
+                    className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'web_developer' || (!activeTrack && singleSalesTrack === 'web_developer')) ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-globe2" /> Web Dev Ad Leads
+                  </Link>
+                )}
+                {hasAnyRole(['sales_manager', 'sales_executive', 'app_sales']) && (
+                  <Link
+                    to="/sales?track=app_developer"
+                    className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'app_developer' || (!activeTrack && singleSalesTrack === 'app_developer')) ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-phone-fill" /> App Dev Ad Leads
+                  </Link>
+                )}
+                {hasAnyRole(['sales_manager', 'sales_executive', 'ai_agent_sales']) && (
+                  <Link
+                    to="/sales?track=ai_agent_developer"
+                    className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'ai_agent_developer' || (!activeTrack && singleSalesTrack === 'ai_agent_developer')) ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-robot" /> AI Agent Ad Leads
+                  </Link>
+                )}
+                {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (
+                  <NavLink
+                    to={singleSalesTrack ? `/sales/confirm-clients?track=${singleSalesTrack}` : '/sales/confirm-clients'}
+                    className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-person-check-fill" /> Confirm Clients
+                  </NavLink>
                 )}
                 {hasAnyRole(['sales_manager', 'sales_telecaller']) && (
                   <NavLink to="/telecaller" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
                     <i className="bi bi-telephone-outbound-fill" /> 10-Min Calling SLA
                   </NavLink>
                 )}
-                <NavLink to="/leads" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
-                  <i className="bi bi-people-fill" /> All Assigned Leads
-                </NavLink>
               </nav>
             </>
           )}

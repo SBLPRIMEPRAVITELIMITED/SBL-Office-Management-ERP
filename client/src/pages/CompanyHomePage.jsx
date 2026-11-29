@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { COMPANY_MODULES } from '../config/zippyModules.js';
-import { TRACK_META } from '../config/developerTracks.js';
+import { TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function CompanyHomePage() {
@@ -42,6 +42,9 @@ export default function CompanyHomePage() {
   const canAccessSalesRole = hasAnyRole([
     'sales_manager',
     'sales_executive',
+    'web_sales',
+    'app_sales',
+    'ai_agent_sales',
     'sales_telecaller',
   ]);
   const canAccessItDevelopers = hasAnyRole([
@@ -110,7 +113,16 @@ export default function CompanyHomePage() {
 
   const mktStats = summary.marketing || { campaigns: 0, total_ad_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
   const salesStats = summary.sales || { pipeline_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
-  const salesHomePath = hasAnyRole(['sales_manager', 'sales_executive']) ? '/sales' : '/telecaller';
+  const salesTrackScope = resolveSalesTrackScope(user);
+  const singleSalesMeta =
+    !user?.isCeo && salesTrackScope !== null && salesTrackScope.length === 1
+      ? TRACK_META[salesTrackScope[0]]
+      : null;
+  const salesHomePath = singleSalesMeta
+    ? `/sales?track=${singleSalesMeta.key}`
+    : hasAnyRole(['sales_manager', 'sales_executive'])
+      ? '/sales'
+      : '/telecaller';
 
   const acctStats = summary.accountant || { client_revenue: 0, office_expenses: 0, net_remaining: 0 };
 
@@ -195,38 +207,61 @@ export default function CompanyHomePage() {
                     >
                       <i className="bi bi-briefcase-fill fs-3" />
                     </div>
-                    <span className="badge bg-dark-subtle text-dark fs-6">Sales Role</span>
+                    <span className="badge bg-dark-subtle text-dark fs-6">
+                      {singleSalesMeta ? `${singleSalesMeta.shortLabel} Sales` : 'Sales Role'}
+                    </span>
                   </div>
-                  <h4 className="fw-bold mb-2">Sales Dashboard &amp; Confirm Clients</h4>
+                  <h4 className="fw-bold mb-2">
+                    {singleSalesMeta ? `${singleSalesMeta.shortLabel} Sales Dashboard` : 'Sales Dashboard & Confirm Clients'}
+                  </h4>
                   <p className="text-secondary mb-3">
-                    Receives Marketing Ad Leads sorted by Project Role — manage 10-Min calls, confirm requirements, Price &amp; Maintenance.
+                    {singleSalesMeta
+                      ? `Dedicated Sales workspace showing only ${singleSalesMeta.shortLabel} customer leads, requirements & client confirmations.`
+                      : 'Receives Marketing Ad Leads sorted by Project Role — manage 10-Min calls, confirm requirements, Price & Maintenance.'}
                   </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5">{salesStats.pipeline_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Sales Leads</div>
+                  {singleSalesMeta ? (
+                    <div className="row g-2 text-center mb-3">
+                      <div className="col-6">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className={`fw-bold fs-5 text-${singleSalesMeta.color}`}>{salesStats.pipeline_leads || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>{singleSalesMeta.shortLabel} Leads</div>
+                        </div>
+                      </div>
+                      <div className="col-6">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-success">{summary.confirmed_clients ?? 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Confirmed Clients</div>
+                        </div>
                       </div>
                     </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{salesStats.web_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Leads</div>
+                  ) : (
+                    <div className="row g-2 text-center mb-3">
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5">{salesStats.pipeline_leads || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Sales Leads</div>
+                        </div>
+                      </div>
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-primary">{salesStats.web_leads || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Leads</div>
+                        </div>
+                      </div>
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-success">{salesStats.app_leads || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Leads</div>
+                        </div>
+                      </div>
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-info">{salesStats.ai_agent_leads || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
+                        </div>
                       </div>
                     </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{salesStats.app_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Leads</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{salesStats.ai_agent_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                   <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                     <span className="text-body fw-semibold">
                       Open Sales Role <i className="bi bi-arrow-right" />

@@ -4,6 +4,11 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 import { createTenMinuteTask } from '../services/callingSlaService.js';
 import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
+import {
+  denyTrackError,
+  getAllowedSalesTracksForUser,
+  inferLeadServiceTrack,
+} from '../utils/trackAccess.js';
 
 const router = Router();
 const LEADS_GUARD = [
@@ -14,15 +19,44 @@ const LEADS_GUARD = [
     'sales_manager',
     'sales_telecaller',
     'sales_executive',
+    'web_sales',
+    'app_sales',
+    'ai_agent_sales',
     'finance_employee'
   ),
 ];
 
+const UNRESTRICTED_LEADS_ROLES = [
+  'digital_marketing_manager',
+  'digital_marketing_employee',
+  'sales_manager',
+  'sales_telecaller',
+  'sales_executive',
+  'finance_employee',
+];
+
+function getRestrictedLeadTracks(user) {
+  if (!user || user.isCeo) return null;
+  const slugs = (user.roles || []).map((r) => r.slug);
+  if (UNRESTRICTED_LEADS_ROLES.some((r) => slugs.includes(r))) return null;
+  return getAllowedSalesTracksForUser(user);
+}
+
 router.get('/leads', ...LEADS_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
+    const restrictedTracks = getRestrictedLeadTracks(req.user);
     const conditions = [];
     const params = [];
+
+    if (restrictedTracks !== null) {
+      if (restrictedTracks.length === 0) return res.json({ leads: [], divisions: [], models: [], sources: [], campaigns: [] });
+      if (req.query.track && !restrictedTracks.includes(String(req.query.track))) {
+        return denyTrackError(res, 'You are not authorized to view leads for another sales project role.');
+      }
+      conditions.push(`COALESCE(p.service_track, ip.service_track, l.service_track) IN (${restrictedTracks.map(() => '?').join(',')})`);
+      params.push(...restrictedTracks);
+    }
 
     if (req.query.q) {
       const term = `%${String(req.query.q).trim()}%`;
@@ -87,9 +121,18 @@ router.get('/leads', ...LEADS_GUARD, async (req, res, next) => {
 
 router.post('/leads', ...LEADS_GUARD, async (req, res, next) => {
   try {
-    const body = req.body || {};
+    const restrictedTracks = getRestrictedLeadTracks(req.user);
+    const body = { ...(req.body || {}) };
     if (!body.customer_name || !body.phone || !body.business_division_id) {
       return res.status(422).json({ error: 'customer_name, phone, and business_division_id are required.' });
+    }
+
+    if (restrictedTracks !== null) {
+      const targetTrack = body.service_track || inferLeadServiceTrack({ requirementsSummary: body.requirements_summary }) || restrictedTracks[0];
+      if (!restrictedTracks.includes(targetTrack)) {
+        return denyTrackError(res, 'You can only capture leads for your assigned sales project role.');
+      }
+      body.service_track = targetTrack;
     }
 
     const triggerSla = Boolean(body.trigger_10min_sla);
@@ -120,6 +163,7 @@ router.post('/leads', ...LEADS_GUARD, async (req, res, next) => {
 router.get('/leads/:id', ...LEADS_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
+    const restrictedTracks = getRestrictedLeadTracks(req.user);
     const lead = await db.queryOne(
       `SELECT l.*, d.name AS division_name, d.requires_developer_option, m.name AS model_name,
               s.name AS source_name, c.name AS campaign_name,
@@ -170,6 +214,13 @@ router.get('/leads/:id', ...LEADS_GUARD, async (req, res, next) => {
         [lead.id]
       ),
     ]);
+
+    if (restrictedTracks !== null) {
+      const resolvedTrack = project?.it_service_track || project?.service_track || lead.service_track || null;
+      if (!resolvedTrack || !restrictedTracks.includes(resolvedTrack)) {
+        return denyTrackError(res, 'You are not authorized to access leads belonging to another sales role.');
+      }
+    }
 
     let devDetails = null;
     if (devAssignment) {

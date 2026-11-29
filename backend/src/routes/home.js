@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { enrichMaintenanceComputedFields } from '../utils/trackAccess.js';
+import { enrichMaintenanceComputedFields, getAllowedSalesTracksForUser } from '../utils/trackAccess.js';
 
 const router = Router();
 
@@ -11,6 +11,9 @@ const LEADS_SALES_ROLES = [
   'sales_manager',
   'sales_telecaller',
   'sales_executive',
+  'web_sales',
+  'app_sales',
+  'ai_agent_sales',
   'finance_employee',
 ];
 
@@ -140,12 +143,31 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           app_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'app_developer').length,
           ai_agent_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length,
         },
-        sales: {
-          pipeline_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status)).length,
-          web_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'web_developer').length,
-          app_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'app_developer').length,
-          ai_agent_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'ai_agent_developer').length,
-        },
+        sales: (() => {
+          const allowedSalesTracks = getAllowedSalesTracksForUser(req.user);
+          const activeSalesLeads = allLeadsForTrackSummary.filter(
+            (l) => !['not_interested', 'do_not_contact'].includes(l.lead_status)
+          );
+          const trackAllowed = (t) => allowedSalesTracks === null || allowedSalesTracks.includes(t);
+          const webCnt = trackAllowed('web_developer')
+            ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'web_developer').length
+            : 0;
+          const appCnt = trackAllowed('app_developer')
+            ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'app_developer').length
+            : 0;
+          const aiCnt = trackAllowed('ai_agent_developer')
+            ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length
+            : 0;
+          return {
+            pipeline_leads:
+              allowedSalesTracks === null
+                ? activeSalesLeads.length
+                : activeSalesLeads.filter((l) => allowedSalesTracks.includes(l.project_track || l.service_track)).length,
+            web_leads: webCnt,
+            app_leads: appCnt,
+            ai_agent_leads: aiCnt,
+          };
+        })(),
         accountant: {
           client_revenue: totalCollectedRev,
           office_expenses: totalOfficeExp,

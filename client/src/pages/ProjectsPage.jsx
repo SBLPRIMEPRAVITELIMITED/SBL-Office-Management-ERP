@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead } from '../config/developerTracks.js';
+import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import {
   MAINTENANCE_PLANS,
   MAINTENANCE_PLAN_MONTHS,
@@ -36,17 +37,30 @@ const EMPTY_DIRECT_FORM = {
 };
 
 export default function ProjectsPage() {
-  const [data, setData] = useState({ projects: [], developers: [], divisions: [] });
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const salesScope = resolveSalesTrackScope(user);
+  const lockedTrack = salesScope !== null && salesScope.length === 1 ? salesScope[0] : '';
+  const urlTrack = searchParams.get('track') || '';
+  const activeTrack = urlTrack || lockedTrack;
+  const availableTracks = lockedTrack ? [TRACK_META[lockedTrack]].filter(Boolean) : TRACK_LIST;
+  const defaultTrack = lockedTrack || 'web_developer';
+
+  const [data, setData] = useState({ projects: [], developers: [], divisions: [], can_see_all_tracks: salesScope === null });
   const [showNewForm, setShowNewForm] = useState(false);
-  const [form, setForm] = useState(EMPTY_DIRECT_FORM);
+  const [form, setForm] = useState({
+    ...EMPTY_DIRECT_FORM,
+    service_track: defaultTrack,
+    tech_stack: TRACK_META[defaultTrack]?.defaultTech || '',
+  });
   const [sendTarget, setSendTarget] = useState(null);
   const [sendForm, setSendForm] = useState({
-    service_track: 'web_developer',
+    service_track: defaultTrack,
     business_name: '',
     project_title: '',
     total_requirements: '',
     assigned_developer_id: '',
-    tech_stack: TRACK_META.web_developer.defaultTech,
+    tech_stack: TRACK_META[defaultTrack]?.defaultTech || '',
     delivery_timeline: '',
     maintenance_plan: 'none',
     maintenance_status: 'inactive',
@@ -61,7 +75,8 @@ export default function ProjectsPage() {
 
   const load = async () => {
     try {
-      const res = await apiFetch('/sales/confirm-clients');
+      const qs = activeTrack ? `?track=${encodeURIComponent(activeTrack)}` : '';
+      const res = await apiFetch(`/sales/confirm-clients${qs}`);
       setData(res);
       if (!form.business_division_id && res.divisions?.length) {
         setForm((prev) => ({ ...prev, business_division_id: String(res.divisions[0].id) }));
@@ -71,7 +86,15 @@ export default function ProjectsPage() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    setForm((prev) => ({
+      ...prev,
+      service_track: lockedTrack || prev.service_track,
+      tech_stack: lockedTrack ? TRACK_META[lockedTrack]?.defaultTech || prev.tech_stack : prev.tech_stack,
+    }));
+  }, [lockedTrack]);
+
+  useEffect(() => { load(); }, [activeTrack]);
 
   const handleTrackChange = (nextTrack) => {
     setForm((prev) => ({
@@ -97,6 +120,8 @@ export default function ProjectsPage() {
       setShowNewForm(false);
       setForm({
         ...EMPTY_DIRECT_FORM,
+        service_track: defaultTrack,
+        tech_stack: TRACK_META[defaultTrack]?.defaultTech || '',
         business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
       });
       setMsg(
@@ -131,7 +156,7 @@ export default function ProjectsPage() {
     const inferred = proj.it_service_track
       || proj.service_track
       || inferTrackFromLead(proj.model_code, proj.division_code);
-    const track = inferred === 'none' ? 'web_developer' : inferred;
+    const track = lockedTrack || (inferred === 'none' ? defaultTrack : inferred);
     setSendTarget(proj);
     setSendForm({
       service_track: track,
@@ -182,17 +207,25 @@ export default function ProjectsPage() {
     ['in_development', 'testing_qa', 'client_review', 'submitted_delivered', 'maintenance_active', 'completed'].includes(p.it_delivery_status)
   ).length;
 
+  const salesBackUrl = lockedTrack ? `/sales?track=${lockedTrack}` : '/sales';
+
   return (
-    <Layout title="FINAL — Confirm Clients & Direct Developer Handover" backTo="/sales">
+    <Layout title="FINAL — Confirm Clients & Direct Developer Handover" backTo={salesBackUrl}>
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h3 className="fw-bold mb-1">Confirm Clients (Sales Success &rarr; Developer Dashboard)</h3>
+          <h3 className="fw-bold mb-1">
+            {lockedTrack
+              ? `Confirm Clients — ${TRACK_META[lockedTrack]?.shortLabel} Role Only`
+              : 'Confirm Clients (Sales Success → Developer Dashboard)'}
+          </h3>
           <p className="text-secondary mb-0">
-            Converted clients with confirmed requirements are sent straight to the 3 Developer Dashboards (Web, App, AI Agent) so developers can start work immediately.
+            {lockedTrack
+              ? `Showing & confirming clients exclusively for your ${TRACK_META[lockedTrack]?.shortLabel} workspace.`
+              : 'Converted clients with confirmed requirements are sent straight to the 3 Developer Dashboards (Web, App, AI Agent) so developers can start work immediately.'}
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <Link to="/sales" className="btn btn-outline-secondary">
+          <Link to={salesBackUrl} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1" /> Back to Sales
           </Link>
           <button type="button" className="btn btn-success" onClick={() => setShowNewForm((v) => !v)}>
@@ -201,6 +234,29 @@ export default function ProjectsPage() {
           </button>
         </div>
       </div>
+
+      {!lockedTrack && data.can_see_all_tracks !== false && (
+        <div className="d-flex flex-wrap gap-2 mb-3">
+          <button
+            type="button"
+            className={`btn btn-sm ${!urlTrack ? 'btn-dark' : 'btn-outline-dark'}`}
+            onClick={() => setSearchParams({}, { replace: true })}
+          >
+            All Project Roles
+          </button>
+          {TRACK_LIST.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className={`btn btn-sm ${urlTrack === t.key ? `btn-${t.color}` : `btn-outline-${t.color}`}`}
+              onClick={() => setSearchParams({ track: t.key }, { replace: true })}
+            >
+              <i className={`bi ${t.icon} me-1`} />
+              {t.shortLabel}
+            </button>
+          ))}
+        </div>
+      )}
 
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
@@ -324,11 +380,12 @@ export default function ProjectsPage() {
                     className="form-select fw-semibold"
                     value={form.service_track}
                     onChange={(e) => handleTrackChange(e.target.value)}
+                    disabled={Boolean(lockedTrack)}
                   >
-                    {TRACK_LIST.map((t) => (
+                    {availableTracks.map((t) => (
                       <option key={t.key} value={t.key}>{t.label}</option>
                     ))}
-                    <option value="none">No Developer Needed (Non-IT)</option>
+                    {!lockedTrack && <option value="none">No Developer Needed (Non-IT)</option>}
                   </select>
                 </div>
                 <div className="col-md-4">
@@ -441,8 +498,9 @@ export default function ProjectsPage() {
                   service_track: e.target.value,
                   tech_stack: TRACK_META[e.target.value]?.defaultTech || sendForm.tech_stack,
                 })}
+                disabled={Boolean(lockedTrack)}
               >
-                {TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                {availableTracks.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
               </select>
             </div>
             <div className="col-md-4">

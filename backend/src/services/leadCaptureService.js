@@ -1,6 +1,6 @@
 import { withTransaction } from '../db/client.js';
 import { nowSql } from '../utils/crypto.js';
-import { inferLeadServiceTrack } from '../utils/trackAccess.js';
+import { TRACK_TO_SALES_ROLE, inferLeadServiceTrack } from '../utils/trackAccess.js';
 import { logLeadActivity, notifyRole } from './auditLogger.js';
 
 const TRACK_LABELS = {
@@ -203,6 +203,9 @@ export async function captureLead(data, externalTx = null) {
       };
       await notifyRole('sales_executive', routePayload, tx);
       await notifyRole('sales_manager', routePayload, tx);
+      if (TRACK_TO_SALES_ROLE[serviceTrack]) {
+        await notifyRole(TRACK_TO_SALES_ROLE[serviceTrack], routePayload, tx);
+      }
     }
 
     const lead = await tx.queryOne('SELECT * FROM leads WHERE id = ?', [leadId]);

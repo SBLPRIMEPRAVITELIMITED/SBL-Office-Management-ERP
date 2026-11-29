@@ -33,6 +33,26 @@ export const TRACK_META = {
 
 export const TRACK_LIST = Object.values(TRACK_META);
 
+export const SALES_ROLE_TO_TRACK = {
+  web_sales: 'web_developer',
+  app_sales: 'app_developer',
+  ai_agent_sales: 'ai_agent_developer',
+};
+
+/**
+ * Returns null if the user can view all Sales tracks (CEO, Sales Manager, Senior Sales Executive),
+ * or an array of allowed track keys for track-scoped Sales roles (web_sales, app_sales, ai_agent_sales).
+ */
+export function resolveSalesTrackScope(user) {
+  if (!user) return [];
+  if (user.isCeo) return null;
+  const slugs = (user.roles || []).map((r) => r.slug);
+  if (['sales_manager', 'sales_executive'].some((roleSlug) => slugs.includes(roleSlug))) {
+    return null;
+  }
+  return [...new Set(slugs.map((slug) => SALES_ROLE_TO_TRACK[slug]).filter(Boolean))];
+}
+
 export const DELIVERY_BADGE = {
   confirmed_pending_start: { label: 'Confirmed — Ready to Start', cls: 'bg-info-subtle text-info border border-info-subtle' },
   intake: { label: 'Confirmed — Ready to Start', cls: 'bg-info-subtle text-info border border-info-subtle' },

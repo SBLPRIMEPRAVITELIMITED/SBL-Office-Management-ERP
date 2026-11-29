@@ -77,9 +77,26 @@ export const PRICING_ALLOWED_ROLES = [
   'manager',
   'sales_manager',
   'sales_executive',
+  'web_sales',
+  'app_sales',
+  'ai_agent_sales',
   'finance_employee',
   'maintenance_manager',
 ];
+
+export const SALES_TRACK_ROLES = ['web_sales', 'app_sales', 'ai_agent_sales'];
+
+export const SALES_ROLE_TO_TRACK = {
+  web_sales: 'web_developer',
+  app_sales: 'app_developer',
+  ai_agent_sales: 'ai_agent_developer',
+};
+
+export const TRACK_TO_SALES_ROLE = {
+  web_developer: 'web_sales',
+  app_developer: 'app_sales',
+  ai_agent_developer: 'ai_agent_sales',
+};
 
 export function canUserViewPricing(user) {
   if (!user) return false;
@@ -153,6 +170,24 @@ export function getAllowedTracksForUser(user, unrestrictedRoles = ['developer'])
 
 export function canAccessTrack(user, serviceTrack, unrestrictedRoles = ['developer']) {
   const allowed = getAllowedTracksForUser(user, unrestrictedRoles);
+  if (allowed === null) return true;
+  return allowed.includes(serviceTrack);
+}
+
+/**
+ * Returns null when the user may access all Sales project tracks (CEO, Sales Manager, or Senior Sales Executive),
+ * otherwise returns the subset of VALID_TRACKS mapped from web_sales / app_sales / ai_agent_sales.
+ */
+export function getAllowedSalesTracksForUser(user) {
+  if (!user) return [];
+  if (user.isCeo) return null;
+  const slugs = (user.roles || []).map((r) => r.slug);
+  if (['sales_manager', 'sales_executive'].some((roleSlug) => slugs.includes(roleSlug))) return null;
+  return [...new Set(slugs.map((slug) => SALES_ROLE_TO_TRACK[slug]).filter(Boolean))];
+}
+
+export function canAccessSalesTrack(user, serviceTrack) {
+  const allowed = getAllowedSalesTracksForUser(user);
   if (allowed === null) return true;
   return allowed.includes(serviceTrack);
 }

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead } from '../config/developerTracks.js';
+import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import {
   MAINTENANCE_PLANS,
   MAINTENANCE_PLAN_MONTHS,
@@ -13,6 +14,12 @@ import {
 
 export default function SalesLeadPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const salesScope = resolveSalesTrackScope(user);
+  const lockedTrack = salesScope !== null && salesScope.length === 1 ? salesScope[0] : '';
+  const availableTracks = lockedTrack ? [TRACK_META[lockedTrack]].filter(Boolean) : TRACK_LIST;
+  const salesBackUrl = lockedTrack ? `/sales?track=${lockedTrack}` : '/sales';
+  const confirmUrl = lockedTrack ? `/sales/confirm-clients?track=${lockedTrack}` : '/sales/confirm-clients';
   const [data, setData] = useState(null);
   const [form, setForm] = useState({
     business_name: '',
@@ -43,53 +50,71 @@ export default function SalesLeadPage() {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const res = await apiFetch(`/sales/leads/${id}`);
-    setData(res);
-    const lead = res.lead;
-    const itProj = res.it_project;
-    const proj = res.project;
-    const latestQuote = (res.quotations || [])[0];
-    const callExtra = (res.call_logs || [])
-      .map((c) => c.additional_requirements)
-      .filter(Boolean)
-      .join('\n');
-    const combinedReqs = itProj?.total_requirements
-      || proj?.requirements_summary
-      || [lead.requirements_summary, callExtra].filter(Boolean).join('\n\n')
-      || '';
-    const defaultTrack = itProj?.service_track
-      || proj?.service_track
-      || lead.service_track
-      || inferTrackFromLead(lead.model_code, lead.division_code);
+    try {
+      const res = await apiFetch(`/sales/leads/${id}`);
+      setData(res);
+      const lead = res.lead;
+      const itProj = res.it_project;
+      const proj = res.project;
+      const latestQuote = (res.quotations || [])[0];
+      const callExtra = (res.call_logs || [])
+        .map((c) => c.additional_requirements)
+        .filter(Boolean)
+        .join('\n');
+      const combinedReqs = itProj?.total_requirements
+        || proj?.requirements_summary
+        || [lead.requirements_summary, callExtra].filter(Boolean).join('\n\n')
+        || '';
+      const defaultTrack = lockedTrack
+        || itProj?.service_track
+        || proj?.service_track
+        || lead.service_track
+        || inferTrackFromLead(lead.model_code, lead.division_code);
 
-    setForm((prev) => ({
-      ...prev,
-      business_name: itProj?.business_name || lead.customer_name || '',
-      project_name: itProj?.project_title || proj?.project_name || `${lead.model_name || 'Project'} - ${lead.customer_name}`,
-      proposed_amount: latestQuote?.proposed_amount ?? lead.expected_budget_amount ?? 0,
-      final_amount: proj?.confirmed_amount ?? latestQuote?.final_amount ?? lead.expected_budget_amount ?? 0,
-      negotiation_status: latestQuote?.negotiation_status || (lead.lead_status === 'project_won' ? 'agreed' : 'initial'),
-      customer_approval_status: latestQuote?.customer_approval_status || (lead.lead_status === 'project_won' ? 'approved' : 'pending'),
-      final_sales_status: latestQuote?.final_sales_status || (lead.lead_status === 'project_won' ? 'project_won' : 'project_pending'),
-      advance_payment_status: proj?.advance_payment_status || 'unpaid',
-      handover_status: proj?.handover_status || 'pending_handover',
-      service_track: defaultTrack,
-      assigned_developer_id: itProj?.assigned_developer_id ? String(itProj.assigned_developer_id) : '',
-      total_requirements: combinedReqs,
-      tech_stack: itProj?.tech_stack || TRACK_META[defaultTrack]?.defaultTech || '',
-      delivery_timeline: itProj?.delivery_timeline || '',
-      maintenance_plan: itProj?.maintenance_plan || 'none',
-      maintenance_status: itProj?.maintenance_status || 'inactive',
-      maintenance_amount: itProj?.maintenance_amount ?? '',
-      maintenance_start_date: formatDateShort(itProj?.maintenance_start_date) === '-' ? '' : formatDateShort(itProj?.maintenance_start_date),
-      maintenance_renewal_date: formatDateShort(itProj?.maintenance_renewal_date) === '-' ? '' : formatDateShort(itProj?.maintenance_renewal_date),
-      maintenance_notes: itProj?.maintenance_notes || '',
-    }));
+      setForm((prev) => ({
+        ...prev,
+        business_name: itProj?.business_name || lead.customer_name || '',
+        project_name: itProj?.project_title || proj?.project_name || `${lead.model_name || 'Project'} - ${lead.customer_name}`,
+        proposed_amount: latestQuote?.proposed_amount ?? lead.expected_budget_amount ?? 0,
+        final_amount: proj?.confirmed_amount ?? latestQuote?.final_amount ?? lead.expected_budget_amount ?? 0,
+        negotiation_status: latestQuote?.negotiation_status || (lead.lead_status === 'project_won' ? 'agreed' : 'initial'),
+        customer_approval_status: latestQuote?.customer_approval_status || (lead.lead_status === 'project_won' ? 'approved' : 'pending'),
+        final_sales_status: latestQuote?.final_sales_status || (lead.lead_status === 'project_won' ? 'project_won' : 'project_pending'),
+        advance_payment_status: proj?.advance_payment_status || 'unpaid',
+        handover_status: proj?.handover_status || 'pending_handover',
+        service_track: defaultTrack,
+        assigned_developer_id: itProj?.assigned_developer_id ? String(itProj.assigned_developer_id) : '',
+        total_requirements: combinedReqs,
+        tech_stack: itProj?.tech_stack || TRACK_META[defaultTrack]?.defaultTech || '',
+        delivery_timeline: itProj?.delivery_timeline || '',
+        maintenance_plan: itProj?.maintenance_plan || 'none',
+        maintenance_status: itProj?.maintenance_status || 'inactive',
+        maintenance_amount: itProj?.maintenance_amount ?? '',
+        maintenance_start_date: formatDateShort(itProj?.maintenance_start_date) === '-' ? '' : formatDateShort(itProj?.maintenance_start_date),
+        maintenance_renewal_date: formatDateShort(itProj?.maintenance_renewal_date) === '-' ? '' : formatDateShort(itProj?.maintenance_renewal_date),
+        maintenance_notes: itProj?.maintenance_notes || '',
+      }));
+    } catch (e2) {
+      setErr(e2.message);
+    }
   };
 
   useEffect(() => { load(); }, [id]);
 
-  if (!data) return <Layout title="Sales Client Conversion"><div className="text-secondary">Loading...</div></Layout>;
+  if (!data) {
+    return (
+      <Layout title="Sales Client Conversion" backTo={salesBackUrl}>
+        {err ? (
+          <div className="alert alert-danger d-flex justify-content-between align-items-center">
+            <span>{err}</span>
+            <Link to={salesBackUrl} className="btn btn-sm btn-outline-danger">Back to Sales</Link>
+          </div>
+        ) : (
+          <div className="text-secondary">Loading...</div>
+        )}
+      </Layout>
+    );
+  }
 
   const { lead, call_logs: callLogs = [], quotations = [], project, it_project: itProject, developers = [] } = data;
   const isConfirmingClient = form.final_sales_status === 'project_won';
@@ -159,12 +184,12 @@ export default function SalesLeadPage() {
   const devStatusBadge = itProject?.delivery_status ? DELIVERY_BADGE[itProject.delivery_status] : null;
 
   return (
-    <Layout title={`Sales & Confirm Client: ${lead.lead_code}`}>
+    <Layout title={`Sales & Confirm Client: ${lead.lead_code}`} backTo={salesBackUrl}>
       <div className="d-flex justify-content-between align-items-center mb-3">
-        <Link to="/sales" className="btn btn-sm btn-outline-secondary">
+        <Link to={salesBackUrl} className="btn btn-sm btn-outline-secondary">
           <i className="bi bi-arrow-left me-1" /> Back to Sales Pipeline
         </Link>
-        <Link to="/sales/confirm-clients" className="btn btn-sm btn-outline-success">
+        <Link to={confirmUrl} className="btn btn-sm btn-outline-success">
           <i className="bi bi-person-check-fill me-1" /> Open Confirm Clients
         </Link>
       </div>
@@ -318,11 +343,12 @@ export default function SalesLeadPage() {
                         className="form-select fw-semibold"
                         value={form.service_track}
                         onChange={(e) => handleTrackChange(e.target.value)}
+                        disabled={Boolean(lockedTrack)}
                       >
-                        {TRACK_LIST.map((t) => (
+                        {availableTracks.map((t) => (
                           <option key={t.key} value={t.key}>{t.label}</option>
                         ))}
-                        <option value="none">No Developer Needed (Non-IT / Loan / Export)</option>
+                        {!lockedTrack && <option value="none">No Developer Needed (Non-IT / Loan / Export)</option>}
                       </select>
                     </div>
 

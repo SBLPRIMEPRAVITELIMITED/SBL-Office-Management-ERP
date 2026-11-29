@@ -7,10 +7,18 @@ import {
   listTrackDevelopers,
   sendProjectToDeveloper,
 } from '../services/salesFinalizationService.js';
-import { VALID_TRACKS } from '../utils/trackAccess.js';
+import {
+  VALID_TRACKS,
+  canAccessSalesTrack,
+  denyTrackError,
+  getAllowedSalesTracksForUser,
+} from '../utils/trackAccess.js';
 
 const router = Router();
-router.use(authenticate, requireRole('sales_executive', 'sales_manager'));
+router.use(
+  authenticate,
+  requireRole('sales_executive', 'sales_manager', 'web_sales', 'app_sales', 'ai_agent_sales')
+);
 
 const CONFIRMED_PROJECTS_SQL = `
   SELECT p.*,
@@ -43,11 +51,37 @@ const CONFIRMED_PROJECTS_SQL = `
   ORDER BY p.confirmed_at DESC, p.id DESC
 `;
 
+function canViewTelecallerEscalations(user) {
+  if (!user) return false;
+  if (user.isCeo) return true;
+  return (user.roles || []).some((r) => r.slug === 'sales_manager');
+}
+
+function filterDevsForTracks(developers, allowedTracks) {
+  if (allowedTracks === null) return developers;
+  return developers.filter((d) => d.role_slug === 'developer' || allowedTracks.includes(d.role_slug));
+}
+
+function filterProjectsForTracks(projects, allowedTracks, explicitTrack = '') {
+  return projects.filter((p) => {
+    const resolved = p.it_service_track || p.service_track || null;
+    if (allowedTracks !== null && (!resolved || !allowedTracks.includes(resolved))) return false;
+    if (explicitTrack && VALID_TRACKS.includes(explicitTrack) && resolved !== explicitTrack) return false;
+    return true;
+  });
+}
+
 router.get('/dashboard', async (req, res, next) => {
   try {
     const db = await getDb();
+    const allowedTracks = getAllowedSalesTracksForUser(req.user);
     const trackFilter = req.query.track ? String(req.query.track) : '';
-    const [allPipelineLeads, overdueEscalations, projects, developers] = await Promise.all([
+
+    if (trackFilter && allowedTracks !== null && !allowedTracks.includes(trackFilter)) {
+      return denyTrackError(res, 'You are not authorized to view leads for another sales project role.');
+    }
+
+    const [allPipelineLeads, overdueEscalations, allProjects, allDevelopers] = await Promise.all([
       db.query(
         `SELECT l.*, d.name AS division_name, d.code AS division_code, m.name AS model_name, m.code AS model_code,
                 ls.code AS source_code, ls.name AS source_name,
@@ -66,37 +100,50 @@ router.get('/dashboard', async (req, res, next) => {
          WHERE l.lead_status NOT IN ('not_interested', 'do_not_contact')
          ORDER BY l.updated_at DESC, l.id DESC`
       ),
-      db.query(
-        `SELECT ct.*, l.lead_code, l.customer_name, u.name AS telecaller_name
-         FROM calling_tasks ct
-         INNER JOIN leads l ON l.id = ct.lead_id
-         LEFT JOIN users u ON u.id = ct.assigned_telecaller_id
-         WHERE ct.status = 'overdue' ORDER BY ct.due_at DESC`
-      ),
+      canViewTelecallerEscalations(req.user)
+        ? db.query(
+            `SELECT ct.*, l.lead_code, l.customer_name, u.name AS telecaller_name
+             FROM calling_tasks ct
+             INNER JOIN leads l ON l.id = ct.lead_id
+             LEFT JOIN users u ON u.id = ct.assigned_telecaller_id
+             WHERE ct.status = 'overdue' ORDER BY ct.due_at DESC`
+          )
+        : Promise.resolve([]),
       db.query(CONFIRMED_PROJECTS_SQL),
       listTrackDevelopers(db),
     ]);
 
+    const scopedLeads =
+      allowedTracks === null
+        ? allPipelineLeads
+        : allPipelineLeads.filter((l) => allowedTracks.includes(l.resolved_service_track));
+
     const roleCounts = {
-      all: allPipelineLeads.length,
-      web_developer: allPipelineLeads.filter((l) => l.resolved_service_track === 'web_developer').length,
-      app_developer: allPipelineLeads.filter((l) => l.resolved_service_track === 'app_developer').length,
-      ai_agent_developer: allPipelineLeads.filter((l) => l.resolved_service_track === 'ai_agent_developer').length,
-      unassigned: allPipelineLeads.filter((l) => !l.resolved_service_track).length,
+      all: scopedLeads.length,
+      web_developer: scopedLeads.filter((l) => l.resolved_service_track === 'web_developer').length,
+      app_developer: scopedLeads.filter((l) => l.resolved_service_track === 'app_developer').length,
+      ai_agent_developer: scopedLeads.filter((l) => l.resolved_service_track === 'ai_agent_developer').length,
+      unassigned: scopedLeads.filter((l) => !l.resolved_service_track).length,
     };
 
-    const filteredLeads = VALID_TRACKS.includes(trackFilter)
-      ? allPipelineLeads.filter((l) => l.resolved_service_track === trackFilter)
-      : trackFilter === 'unassigned'
-        ? allPipelineLeads.filter((l) => !l.resolved_service_track)
-        : allPipelineLeads;
+    const effectiveTrackFilter =
+      trackFilter || (allowedTracks !== null && allowedTracks.length === 1 ? allowedTracks[0] : '');
+
+    const filteredLeads = VALID_TRACKS.includes(effectiveTrackFilter)
+      ? scopedLeads.filter((l) => l.resolved_service_track === effectiveTrackFilter)
+      : effectiveTrackFilter === 'unassigned'
+        ? scopedLeads.filter((l) => !l.resolved_service_track)
+        : scopedLeads;
 
     res.json({
+      can_see_all_tracks: allowedTracks === null,
+      allowed_tracks: allowedTracks || VALID_TRACKS,
+      active_track: effectiveTrackFilter || null,
       pipeline_leads: filteredLeads,
       role_counts: roleCounts,
       overdue_escalations: overdueEscalations,
-      projects,
-      developers,
+      projects: filterProjectsForTracks(allProjects, allowedTracks, effectiveTrackFilter),
+      developers: filterDevsForTracks(allDevelopers, allowedTracks),
     });
   } catch (err) {
     next(err);
@@ -106,6 +153,8 @@ router.get('/dashboard', async (req, res, next) => {
 router.get('/leads/:id', async (req, res, next) => {
   try {
     const db = await getDb();
+    const allowedTracks = getAllowedSalesTracksForUser(req.user);
+
     const lead = await db.queryOne(
       `SELECT l.*, d.name AS division_name, d.code AS division_code, m.name AS model_name, m.code AS model_code,
               ls.name AS source_name, ls.code AS source_code, c.name AS campaign_name, c.platform AS campaign_platform
@@ -119,7 +168,7 @@ router.get('/leads/:id', async (req, res, next) => {
     );
     if (!lead) return res.status(404).json({ error: 'Lead not found.' });
 
-    const [callLogs, quotations, project, developers] = await Promise.all([
+    const [callLogs, quotations, project, allDevelopers] = await Promise.all([
       db.query(
         `SELECT cl.*, u.name AS telecaller_name FROM call_logs cl
          LEFT JOIN users u ON u.id = cl.telecaller_id
@@ -141,7 +190,21 @@ router.get('/leads/:id', async (req, res, next) => {
         )
       : null;
 
-    res.json({ lead, call_logs: callLogs, quotations, project, it_project: itProject, developers });
+    const resolvedLeadTrack = itProject?.service_track || project?.service_track || lead.service_track || null;
+    if (allowedTracks !== null && (!resolvedLeadTrack || !allowedTracks.includes(resolvedLeadTrack))) {
+      return denyTrackError(res, 'You are not authorized to access leads belonging to another sales role.');
+    }
+
+    res.json({
+      can_see_all_tracks: allowedTracks === null,
+      allowed_tracks: allowedTracks || VALID_TRACKS,
+      lead,
+      call_logs: callLogs,
+      quotations,
+      project,
+      it_project: itProject,
+      developers: filterDevsForTracks(allDevelopers, allowedTracks),
+    });
   } catch (err) {
     next(err);
   }
@@ -149,10 +212,35 @@ router.get('/leads/:id', async (req, res, next) => {
 
 router.post('/leads/:id/finalize', async (req, res, next) => {
   try {
-    const body = req.body || {};
+    const db = await getDb();
+    const allowedTracks = getAllowedSalesTracksForUser(req.user);
+    const body = { ...(req.body || {}) };
     if (body.final_amount === undefined || !body.final_sales_status) {
       return res.status(422).json({ error: 'final_amount and final_sales_status are required.' });
     }
+
+    if (allowedTracks !== null) {
+      const row = await db.queryOne(
+        `SELECT l.id, l.service_track, p.service_track AS project_track, ip.service_track AS it_track
+         FROM leads l
+         LEFT JOIN projects p ON p.lead_id = l.id
+         LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
+         WHERE l.id = ?`,
+        [req.params.id]
+      );
+      if (!row) return res.status(404).json({ error: 'Lead not found.' });
+
+      const existingTrack = row.it_track || row.project_track || row.service_track || null;
+      if (!existingTrack || !allowedTracks.includes(existingTrack)) {
+        return denyTrackError(res, 'You are not authorized to finalize leads for another sales role.');
+      }
+      const targetTrack = body.service_track || existingTrack;
+      if (targetTrack === 'none' || !allowedTracks.includes(targetTrack)) {
+        return denyTrackError(res, 'You can only confirm clients within your assigned sales project role.');
+      }
+      body.service_track = targetTrack;
+    }
+
     const result = await finalizeSalesLead(Number(req.params.id), req.user, body);
     res.json(result);
   } catch (err) {
@@ -160,19 +248,34 @@ router.post('/leads/:id/finalize', async (req, res, next) => {
   }
 });
 
-async function getConfirmClientsPayload(db) {
-  const [projects, developers, divisions] = await Promise.all([
+async function getConfirmClientsPayload(db, user, explicitTrack = '') {
+  const allowedTracks = getAllowedSalesTracksForUser(user);
+  const [allProjects, allDevelopers, divisions] = await Promise.all([
     db.query(CONFIRMED_PROJECTS_SQL),
     listTrackDevelopers(db),
     db.query('SELECT id, code, name FROM business_divisions WHERE is_active = 1 ORDER BY sort_order ASC'),
   ]);
-  return { projects, developers, divisions };
+  const effectiveTrack =
+    explicitTrack || (allowedTracks !== null && allowedTracks.length === 1 ? allowedTracks[0] : '');
+
+  return {
+    can_see_all_tracks: allowedTracks === null,
+    allowed_tracks: allowedTracks || VALID_TRACKS,
+    active_track: effectiveTrack || null,
+    projects: filterProjectsForTracks(allProjects, allowedTracks, effectiveTrack),
+    developers: filterDevsForTracks(allDevelopers, allowedTracks),
+    divisions,
+  };
 }
 
 router.get('/projects', async (req, res, next) => {
   try {
+    const trackFilter = req.query.track ? String(req.query.track) : '';
+    if (trackFilter && !canAccessSalesTrack(req.user, trackFilter)) {
+      return denyTrackError(res, 'You are not authorized to view confirmed projects for another sales role.');
+    }
     const db = await getDb();
-    res.json(await getConfirmClientsPayload(db));
+    res.json(await getConfirmClientsPayload(db, req.user, trackFilter));
   } catch (err) {
     next(err);
   }
@@ -180,8 +283,12 @@ router.get('/projects', async (req, res, next) => {
 
 router.get('/confirm-clients', async (req, res, next) => {
   try {
+    const trackFilter = req.query.track ? String(req.query.track) : '';
+    if (trackFilter && !canAccessSalesTrack(req.user, trackFilter)) {
+      return denyTrackError(res, 'You are not authorized to view confirmed clients for another sales role.');
+    }
     const db = await getDb();
-    res.json(await getConfirmClientsPayload(db));
+    res.json(await getConfirmClientsPayload(db, req.user, trackFilter));
   } catch (err) {
     next(err);
   }
@@ -189,7 +296,16 @@ router.get('/confirm-clients', async (req, res, next) => {
 
 router.post('/confirm-clients', async (req, res, next) => {
   try {
-    const result = await confirmDirectClient(req.user, req.body || {});
+    const allowedTracks = getAllowedSalesTracksForUser(req.user);
+    const body = { ...(req.body || {}) };
+    if (allowedTracks !== null) {
+      const requestedTrack = body.service_track || allowedTracks[0];
+      if (!allowedTracks.includes(requestedTrack)) {
+        return denyTrackError(res, 'You can only confirm clients for your assigned sales project role.');
+      }
+      body.service_track = requestedTrack;
+    }
+    const result = await confirmDirectClient(req.user, body);
     res.status(201).json(result);
   } catch (err) {
     next(err);
@@ -198,7 +314,19 @@ router.post('/confirm-clients', async (req, res, next) => {
 
 router.post('/projects/:id/send-to-developer', async (req, res, next) => {
   try {
-    const result = await sendProjectToDeveloper(Number(req.params.id), req.user, req.body || {});
+    const allowedTracks = getAllowedSalesTracksForUser(req.user);
+    const body = { ...(req.body || {}) };
+    if (allowedTracks !== null) {
+      const db = await getDb();
+      const proj = await db.queryOne('SELECT service_track FROM projects WHERE id = ?', [req.params.id]);
+      if (!proj) return res.status(404).json({ error: 'Confirmed project not found.' });
+      const targetTrack = body.service_track || proj.service_track;
+      if ((proj.service_track && !allowedTracks.includes(proj.service_track)) || !allowedTracks.includes(targetTrack)) {
+        return denyTrackError(res, 'You can only send projects within your assigned sales project role.');
+      }
+      body.service_track = targetTrack;
+    }
+    const result = await sendProjectToDeveloper(Number(req.params.id), req.user, body);
     res.json(result);
   } catch (err) {
     next(err);

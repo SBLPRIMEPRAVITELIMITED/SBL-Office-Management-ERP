@@ -29,7 +29,18 @@ const LEADS_SALES_ROLES = [
   'sales_manager',
   'sales_telecaller',
   'sales_executive',
+  'web_sales',
+  'app_sales',
+  'ai_agent_sales',
   'finance_employee',
+];
+
+const SALES_DASHBOARD_ROLES = [
+  'sales_manager',
+  'sales_executive',
+  'web_sales',
+  'app_sales',
+  'ai_agent_sales',
 ];
 
 const DEVELOPER_ROLES = [
@@ -156,10 +167,10 @@ export default function App() {
       <Route path="/marketing" element={<Protected roles={['digital_marketing_manager', 'digital_marketing_employee']}><MarketingDashboardPage /></Protected>} />
       <Route path="/telecaller" element={<Protected roles={['sales_manager', 'sales_telecaller']}><TelecallerDashboardPage /></Protected>} />
       <Route path="/telecaller/leads/:id" element={<Protected roles={['sales_manager', 'sales_telecaller']}><TelecallerLeadPage /></Protected>} />
-      <Route path="/sales" element={<Protected roles={['sales_manager', 'sales_executive']}><SalesDashboardPage /></Protected>} />
-      <Route path="/sales/leads/:id" element={<Protected roles={['sales_manager', 'sales_executive']}><SalesLeadPage /></Protected>} />
-      <Route path="/sales/confirm-clients" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
-      <Route path="/sales/projects" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
+      <Route path="/sales" element={<Protected roles={SALES_DASHBOARD_ROLES}><SalesDashboardPage /></Protected>} />
+      <Route path="/sales/leads/:id" element={<Protected roles={SALES_DASHBOARD_ROLES}><SalesLeadPage /></Protected>} />
+      <Route path="/sales/confirm-clients" element={<Protected roles={SALES_DASHBOARD_ROLES}><ProjectsPage /></Protected>} />
+      <Route path="/sales/projects" element={<Protected roles={SALES_DASHBOARD_ROLES}><ProjectsPage /></Protected>} />
       <Route path="/manager" element={<Protected roles={MANAGER_ROLES}><ManagerDashboardPage /></Protected>} />
       <Route path="/accountant" element={<Protected roles={['accountant', 'finance_employee']}><AccountantDashboardPage /></Protected>} />
       <Route path="/existing-clients" element={<Protected roles={EXISTING_CLIENTS_ROLES}><ExistingClientsPage /></Protected>} />
