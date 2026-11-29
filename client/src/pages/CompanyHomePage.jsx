@@ -128,16 +128,6 @@ export default function CompanyHomePage() {
   return (
     <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
       <div className="container py-4">
-        <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-          <div>
-            <span className="badge bg-primary-subtle text-primary mb-2">ZIPPY ENTERPRISES PRIVATE LIMITED</span>
-            <h2 className="fw-bold mb-1">Welcome, {user?.name}</h2>
-            <p className="text-secondary mb-0">
-              Role: <strong>{user?.primaryRole?.name || 'Employee'}</strong> · Company App Workspace
-            </p>
-          </div>
-        </div>
-
         <div className="row g-4">
           {/* Module 1: Separate Digital Marketing & Ad Leads Dashboard */}
           {canAccessMarketing && (
