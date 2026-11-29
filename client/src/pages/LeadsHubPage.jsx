@@ -19,6 +19,27 @@ export default function LeadsHubPage() {
   }, []);
 
   const p = data.pipeline || {};
+  const canConfirmClients = hasAnyRole(['sales_manager', 'sales_executive']);
+  const finalCard = (
+    <div className="zippy-card bg-body p-3 h-100 border-success">
+      <div className="d-flex justify-content-between align-items-center mb-2">
+        <span className="badge bg-success">FINAL · CONFIRM CLIENTS</span>
+        <i className="bi bi-person-check-fill text-success fs-4" />
+      </div>
+      <h6 className="fw-bold">Confirm Clients &amp; Direct Developer Handover</h6>
+      <div className="small text-secondary mb-2">
+        Client Converted &rarr; Requirements Captured &rarr; Sent Directly to Web / App / AI Agent Developer Dashboard
+      </div>
+      <div className="d-flex align-items-baseline justify-content-between">
+        <div className="fs-4 fw-bold text-success">
+          {p.final_projects_won || 0} <span className="fs-6 fw-normal text-secondary">Confirmed Clients</span>
+        </div>
+        <span className="badge bg-info-subtle text-info">
+          {p.confirmed_clients_to_dev || 0} Assigned to Developers
+        </span>
+      </div>
+    </div>
+  );
 
   return (
     <Layout title="Leads & Sales Management — Automation Pipeline">
@@ -101,26 +122,13 @@ export default function LeadsHubPage() {
           </div>
         </div>
         <div className="col-md-6">
-          <Link to="/sales/confirm-clients" className="text-decoration-none text-body">
-            <div className="zippy-card bg-body p-3 h-100 border-success">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <span className="badge bg-success">FINAL · CONFIRM CLIENTS</span>
-                <i className="bi bi-person-check-fill text-success fs-4" />
-              </div>
-              <h6 className="fw-bold">Confirm Clients & Direct Developer Handover</h6>
-              <div className="small text-secondary mb-2">
-                Client Converted &rarr; Requirements Captured &rarr; Sent Directly to Web / App / AI Agent Developer Dashboard
-              </div>
-              <div className="d-flex align-items-baseline justify-content-between">
-                <div className="fs-4 fw-bold text-success">
-                  {p.final_projects_won || 0} <span className="fs-6 fw-normal text-secondary">Confirmed Clients</span>
-                </div>
-                <span className="badge bg-info-subtle text-info">
-                  {p.confirmed_clients_to_dev || 0} Assigned to Developers
-                </span>
-              </div>
-            </div>
-          </Link>
+          {canConfirmClients ? (
+            <Link to="/sales/confirm-clients" className="text-decoration-none text-body">
+              {finalCard}
+            </Link>
+          ) : (
+            finalCard
+          )}
         </div>
       </div>
 

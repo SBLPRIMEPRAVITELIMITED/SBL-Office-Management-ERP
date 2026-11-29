@@ -3,8 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export default function SalesDashboardPage() {
+  const { hasAnyRole } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTrack = searchParams.get('track') || '';
 
@@ -41,7 +43,9 @@ export default function SalesDashboardPage() {
       {data.overdue_escalations.length > 0 && (
         <div className="alert alert-danger d-flex justify-content-between align-items-center">
           <div><strong><i className="bi bi-bell-fill me-1" /> {data.overdue_escalations.length} Escalated Overdue Calling Task(s)</strong> require attention.</div>
-          <Link to="/telecaller" className="btn btn-sm btn-danger">View Telecaller Queue</Link>
+          {hasAnyRole(['sales_manager', 'sales_telecaller']) && (
+            <Link to="/telecaller" className="btn btn-sm btn-danger">View Telecaller Queue</Link>
+          )}
         </div>
       )}
 
