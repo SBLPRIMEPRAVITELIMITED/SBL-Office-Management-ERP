@@ -38,7 +38,7 @@ export async function verifyPassword(password, hash) {
 }
 
 export function signJwt(payload) {
-  return jwt.sign(payload, env.jwtSecret, { expiresIn: '24h' });
+  return jwt.sign(payload, env.jwtSecret, { expiresIn: '365d' });
 }
 
 export function verifyJwt(token) {

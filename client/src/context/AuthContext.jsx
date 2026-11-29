@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { apiFetch } from '../api/client.js';
+import { apiFetch, setStoredToken } from '../api/client.js';
 
 const AuthContext = createContext(null);
 
@@ -14,7 +14,10 @@ export function AuthProvider({ children }) {
       setUser(data.user);
       setNotifications(data.notifications || []);
       document.documentElement.setAttribute('data-bs-theme', data.user?.preferred_theme || 'light');
-    } catch {
+    } catch (err) {
+      if (err?.status === 401) {
+        setStoredToken(null);
+      }
       setUser(null);
       setNotifications([]);
     } finally {
@@ -28,6 +31,9 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const data = await apiFetch('/auth/login', { method: 'POST', body: { email, password } });
+    if (data.token) {
+      setStoredToken(data.token);
+    }
     setUser(data.user);
     document.documentElement.setAttribute('data-bs-theme', data.user?.preferred_theme || 'light');
     await refreshMe();
@@ -35,9 +41,13 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await apiFetch('/auth/logout', { method: 'POST' });
-    setUser(null);
-    setNotifications([]);
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } finally {
+      setStoredToken(null);
+      setUser(null);
+      setNotifications([]);
+    }
   };
 
   const toggleTheme = async () => {

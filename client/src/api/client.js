@@ -1,8 +1,30 @@
+const TOKEN_KEY = 'zippy_auth_token';
+
+export function getStoredToken() {
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token) {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 export async function apiFetch(path, options = {}) {
   const isFormData = options.body instanceof FormData;
-  const headers = isFormData
-    ? { ...(options.headers || {}) }
-    : { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  const token = getStoredToken();
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
 
   const res = await fetch(`/api/v1${path}`, {
     credentials: 'include',

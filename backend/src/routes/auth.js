@@ -28,11 +28,12 @@ router.post('/login', async (req, res, next) => {
 
     await logAudit({ userId: user.id, action: 'auth.login', auditableType: 'User', auditableId: user.id, req });
 
+    const isHttps = Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
     res.cookie('zippy_token', token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 24 * 60 * 60 * 1000,
+      secure: isHttps,
+      maxAge: 365 * 24 * 60 * 60 * 1000,
     });
 
     res.json({ user, token });
@@ -44,7 +45,8 @@ router.post('/login', async (req, res, next) => {
 router.post('/logout', authenticate, async (req, res, next) => {
   try {
     await logAudit({ userId: req.user.id, action: 'auth.logout', auditableType: 'User', auditableId: req.user.id, req });
-    res.clearCookie('zippy_token');
+    const isHttps = Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
+    res.clearCookie('zippy_token', { httpOnly: true, sameSite: 'lax', secure: isHttps });
     res.json({ status: 'ok' });
   } catch (err) {
     next(err);
