@@ -20,8 +20,10 @@ export default function LeadDetailPage() {
   const tm = project?.it_service_track ? TRACK_META[project.it_service_track] : null;
   const dbadge = project?.it_delivery_status ? DELIVERY_BADGE[project.it_delivery_status] : null;
 
+  const leadsBackPath = hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']) ? '/leads' : '/sales';
+
   return (
-    <Layout title={`Lead Details: ${lead.lead_code}`}>
+    <Layout title={`Lead Details: ${lead.lead_code}`} backTo={leadsBackPath}>
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
           <h3 className="fw-bold mb-1">{lead.customer_name} <span className="badge bg-primary">{lead.lead_code}</span></h3>
@@ -30,9 +32,12 @@ export default function LeadDetailPage() {
             {lead.model_name ? <> · Model: <strong>{lead.model_name}</strong></> : null}
           </div>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          <Link to={leadsBackPath} className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center">
+            <i className="bi bi-arrow-left me-1" /> Back to Leads
+          </Link>
           {hasAnyRole(['sales_manager', 'sales_telecaller']) && <Link to={`/telecaller/leads/${lead.id}`} className="btn btn-outline-warning">Telecaller View</Link>}
-          {hasAnyRole(['sales_manager', 'sales_executive']) && <Link to={`/sales/leads/${lead.id}`} className="btn btn-outline-success">Sales & Confirm Client</Link>}
+          {hasAnyRole(['sales_manager', 'sales_executive']) && <Link to={`/sales/leads/${lead.id}`} className="btn btn-outline-success">Sales &amp; Confirm Client</Link>}
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 
@@ -7,7 +8,12 @@ export default function CeoAuditLogsPage() {
   useEffect(() => { apiFetch('/ceo/audit-logs').then((r) => setLogs(r.logs || [])).catch(() => {}); }, []);
 
   return (
-    <Layout title="CEO Admin — Immutable Audit Logs">
+    <Layout title="CEO Admin — Immutable Audit Logs" backTo="/ceo">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <Link to="/ceo" className="btn btn-sm btn-outline-secondary">
+          <i className="bi bi-arrow-left me-1" /> Back to CEO Command Center
+        </Link>
+      </div>
       <div className="zippy-card bg-body p-4">
         <h5 className="fw-bold mb-3">System Audit Trail</h5>
         <div className="table-responsive">

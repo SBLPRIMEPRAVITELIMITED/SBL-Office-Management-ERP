@@ -183,7 +183,7 @@ export default function ProjectsPage() {
   ).length;
 
   return (
-    <Layout title="FINAL — Confirm Clients & Direct Developer Handover">
+    <Layout title="FINAL — Confirm Clients & Direct Developer Handover" backTo="/sales">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
           <h3 className="fw-bold mb-1">Confirm Clients (Sales Success &rarr; Developer Dashboard)</h3>
@@ -191,10 +191,15 @@ export default function ProjectsPage() {
             Converted clients with confirmed requirements are sent straight to the 3 Developer Dashboards (Web, App, AI Agent) so developers can start work immediately.
           </p>
         </div>
-        <button type="button" className="btn btn-success" onClick={() => setShowNewForm((v) => !v)}>
-          <i className={`bi ${showNewForm ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
-          {showNewForm ? 'Close Form' : 'Confirm New Client to Developer'}
-        </button>
+        <div className="d-flex flex-wrap gap-2">
+          <Link to="/sales" className="btn btn-outline-secondary">
+            <i className="bi bi-arrow-left me-1" /> Back to Sales
+          </Link>
+          <button type="button" className="btn btn-success" onClick={() => setShowNewForm((v) => !v)}>
+            <i className={`bi ${showNewForm ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
+            {showNewForm ? 'Close Form' : 'Confirm New Client to Developer'}
+          </button>
+        </div>
       </div>
 
       {msg && <div className="alert alert-success py-2">{msg}</div>}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 
@@ -40,7 +41,12 @@ export default function IntegrationsPage() {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   return (
-    <Layout title="Meta, WhatsApp Cloud & Google Ads API Integrations">
+    <Layout title="Meta, WhatsApp Cloud & Google Ads API Integrations" backTo="/marketing">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <Link to="/marketing" className="btn btn-sm btn-outline-secondary">
+          <i className="bi bi-arrow-left me-1" /> Back to Digital Marketing
+        </Link>
+      </div>
       <div className="alert alert-info small">
         <strong>Official Integrations Only:</strong> All tokens & secrets are encrypted with AES-256-GCM at rest.
         Webhooks: <code>{origin}/api/v1/webhooks/meta</code> · <code>{origin}/api/v1/webhooks/whatsapp</code> · <code>{origin}/api/v1/public/enquiries</code>

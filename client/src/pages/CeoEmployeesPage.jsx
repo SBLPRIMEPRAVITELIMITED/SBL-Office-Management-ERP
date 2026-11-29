@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 
@@ -28,7 +29,12 @@ export default function CeoEmployeesPage() {
   };
 
   return (
-    <Layout title="CEO Admin — Employees & Role Permissions">
+    <Layout title="CEO Admin — Employees & Role Permissions" backTo="/ceo">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <Link to="/ceo" className="btn btn-sm btn-outline-secondary">
+          <i className="bi bi-arrow-left me-1" /> Back to CEO Command Center
+        </Link>
+      </div>
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
       <div className="row g-4">

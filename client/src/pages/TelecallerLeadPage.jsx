@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 
@@ -63,7 +63,12 @@ export default function TelecallerLeadPage() {
   };
 
   return (
-    <Layout title={`Telecaller Call Workspace: ${lead.lead_code}`}>
+    <Layout title={`Telecaller Call Workspace: ${lead.lead_code}`} backTo="/telecaller">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <Link to="/telecaller" className="btn btn-sm btn-outline-secondary">
+          <i className="bi bi-arrow-left me-1" /> Back to Calling Queue
+        </Link>
+      </div>
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 
@@ -83,7 +83,12 @@ export default function DeveloperAssignmentPage() {
   };
 
   return (
-    <Layout title={`Developer Workspace: ${lead.lead_code}`}>
+    <Layout title={`Developer Workspace: ${lead.lead_code}`} backTo="/it-developers">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <Link to="/it-developers" className="btn btn-sm btn-outline-secondary">
+          <i className="bi bi-arrow-left me-1" /> Back to Developers Hub
+        </Link>
+      </div>
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 

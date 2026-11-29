@@ -26,11 +26,36 @@ const EXISTING_CLIENTS_ROLES = [
   'ai_agent_developer',
 ];
 
+function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExistingTrack }) {
+  if (pathname.startsWith('/ceo/employees') || pathname.startsWith('/ceo/audit-logs')) return '/ceo';
+  if (pathname.startsWith('/it-developers/projects/')) {
+    return !canAllDevTracks && resolvedExistingTrack ? `/it-developers/${resolvedExistingTrack === 'ai_agent_developer' ? 'ai-agent' : resolvedExistingTrack === 'app_developer' ? 'app' : 'web'}` : '/it-developers';
+  }
+  if (/^\/it-developers\/(web|app|ai-agent)/.test(pathname)) {
+    return isCeo || canAllDevTracks ? '/it-developers' : '/home';
+  }
+  if (/^\/existing-clients\/[^/]+/.test(pathname)) {
+    return !canAllDevTracks && resolvedExistingTrack ? `/existing-clients?track=${resolvedExistingTrack}` : '/existing-clients';
+  }
+  if (pathname.startsWith('/sales/leads/') || pathname.startsWith('/sales/confirm-clients') || pathname.startsWith('/sales/projects')) return '/sales';
+  if (pathname.startsWith('/telecaller/leads/')) return '/telecaller';
+  if (/^\/leads\/[^/]+/.test(pathname)) return '/leads';
+  if (pathname.startsWith('/integrations')) return '/marketing';
+  if (pathname.startsWith('/developer/assignments/')) return '/it-developers';
+  return '/home';
+}
+
 /**
  * Application shell with role-isolated left sidebar navigation across dashboard routes
- * (while keeping /home free of the sidebar per layout settings).
+ * (while keeping /home free of the sidebar per layout settings) and global Back navigation.
  */
-export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hideSidebar = false, children }) {
+export default function Layout({
+  title = 'ZIPPY ENTERPRISES PRIVATE LIMITED',
+  hideSidebar = false,
+  backTo = null,
+  backLabel = 'Back',
+  children,
+}) {
   const { user, notifications, logout, toggleTheme, markRead, hasAnyRole } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
@@ -94,6 +119,23 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
     (!canAllExistingTracks
       ? roleSlugs.find((s) => ['web_developer', 'app_developer', 'ai_agent_developer'].includes(s)) || ''
       : '');
+
+  const showBackButton = pathname !== '/home' && pathname !== '/login';
+  const fallbackBackPath =
+    backTo ||
+    resolveFallbackBackPath(pathname, {
+      isCeo: Boolean(user?.isCeo),
+      canAllDevTracks,
+      resolvedExistingTrack,
+    });
+
+  const handleBack = () => {
+    if (typeof window !== 'undefined' && (window.history.state?.idx || 0) > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate(fallbackBackPath);
+  };
 
   const renderSidebarBody = (mobileDismiss = false) => {
     const dismissProps = mobileDismiss ? { 'data-bs-dismiss': 'offcanvas' } : {};
@@ -378,7 +420,7 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
       <div className="flex-grow-1 d-flex flex-column min-w-0">
         {user && (
           <header className="bg-body border-bottom px-3 px-lg-4 py-2 d-flex align-items-center justify-content-between sticky-top">
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex align-items-center gap-2 min-w-0">
               {!hideSidebar && (
                 <button
                   type="button"
@@ -390,10 +432,21 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                   <i className="bi bi-list" />
                 </button>
               )}
-              <Link to="/home" className="d-flex align-items-center gap-2 text-decoration-none d-lg-none">
+              {showBackButton && (
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 flex-shrink-0"
+                  title={`Go ${backLabel}`}
+                >
+                  <i className="bi bi-arrow-left" />
+                  <span>{backLabel}</span>
+                </button>
+              )}
+              <Link to="/home" className="d-flex align-items-center gap-2 text-decoration-none d-lg-none flex-shrink-0">
                 <img src="/images/zippy-icon.svg" width="28" height="28" alt="Zippy" />
               </Link>
-              <span className="fw-semibold text-body">{title}</span>
+              <span className="fw-semibold text-body text-truncate">{title}</span>
             </div>
             <div className="d-flex align-items-center gap-2">
               <Link to="/home" className="btn btn-sm btn-outline-secondary">
