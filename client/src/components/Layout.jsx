@@ -168,14 +168,9 @@ export default function Layout({
                   <i className="bi bi-people-fill" /> All Captured Ad Leads
                 </NavLink>
                 {hasAnyRole(['digital_marketing_manager']) && (
-                  <>
-                    <NavLink to="/leads-sales" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
-                      <i className="bi bi-diagram-3-fill" /> Leads Funnel Overview
-                    </NavLink>
-                    <NavLink to="/integrations" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
-                      <i className="bi bi-plug-fill" /> API Integrations
-                    </NavLink>
-                  </>
+                  <NavLink to="/integrations" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
+                    <i className="bi bi-plug-fill" /> API Integrations
+                  </NavLink>
                 )}
               </nav>
             </>
