@@ -40,6 +40,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       closedDealsCount,
       existingClientsAll,
       allLeadsForTrackSummary,
+      officeExpensesRow,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -80,7 +81,12 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
          LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
          LEFT JOIN projects p ON p.lead_id = l.id`
       ),
+      db.queryOne('SELECT COALESCE(SUM(amount), 0) AS total FROM office_expenses'),
     ]);
+
+    const totalRevenueRow = await db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'");
+    const totalCollectedRev = Number(totalRevenueRow?.total || 0);
+    const totalOfficeExp = Number(officeExpensesRow?.total || 0);
 
     const enrichedExisting = existingClientsAll.map(enrichMaintenanceComputedFields);
     const existingActiveMaint = enrichedExisting.filter(
@@ -139,6 +145,11 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           web_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'web_developer').length,
           app_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'app_developer').length,
           ai_agent_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'ai_agent_developer').length,
+        },
+        accountant: {
+          client_revenue: totalCollectedRev,
+          office_expenses: totalOfficeExp,
+          net_remaining: totalCollectedRev - totalOfficeExp,
         },
       },
     });

@@ -39,7 +39,9 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
   const { user, notifications, logout, toggleTheme, markRead, hasAnyRole } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const activeExistingTrack = new URLSearchParams(search).get('track') || '';
+  const activeSearchParams = new URLSearchParams(search);
+  const activeExistingTrack = activeSearchParams.get('track') || '';
+  const activeAccountantTab = activeSearchParams.get('tab') || 'zippy_office';
 
   const handleLogout = async () => {
     await logout();
@@ -50,15 +52,17 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
   const inManagerArea = pathname.startsWith('/manager');
   const inExistingClientsArea = pathname.startsWith('/existing-clients');
   const inSalesArea = pathname.startsWith('/sales') || pathname.startsWith('/telecaller');
-  const inAdminArea = pathname.startsWith('/ceo') || pathname.startsWith('/finance');
-  const inMarketingArea = !inDevelopersArea && !inManagerArea && !inExistingClientsArea && !inSalesArea && !inAdminArea;
+  const inAccountantArea = pathname.startsWith('/accountant') || pathname.startsWith('/finance');
+  const inAdminArea = pathname.startsWith('/ceo');
+  const inMarketingArea = !inDevelopersArea && !inManagerArea && !inExistingClientsArea && !inSalesArea && !inAccountantArea && !inAdminArea;
 
   const canMarketing = inMarketingArea && hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']);
   const canSales = inSalesArea && hasAnyRole(['sales_manager', 'sales_executive', 'sales_telecaller']);
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
-  const canAdmin = inAdminArea && (Boolean(user?.isCeo) || hasAnyRole(['finance_employee']));
+  const canAccountant = inAccountantArea && hasAnyRole(['accountant', 'finance_employee']);
+  const canAdmin = inAdminArea && Boolean(user?.isCeo);
   const canAllDevTracks = hasAnyRole(['developer']);
   const roleSlugs = (user?.roles || []).map((r) => r.slug);
   const canAllExistingTracks =
@@ -253,9 +257,35 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               </>
             )}
 
+            {canAccountant && (
+              <>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Accountant Options</div>
+                <nav className="d-flex flex-column gap-1 mb-3">
+                  <Link
+                    to="/accountant?tab=zippy_office"
+                    className={`zippy-nav-link ${pathname === '/accountant' && activeAccountantTab === 'zippy_office' ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-building-gear" /> Zippy Office
+                  </Link>
+                  <Link
+                    to="/accountant?tab=clients_revenue"
+                    className={`zippy-nav-link ${pathname === '/accountant' && activeAccountantTab === 'clients_revenue' ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-cash-stack" /> Clients Revenue
+                  </Link>
+                  <Link
+                    to="/accountant?tab=remaining_balance"
+                    className={`zippy-nav-link ${pathname === '/accountant' && activeAccountantTab === 'remaining_balance' ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-wallet2" /> Remaining Balance
+                  </Link>
+                </nav>
+              </>
+            )}
+
             {canAdmin && (
               <>
-                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Administration &amp; Finance</div>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Executive Administration</div>
                 <nav className="d-flex flex-column gap-1">
                   {user.isCeo && (
                     <>
@@ -269,11 +299,6 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                         <i className="bi bi-shield-check" /> Audit Logs
                       </NavLink>
                     </>
-                  )}
-                  {hasAnyRole(['finance_employee']) && (
-                    <NavLink to="/finance" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                      <i className="bi bi-currency-rupee" /> Finance &amp; Payments
-                    </NavLink>
                   )}
                 </nav>
               </>

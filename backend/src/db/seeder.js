@@ -18,6 +18,7 @@ const PERMISSIONS = [
   ['it_developers.manage', 'it_developers', 'Manage IT Service Projects, Submissions & Maintenance'],
   ['manager.dashboard', 'manager', 'View Manager Dashboard & Close Deals'],
   ['existing_clients.manage', 'existing_clients', 'View & Manage Existing Clients & Maintenance'],
+  ['accountant.dashboard', 'accountant', 'Manage Zippy Office Expenses, Client Revenue & Net Remaining Balance'],
   ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
 ];
 
@@ -34,7 +35,8 @@ const ROLES = [
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage', 'existing_clients.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage', 'existing_clients.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage', 'existing_clients.manage']],
-  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments and marketing spend reconciliation.', '/finance', ['finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view']],
+  ['accountant', 'Accountant', 'Manages Zippy Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard']],
+  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view']],
 ];
 
 const DIVISIONS = [
@@ -145,6 +147,7 @@ const STAFF = [
   ['AI Agent Developer Lead', 'ai.dev@zippyenterprises.in', '+919000000011', 'ai_agent_developer', 'ZIP-EMP-011', 'IT Services - AI Automation', 'AI Agent Automation Developer', 0, 1, 'Zippy@2026!'],
   ['Operations Manager', 'manager@zippyenterprises.in', '+919000000012', 'manager', 'ZIP-EMP-012', 'Management', 'Project & Deal Manager', 0, 0, 'Zippy@2026!'],
   ['Maintenance Manager', 'maintenance@zippyenterprises.in', '+919000000013', 'maintenance_manager', 'ZIP-EMP-013', 'Support & Maintenance', 'Existing Clients Maintenance Lead', 0, 0, 'Zippy@2026!'],
+  ['Company Accountant', 'accountant@zippyenterprises.in', '+919000000014', 'accountant', 'ZIP-EMP-014', 'Accounts & Finance', 'Company Accountant', 0, 0, 'Zippy@2026!'],
   ['Finance Officer', 'finance@zippyenterprises.in', '+919000000008', 'finance_employee', 'ZIP-EMP-008', 'Finance', 'Accounts & Finance Executive', 0, 0, 'Zippy@2026!'],
 ];
 

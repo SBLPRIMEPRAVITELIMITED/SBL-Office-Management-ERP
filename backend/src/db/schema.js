@@ -633,6 +633,25 @@ const TABLES_DDL = [
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (it_project_id) REFERENCES it_projects(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS office_expenses (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    expense_group VARCHAR(40) NOT NULL,
+    category_label VARCHAR(120) NOT NULL,
+    department_role VARCHAR(80) NULL,
+    recipient_user_id BIGINT UNSIGNED NULL,
+    recipient_name VARCHAR(160) NULL,
+    expense_month VARCHAR(20) NULL,
+    amount DECIMAL(14,2) NOT NULL,
+    expense_date DATE NOT NULL,
+    payment_method VARCHAR(50) NULL,
+    reference_number VARCHAR(100) NULL,
+    notes TEXT NULL,
+    recorded_by_user_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (recorded_by_user_id) REFERENCES users(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef = mysqlColDef) {

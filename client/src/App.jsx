@@ -1,13 +1,13 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
+import AccountantDashboardPage from './pages/AccountantDashboardPage.jsx';
 import CeoAuditLogsPage from './pages/CeoAuditLogsPage.jsx';
 import CeoDashboardPage from './pages/CeoDashboardPage.jsx';
 import CeoEmployeesPage from './pages/CeoEmployeesPage.jsx';
 import CompanyHomePage from './pages/CompanyHomePage.jsx';
 import ExistingClientDetailPage from './pages/ExistingClientDetailPage.jsx';
 import ExistingClientsPage from './pages/ExistingClientsPage.jsx';
-import FinanceDashboardPage from './pages/FinanceDashboardPage.jsx';
 import IntegrationsPage from './pages/IntegrationsPage.jsx';
 import ItDeveloperProjectPage from './pages/ItDeveloperProjectPage.jsx';
 import ItDevelopersHubPage from './pages/ItDevelopersHubPage.jsx';
@@ -161,9 +161,10 @@ export default function App() {
       <Route path="/sales/confirm-clients" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
       <Route path="/sales/projects" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
       <Route path="/manager" element={<Protected roles={MANAGER_ROLES}><ManagerDashboardPage /></Protected>} />
+      <Route path="/accountant" element={<Protected roles={['accountant', 'finance_employee']}><AccountantDashboardPage /></Protected>} />
       <Route path="/existing-clients" element={<Protected roles={EXISTING_CLIENTS_ROLES}><ExistingClientsPage /></Protected>} />
       <Route path="/existing-clients/:id" element={<Protected roles={EXISTING_CLIENTS_ROLES}><ExistingClientDetailPage /></Protected>} />
-      <Route path="/finance" element={<Protected roles={['finance_employee']}><FinanceDashboardPage /></Protected>} />
+      <Route path="/finance" element={<Protected roles={['accountant', 'finance_employee']}><AccountantDashboardPage /></Protected>} />
       <Route path="/integrations" element={<Protected roles={['digital_marketing_manager']}><IntegrationsPage /></Protected>} />
 
       <Route path="/ceo" element={<Protected roles={['ceo']}><CeoDashboardPage /></Protected>} />

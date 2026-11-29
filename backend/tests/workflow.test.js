@@ -1052,4 +1052,94 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.ok(homeRes.json.summary.marketing.ai_agent_leads >= 1);
     assert.ok(homeRes.json.summary.sales.web_leads >= 1);
   });
+
+  it('auto-saves Manager deal closure into Accountant Clients Revenue by role, tracks Zippy Office expenses, calculates Net Balance & isolates RBAC', async () => {
+    const acctCookie = await loginAs('accountant@zippyenterprises.in');
+    const managerCookie = await loginAs('manager@zippyenterprises.in');
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const webCookie = await loginAs('web.dev@zippyenterprises.in');
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+
+    // Only Accountant / Finance / CEO can access Accountant Dashboard & Office Expenses
+    assert.equal((await req('/api/v1/accountant/dashboard', { cookie: acctCookie })).status, 200);
+    assert.equal((await req('/api/v1/accountant/dashboard', { cookie: managerCookie })).status, 403);
+    assert.equal((await req('/api/v1/accountant/dashboard', { cookie: salesExecCookie })).status, 403);
+    assert.equal((await req('/api/v1/accountant/dashboard', { cookie: webCookie })).status, 403);
+    assert.equal((await req('/api/v1/accountant/dashboard', { cookie: mktCookie })).status, 403);
+    assert.equal((await req('/api/v1/leads', { cookie: acctCookie })).status, 403);
+    assert.equal((await req('/api/v1/manager/dashboard', { cookie: acctCookie })).status, 403);
+    assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: acctCookie })).status, 403);
+
+    // Sales confirms client under web_developer -> Manager closes ₹120,000 deal
+    const confirmed = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        business_name: 'Deccan Logistics Group',
+        client_name: 'Praveen Kumar',
+        client_phone: '+919911223344',
+        project_title: 'Fleet Logistics Web Portal',
+        total_requirements: 'Shipment portal with tracking & GST invoices',
+        confirmed_amount: 120000,
+        advance_payment_status: 'partial',
+        advance_amount: 30000,
+        service_track: 'web_developer',
+        maintenance_plan: 'annual',
+        maintenance_amount: 18000,
+      },
+    });
+    assert.equal(confirmed.status, 201);
+    const itId = confirmed.json.it_project.id;
+
+    const closed = await req(`/api/v1/manager/projects/${itId}/close-deal`, {
+      method: 'POST',
+      cookie: managerCookie,
+      body: {
+        payment_amount: 90000,
+        payment_type: 'final',
+        payment_method: 'UPI / NEFT',
+        reference_number: 'UTR-ACCT-7788',
+        mark_fully_closed: true,
+      },
+    });
+    assert.equal(closed.status, 200);
+    assert.equal(closed.json.total_paid, 120000);
+
+    // Accountant AUTOMATICALLY sees Clients Revenue stored under Web Developer role + notification
+    const acctMe = await req('/api/v1/auth/me', { cookie: acctCookie });
+    assert.ok(acctMe.json.notifications.some((n) => n.category === 'client_revenue_synced'));
+
+    const revWeb = await req('/api/v1/accountant/dashboard?track=web_developer', { cookie: acctCookie });
+    assert.equal(revWeb.status, 200);
+    assert.ok(revWeb.json.clients_revenue.deals.some((d) => d.business_name === 'Deccan Logistics Group' && d.total_paid_amount === 120000));
+    assert.ok(revWeb.json.clients_revenue.role_revenue.web_developer >= 120000);
+
+    // Option 1 (Zippy Office): Salaries (Digital Marketing + Developer), Workers, Office Rent & Custom Expense
+    const expensesToAdd = [
+      { expense_group: 'salary', category_label: 'Monthly Salary', department_role: 'Digital Marketing', recipient_name: 'Marketing Specialist', amount: 25000, expense_month: '2026-11' },
+      { expense_group: 'salary', category_label: 'Monthly Salary', department_role: 'Web Developer', recipient_name: 'Web Developer Lead', amount: 45000, expense_month: '2026-11' },
+      { expense_group: 'worker', category_label: 'Office Workers Wages', department_role: 'Office / Workers', recipient_name: 'Ramesh (Office Boy)', amount: 8000, expense_month: '2026-11' },
+      { expense_group: 'office_rent', category_label: 'Office Rent & Electricity', department_role: 'Office / Workers', recipient_name: 'Hitech Tower Rent', amount: 20000, expense_month: '2026-11' },
+      { expense_group: 'custom', category_label: 'Cloud Servers & API Credits', department_role: 'Other', recipient_name: 'AWS & OpenAI', amount: 7000, expense_month: '2026-11' },
+    ];
+    for (const exp of expensesToAdd) {
+      const r = await req('/api/v1/accountant/expenses', { method: 'POST', cookie: acctCookie, body: exp });
+      assert.equal(r.status, 201);
+    }
+
+    // Option 3: Total Expenses minus Clients Revenue = Net Remaining Balance
+    const acctAfter = await req('/api/v1/accountant/dashboard', { cookie: acctCookie });
+    assert.equal(acctAfter.status, 200);
+    assert.equal(acctAfter.json.office_expenses.totals.digital_marketing_salaries, 25000);
+    assert.equal(acctAfter.json.office_expenses.totals.developer_salaries, 45000);
+    assert.equal(acctAfter.json.office_expenses.totals.workers, 8000);
+    assert.equal(acctAfter.json.office_expenses.totals.office_rent, 20000);
+    assert.equal(acctAfter.json.office_expenses.totals.custom, 7000);
+    assert.equal(acctAfter.json.office_expenses.totals.total, 105000);
+    assert.equal(
+      acctAfter.json.summary.net_remaining_balance,
+      acctAfter.json.summary.total_client_revenue - 105000
+    );
+    assert.ok(acctAfter.json.summary.net_remaining_balance > 0);
+  });
 });

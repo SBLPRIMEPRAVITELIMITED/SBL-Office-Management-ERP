@@ -303,6 +303,18 @@ async function recordClosurePaymentAndFinalize(
     );
   }
 
+  if (payAmt > 0 || isClosedPaid) {
+    const revPayload = {
+      category: 'client_revenue_synced',
+      title: `Client Revenue Recorded: ${activeItProject?.business_name || project.project_name}`,
+      message: `${project.project_code} closed by ${actor.name} · ₹${payAmt.toLocaleString('en-IN')} collected (Total ₹${totalPaid.toLocaleString('en-IN')}) — saved in Accountant Clients Revenue.`,
+      actionUrl: `/accountant?tab=clients_revenue&track=${resolvedTrack}`,
+      meta: { project_id: project.id, it_project_id: activeItProject?.id || null, service_track: resolvedTrack, payment_amount: payAmt, total_paid: totalPaid },
+    };
+    await notifyRole('accountant', revPayload, tx);
+    await notifyRole('finance_employee', revPayload, tx);
+  }
+
   if (activeItProject?.assigned_developer_id) {
     await notifyUser(
       {

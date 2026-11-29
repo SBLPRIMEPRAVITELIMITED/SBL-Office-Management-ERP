@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiFetch } from '../api/client.js';
+import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { COMPANY_MODULES } from '../config/zippyModules.js';
 import { TRACK_META } from '../config/developerTracks.js';
@@ -65,7 +65,8 @@ export default function CompanyHomePage() {
     'app_developer',
     'ai_agent_developer',
   ]);
-  const canAccessFinanceOrCeo = Boolean(user?.isCeo) || hasAnyRole(['finance_employee']);
+  const canAccessAccountant = hasAnyRole(['accountant', 'finance_employee']);
+  const canAccessCeo = Boolean(user?.isCeo);
   const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
   const itStats = summary.it_developers || {
     total: 0,
@@ -111,13 +112,16 @@ export default function CompanyHomePage() {
   const salesStats = summary.sales || { pipeline_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
   const salesHomePath = hasAnyRole(['sales_manager', 'sales_executive']) ? '/sales' : '/telecaller';
 
+  const acctStats = summary.accountant || { client_revenue: 0, office_expenses: 0, net_remaining: 0 };
+
   const visibleMainCount =
     (canAccessMarketing ? 1 : 0) +
     (canAccessSalesRole ? 1 : 0) +
     (canAccessItDevelopers ? 1 : 0) +
     (canAccessManager ? 1 : 0) +
     (canAccessExistingClients ? 1 : 0) +
-    (canAccessFinanceOrCeo ? 1 : 0) +
+    (canAccessAccountant ? 1 : 0) +
+    (canAccessCeo ? 1 : 0) +
     enabledExtraModules.length;
   const colCls = visibleMainCount === 1 ? 'col-lg-8' : (visibleMainCount === 2 || visibleMainCount === 4) ? 'col-lg-6' : 'col-lg-4';
 
@@ -457,10 +461,58 @@ export default function CompanyHomePage() {
             </div>
           )}
 
-          {/* Module 6: CEO Command Center & Finance */}
-          {canAccessFinanceOrCeo && (
+          {/* Module 6: Dedicated Accountant Dashboard (Only Accountant & CEO) */}
+          {canAccessAccountant && (
             <div className={colCls}>
-              <Link to={user?.isCeo ? '/ceo' : '/finance'} className="text-decoration-none text-body">
+              <Link to="/accountant" className="text-decoration-none text-body">
+                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-danger border-2">
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <div
+                      className="rounded-4 bg-danger text-white d-flex align-items-center justify-content-center"
+                      style={{ width: '56px', height: '56px' }}
+                    >
+                      <i className="bi bi-calculator-fill fs-3" />
+                    </div>
+                    <span className="badge bg-danger-subtle text-danger fs-6">Accountant</span>
+                  </div>
+                  <h4 className="fw-bold mb-2">Accountant Dashboard</h4>
+                  <p className="text-secondary mb-3">
+                    Zippy Office expenses (salaries, workers, office rent), auto-saved Clients Revenue by role &amp; Net Remaining balance.
+                  </p>
+                  <div className="row g-2 text-center mb-3">
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold small text-success">{formatInr(acctStats.client_revenue)}</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Revenue</div>
+                      </div>
+                    </div>
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold small text-danger">{formatInr(acctStats.office_expenses)}</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Office Spend</div>
+                      </div>
+                    </div>
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold small text-primary">{formatInr(acctStats.net_remaining)}</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Remaining</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <span className="text-danger fw-semibold">
+                      Open Accountant Dashboard <i className="bi bi-arrow-right" />
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            </div>
+          )}
+
+          {/* Module 7: CEO Command Center */}
+          {canAccessCeo && (
+            <div className={colCls}>
+              <Link to="/ceo" className="text-decoration-none text-body">
                 <div className="zippy-module-box bg-body p-4 h-100 position-relative border-dark border-2">
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <div
@@ -469,19 +521,15 @@ export default function CompanyHomePage() {
                     >
                       <i className="bi bi-speedometer2 fs-3" />
                     </div>
-                    <span className="badge bg-dark-subtle text-dark fs-6">
-                      {user?.isCeo ? 'CEO & Finance' : 'Finance Ledger'}
-                    </span>
+                    <span className="badge bg-dark-subtle text-dark fs-6">Executive Admin</span>
                   </div>
-                  <h4 className="fw-bold mb-2">{user?.isCeo ? 'CEO Command & Finance' : 'Finance & Payments'}</h4>
+                  <h4 className="fw-bold mb-2">CEO Command Center</h4>
                   <p className="text-secondary mb-3">
-                    {user?.isCeo
-                      ? 'Executive overview, employees & role permissions, divisions, audit logs, and revenue tracking.'
-                      : 'Reconcile project payments, advances, balances, and marketing spend.'}
+                    Executive overview, employees &amp; role permissions, business divisions, and system audit logs.
                   </p>
                   <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                     <span className="text-body fw-semibold">
-                      Open {user?.isCeo ? 'CEO Command Center' : 'Finance'} <i className="bi bi-arrow-right" />
+                      Open CEO Command Center <i className="bi bi-arrow-right" />
                     </span>
                     <span className="badge bg-body-secondary text-body">{summary.closed_deals_count || 0} Closed Deals</span>
                   </div>

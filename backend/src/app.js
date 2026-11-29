@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
+import accountantRoutes from './routes/accountant.js';
 import authRoutes from './routes/auth.js';
 import ceoRoutes from './routes/ceo.js';
 import developerRoutes from './routes/developer.js';
@@ -51,6 +52,7 @@ export function createApp() {
   app.use('/api/v1/manager', managerRoutes);
   app.use('/api/v1/ceo', ceoRoutes);
   app.use('/api/v1/finance', financeRoutes);
+  app.use('/api/v1/accountant', accountantRoutes);
   app.use('/api/v1/integrations', integrationRoutes);
   app.use('/api/v1/it-developers', itDevelopersRoutes);
   app.use('/api/v1/existing-clients', existingClientsRoutes);
