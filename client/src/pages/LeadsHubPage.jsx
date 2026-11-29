@@ -30,14 +30,6 @@ export default function LeadsHubPage() {
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          {hasAnyRole(['sales_manager', 'finance_employee']) && (
-            <Link to="/manager" className="btn btn-outline-success">
-              <i className="bi bi-cash-coin me-1" /> Manager Dashboard
-              {(p.submitted_pending_closure || 0) > 0 && (
-                <span className="badge bg-success ms-1">{p.submitted_pending_closure}</span>
-              )}
-            </Link>
-          )}
           {hasAnyRole(['sales_manager', 'sales_executive']) && (
             <Link to="/sales/confirm-clients" className="btn btn-success">
               <i className="bi bi-person-check-fill me-1" /> Confirm Clients

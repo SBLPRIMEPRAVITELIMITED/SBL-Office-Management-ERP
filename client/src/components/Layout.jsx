@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const LEADS_SALES_ROLES = [
@@ -27,15 +27,21 @@ const MANAGER_ROLES = [
 export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hideSidebar = false, children }) {
   const { user, notifications, logout, toggleTheme, markRead, hasAnyRole } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  const canLeadsSales = hasAnyRole(LEADS_SALES_ROLES);
-  const canDevelopers = hasAnyRole(DEVELOPER_ROLES);
-  const canManager = hasAnyRole(MANAGER_ROLES);
+  const inDevelopersArea = pathname.startsWith('/it-developers');
+  const inManagerArea = pathname.startsWith('/manager');
+  const inLeadsSalesArea = !inDevelopersArea && !inManagerArea;
+
+  const canLeadsSales = inLeadsSalesArea && hasAnyRole(LEADS_SALES_ROLES);
+  const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
+  const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
+  const canAdmin = inLeadsSalesArea && hasAnyRole(['digital_marketing_manager']);
   const canAllDevTracks = hasAnyRole(['developer']);
 
   return (
@@ -140,7 +146,7 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               </>
             )}
 
-            {hasAnyRole(['digital_marketing_manager']) && (
+            {canAdmin && (
               <>
                 <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Administration</div>
                 <nav className="d-flex flex-column gap-1">

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead } from '../config/developerTracks.js';
-import { useAuth } from '../context/AuthContext.jsx';
 
 const EMPTY_DIRECT_FORM = {
   business_name: '',
@@ -25,7 +24,6 @@ const EMPTY_DIRECT_FORM = {
 };
 
 export default function ProjectsPage() {
-  const { hasAnyRole } = useAuth();
   const [data, setData] = useState({ projects: [], developers: [], divisions: [] });
   const [showNewForm, setShowNewForm] = useState(false);
   const [form, setForm] = useState(EMPTY_DIRECT_FORM);
@@ -156,17 +154,10 @@ export default function ProjectsPage() {
             Converted clients with confirmed requirements are sent straight to the 3 Developer Dashboards (Web, App, AI Agent) so developers can start work immediately.
           </p>
         </div>
-        <div className="d-flex flex-wrap gap-2">
-          {hasAnyRole(['sales_manager', 'finance_employee']) && (
-            <Link to="/manager" className="btn btn-outline-success">
-              <i className="bi bi-cash-coin me-1" /> Manager Dashboard
-            </Link>
-          )}
-          <button type="button" className="btn btn-success" onClick={() => setShowNewForm((v) => !v)}>
-            <i className={`bi ${showNewForm ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
-            {showNewForm ? 'Close Form' : 'Confirm New Client to Developer'}
-          </button>
-        </div>
+        <button type="button" className="btn btn-success" onClick={() => setShowNewForm((v) => !v)}>
+          <i className={`bi ${showNewForm ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
+          {showNewForm ? 'Close Form' : 'Confirm New Client to Developer'}
+        </button>
       </div>
 
       {msg && <div className="alert alert-success py-2">{msg}</div>}
