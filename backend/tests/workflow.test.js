@@ -94,6 +94,15 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: salesMgrCookie })).status, 403);
     assert.equal((await req('/api/v1/developer/assignments', { cookie: salesMgrCookie })).status, 403);
 
+    // Dedicated Manager role only accesses Manager Dashboard (separate from Leads & Sales and Developers)
+    const managerCookie = await loginAs('manager@zippyenterprises.in');
+    assert.equal((await req('/api/v1/manager/dashboard', { cookie: managerCookie })).status, 200);
+    assert.equal((await req('/api/v1/home/summary', { cookie: managerCookie })).status, 200);
+    assert.equal((await req('/api/v1/leads', { cookie: managerCookie })).status, 403);
+    assert.equal((await req('/api/v1/sales/confirm-clients', { cookie: managerCookie })).status, 403);
+    assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: managerCookie })).status, 403);
+    assert.equal((await req('/api/v1/ceo/dashboard', { cookie: managerCookie })).status, 403);
+
     const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
     const endpoints = [
       '/api/v1/home/summary',
@@ -581,11 +590,21 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(summary.json.summary.it_developers.ai_agent, 1);
     assert.equal(summary.json.summary.it_developers.open_maintenance, 0);
 
-    // Dashboard endpoint works for each track and returns won candidates + developers
-    const dashAll = await req('/api/v1/it-developers/dashboard', { cookie: webCookie });
+    // Strict track isolation: Web Developer only sees Web Dev projects and gets 403 on other tracks
+    const dashWebScoped = await req('/api/v1/it-developers/dashboard', { cookie: webCookie });
+    assert.equal(dashWebScoped.status, 200);
+    assert.equal(dashWebScoped.json.projects.length, 1);
+    assert.equal(dashWebScoped.json.projects[0].business_name, 'Sri Sai Textiles Pvt Ltd');
+    assert.ok(dashWebScoped.json.developers.length >= 3);
+
+    assert.equal((await req('/api/v1/it-developers/dashboard?track=app_developer', { cookie: webCookie })).status, 403);
+    assert.equal((await req(`/api/v1/it-developers/projects/${appProj.json.project.id}`, { cookie: webCookie })).status, 403);
+
+    // Lead Developer / CEO can view all 3 developer tracks together
+    const leadDevCookie = await loginAs('developer@zippyenterprises.in');
+    const dashAll = await req('/api/v1/it-developers/dashboard', { cookie: leadDevCookie });
     assert.equal(dashAll.status, 200);
     assert.equal(dashAll.json.projects.length, 3);
-    assert.ok(dashAll.json.developers.length >= 3);
 
     const dashWeb = await req('/api/v1/it-developers/dashboard?track=web_developer', { cookie: webCookie });
     assert.equal(dashWeb.status, 200);

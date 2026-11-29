@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export { DELIVERY_BADGE, TRACK_META };
 
@@ -30,6 +31,12 @@ const EMPTY_FORM = {
 
 export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const roleSlugs = (user?.roles || []).map((r) => r.slug);
+  const canSeeAllTracks = Boolean(user?.isCeo || roleSlugs.includes('developer'));
+  const allowedTracks = canSeeAllTracks
+    ? TRACK_LIST
+    : TRACK_LIST.filter((t) => roleSlugs.includes(t.key));
   const [data, setData] = useState({ stats: {}, projects: [], won_import_candidates: [], developers: [] });
   const [allProjectsForSubmit, setAllProjectsForSubmit] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -68,9 +75,9 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       if (search.trim()) qs.set('search', search.trim());
       const [res, allRes] = await Promise.all([
         apiFetch(`/it-developers/dashboard?${qs.toString()}`),
-        activeTrack === 'all' && !statusFilter && !maintFilter && !search.trim()
-          ? Promise.resolve(null)
-          : apiFetch('/it-developers/dashboard'),
+        canSeeAllTracks && (activeTrack !== 'all' || statusFilter || maintFilter || search.trim())
+          ? apiFetch('/it-developers/dashboard')
+          : Promise.resolve(null),
       ]);
       setData(res);
       setAllProjectsForSubmit(allRes ? allRes.projects || [] : res.projects || []);
@@ -325,7 +332,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                 onChange={(e) => handleSubmitRoleChange(e.target.value)}
                 required
               >
-                {TRACK_LIST.map((t) => (
+                {allowedTracks.map((t) => (
                   <option key={t.key} value={t.key}>{t.label}</option>
                 ))}
               </select>
@@ -414,46 +421,48 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         </div>
       )}
 
-      {/* 3 Dedicated Developer Service Track Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-3">
-          <button
-            type="button"
-            onClick={() => navigate('/it-developers')}
-            className={`w-100 text-start zippy-card p-3 bg-body border ${activeTrack === 'all' ? 'border-dark border-2 shadow-sm' : ''}`}
-          >
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="fw-bold"><i className="bi bi-check2-circle me-2" />All Confirmed Clients</span>
-              <span className="badge bg-dark">{stats.total || 0}</span>
-            </div>
-            <div className="text-secondary small">
-              {stats.confirmed_pending_start || 0} ready · {stats.in_progress || 0} active · {stats.submitted || 0} delivered
-            </div>
-          </button>
-        </div>
+      {/* Dedicated Developer Service Track Cards (scoped by role) */}
+      {canSeeAllTracks && (
+        <div className="row g-3 mb-4">
+          <div className="col-md-3">
+            <button
+              type="button"
+              onClick={() => navigate('/it-developers')}
+              className={`w-100 text-start zippy-card p-3 bg-body border ${activeTrack === 'all' ? 'border-dark border-2 shadow-sm' : ''}`}
+            >
+              <div className="d-flex justify-content-between align-items-center mb-1">
+                <span className="fw-bold"><i className="bi bi-check2-circle me-2" />All Confirmed Clients</span>
+                <span className="badge bg-dark">{stats.total || 0}</span>
+              </div>
+              <div className="text-secondary small">
+                {stats.confirmed_pending_start || 0} ready · {stats.in_progress || 0} active · {stats.submitted || 0} delivered
+              </div>
+            </button>
+          </div>
 
-        {TRACK_LIST.map((t) => {
-          const isSelected = activeTrack === t.key;
-          return (
-            <div className="col-md-3" key={t.key}>
-              <button
-                type="button"
-                onClick={() => navigate(t.route)}
-                className={`w-100 text-start zippy-card p-3 bg-body border ${isSelected ? `border-${t.color} border-2 shadow-sm` : ''}`}
-              >
-                <div className="d-flex justify-content-between align-items-center mb-1">
-                  <span className="fw-bold">
-                    <i className={`bi ${t.icon} text-${t.color} me-2`} />
-                    {t.label}
-                  </span>
-                  <span className={`badge bg-${t.color}`}>{stats[t.key] || 0}</span>
-                </div>
-                <div className="text-secondary small text-truncate">{t.subtitle}</div>
-              </button>
-            </div>
-          );
-        })}
-      </div>
+          {TRACK_LIST.map((t) => {
+            const isSelected = activeTrack === t.key;
+            return (
+              <div className="col-md-3" key={t.key}>
+                <button
+                  type="button"
+                  onClick={() => navigate(t.route)}
+                  className={`w-100 text-start zippy-card p-3 bg-body border ${isSelected ? `border-${t.color} border-2 shadow-sm` : ''}`}
+                >
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <span className="fw-bold">
+                      <i className={`bi ${t.icon} text-${t.color} me-2`} />
+                      {t.label}
+                    </span>
+                    <span className={`badge bg-${t.color}`}>{stats[t.key] || 0}</span>
+                  </div>
+                  <div className="text-secondary small text-truncate">{t.subtitle}</div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Quick KPI Strip */}
       <div className="row g-3 mb-4">
@@ -511,9 +520,9 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                 onChange={(e) => handleTrackChange(e.target.value)}
                 required
               >
-                <option value="web_developer">Web Developer</option>
-                <option value="app_developer">App Developer</option>
-                <option value="ai_agent_developer">AI Agent Automation Developer</option>
+                {allowedTracks.map((t) => (
+                  <option key={t.key} value={t.key}>{t.label}</option>
+                ))}
               </select>
             </div>
             <div className="col-md-4">

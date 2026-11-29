@@ -18,6 +18,12 @@ const DEVELOPER_ROLES = [
   'ai_agent_developer',
 ];
 
+const MANAGER_ROLES = [
+  'manager',
+  'sales_manager',
+  'finance_employee',
+];
+
 export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hideSidebar = false, children }) {
   const { user, notifications, logout, toggleTheme, markRead, hasAnyRole } = useAuth();
   const navigate = useNavigate();
@@ -29,6 +35,8 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
 
   const canLeadsSales = hasAnyRole(LEADS_SALES_ROLES);
   const canDevelopers = hasAnyRole(DEVELOPER_ROLES);
+  const canManager = hasAnyRole(MANAGER_ROLES);
+  const canAllDevTracks = hasAnyRole(['developer']);
 
   return (
     <div className="d-flex min-vh-100">
@@ -64,17 +72,36 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               <>
                 <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Developers — Clients Success</div>
                 <nav className="d-flex flex-column gap-1 mb-3">
-                  <NavLink to="/it-developers" end className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-check2-circle" /> Confirmed Clients Hub
-                  </NavLink>
-                  <NavLink to="/it-developers/web" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-globe2" /> Web Developer
-                  </NavLink>
-                  <NavLink to="/it-developers/app" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-phone-fill" /> App Developer
-                  </NavLink>
-                  <NavLink to="/it-developers/ai-agent" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-robot" /> AI Agent Automation
+                  {canAllDevTracks && (
+                    <NavLink to="/it-developers" end className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-check2-circle" /> Confirmed Clients Hub
+                    </NavLink>
+                  )}
+                  {hasAnyRole(['developer', 'web_developer']) && (
+                    <NavLink to="/it-developers/web" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-globe2" /> Web Developer
+                    </NavLink>
+                  )}
+                  {hasAnyRole(['developer', 'app_developer']) && (
+                    <NavLink to="/it-developers/app" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-phone-fill" /> App Developer
+                    </NavLink>
+                  )}
+                  {hasAnyRole(['developer', 'ai_agent_developer']) && (
+                    <NavLink to="/it-developers/ai-agent" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-robot" /> AI Agent Automation
+                    </NavLink>
+                  )}
+                </nav>
+              </>
+            )}
+
+            {canManager && (
+              <>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Manager Workspace</div>
+                <nav className="d-flex flex-column gap-1 mb-3">
+                  <NavLink to="/manager" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-cash-coin" /> Manager Dashboard
                   </NavLink>
                 </nav>
               </>
@@ -103,11 +130,6 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                         <i className="bi bi-person-check-fill" /> Confirm Clients
                       </NavLink>
                     </>
-                  )}
-                  {hasAnyRole(['sales_manager', 'finance_employee']) && (
-                    <NavLink to="/manager" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                      <i className="bi bi-cash-coin" /> Manager Dashboard
-                    </NavLink>
                   )}
                   {hasAnyRole(['finance_employee']) && (
                     <NavLink to="/finance" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>

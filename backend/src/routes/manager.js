@@ -6,7 +6,7 @@ import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
 
 const router = Router();
-router.use(authenticate, requireRole('sales_manager', 'finance_employee'));
+router.use(authenticate, requireRole('manager', 'sales_manager', 'finance_employee'));
 
 async function recordClosurePaymentAndFinalize(
   tx,

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { COMPANY_MODULES } from '../config/zippyModules.js';
+import { TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function CompanyHomePage() {
@@ -14,6 +15,9 @@ export default function CompanyHomePage() {
     interested_leads: 0,
     confirmed_clients: 0,
     active_projects: 0,
+    submitted_pending_closure: 0,
+    submitted_total: 0,
+    closed_deals_count: 0,
     it_developers: {
       total: 0,
       web: 0,
@@ -45,6 +49,11 @@ export default function CompanyHomePage() {
     'app_developer',
     'ai_agent_developer',
   ]);
+  const canAccessManager = hasAnyRole([
+    'manager',
+    'sales_manager',
+    'finance_employee',
+  ]);
   const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
   const itStats = summary.it_developers || {
     total: 0,
@@ -58,11 +67,20 @@ export default function CompanyHomePage() {
 
   const roleSlugs = (user?.roles || []).map((r) => r.slug);
   let developerPath = '/it-developers';
+  let singleTrackMeta = null;
   if (!user?.isCeo && !roleSlugs.includes('developer')) {
-    if (roleSlugs.includes('web_developer')) developerPath = '/it-developers/web';
-    else if (roleSlugs.includes('app_developer')) developerPath = '/it-developers/app';
-    else if (roleSlugs.includes('ai_agent_developer')) developerPath = '/it-developers/ai-agent';
+    if (roleSlugs.includes('web_developer')) singleTrackMeta = TRACK_META.web_developer;
+    else if (roleSlugs.includes('app_developer')) singleTrackMeta = TRACK_META.app_developer;
+    else if (roleSlugs.includes('ai_agent_developer')) singleTrackMeta = TRACK_META.ai_agent_developer;
+    if (singleTrackMeta) developerPath = singleTrackMeta.route;
   }
+
+  const visibleMainCount =
+    (canAccessLeadsSales ? 1 : 0) +
+    (canAccessItDevelopers ? 1 : 0) +
+    (canAccessManager ? 1 : 0) +
+    enabledExtraModules.length;
+  const colCls = visibleMainCount >= 3 ? 'col-lg-4' : 'col-lg-6';
 
   return (
     <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
@@ -78,9 +96,9 @@ export default function CompanyHomePage() {
         </div>
 
         <div className="row g-4">
-          {/* Active Box: Leads & Sales Management (No Developer Desk inside Leads & Sales) */}
+          {/* Module 1: Leads & Sales Management */}
           {canAccessLeadsSales && (
-            <div className="col-lg-6">
+            <div className={colCls}>
               <Link to="/leads-sales" className="text-decoration-none text-body">
                 <div className="zippy-module-box bg-body p-4 h-100 position-relative border-primary border-2">
                   <div className="d-flex justify-content-between align-items-start mb-3">
@@ -90,12 +108,12 @@ export default function CompanyHomePage() {
                     >
                       <i className="bi bi-diagram-3-fill fs-3" />
                     </div>
-                    <span className="badge bg-success-subtle text-success fs-6">Active Module</span>
+                    <span className="badge bg-primary-subtle text-primary fs-6">Leads & Sales</span>
                   </div>
                   <h4 className="fw-bold mb-2">Leads & Sales Management</h4>
                   <p className="text-secondary mb-3">
                     Digital Marketing, WhatsApp AI Automation, 10-Min Telecalling, Sales Executive,
-                    Confirm Clients, Manager Deal Closure, Finance & CEO Control.
+                    Confirm Clients Handover & Finance.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
@@ -125,14 +143,100 @@ export default function CompanyHomePage() {
                   </div>
                   <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                     <span className="text-primary fw-semibold">
-                      Open Leads & Sales Management <i className="bi bi-arrow-right" />
+                      Open Leads & Sales <i className="bi bi-arrow-right" />
                     </span>
-                    <div className="d-flex gap-1">
-                      {summary.submitted_pending_closure > 0 && (
-                        <span className="badge bg-success">{summary.submitted_pending_closure} Ready to Close</span>
+                    {summary.overdue_calls > 0 && (
+                      <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            </div>
+          )}
+
+          {/* Module 2: Developers Dashboard (3 Developer Roles) */}
+          {canAccessItDevelopers && (
+            <div className={colCls}>
+              <Link to={developerPath} className="text-decoration-none text-body">
+                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-info border-2">
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <div
+                      className="rounded-4 bg-info text-white d-flex align-items-center justify-content-center"
+                      style={{ width: '56px', height: '56px' }}
+                    >
+                      <i className={`bi ${singleTrackMeta ? singleTrackMeta.icon : 'bi-code-square'} fs-3`} />
+                    </div>
+                    <span className="badge bg-info-subtle text-info fs-6">
+                      {singleTrackMeta ? singleTrackMeta.label : '3 Developers · Clients Success'}
+                    </span>
+                  </div>
+                  <h4 className="fw-bold mb-2">
+                    {singleTrackMeta ? `${singleTrackMeta.label} Dashboard` : 'Developers Dashboard'}
+                  </h4>
+                  <p className="text-secondary mb-3">
+                    {singleTrackMeta
+                      ? `${singleTrackMeta.subtitle} — review confirmed client requirements, start project, submit completed work & manage maintenance.`
+                      : 'Main Confirmed Clients workspace for Web Developer, App Developer & AI Agent Automation — start projects & submit completed work.'}
+                  </p>
+                  {singleTrackMeta ? (
+                    <div className="row g-2 text-center mb-3">
+                      <div className="col-6">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-info">
+                            {singleTrackMeta.key === 'web_developer'
+                              ? itStats.web || 0
+                              : singleTrackMeta.key === 'app_developer'
+                                ? itStats.app || 0
+                                : itStats.ai_agent || 0}
+                          </div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>My Track Projects</div>
+                        </div>
+                      </div>
+                      <div className="col-6">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-warning">{itStats.open_maintenance || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Open Tickets</div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="row g-2 text-center mb-3">
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-info">{itStats.confirmed_pending_start || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ready Start</div>
+                        </div>
+                      </div>
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-primary">{itStats.web || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Dev</div>
+                        </div>
+                      </div>
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-success">{itStats.app || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Dev</div>
+                        </div>
+                      </div>
+                      <div className="col-3">
+                        <div className="p-2 rounded-3 bg-body-tertiary">
+                          <div className="fw-bold fs-5 text-warning">{itStats.ai_agent || 0}</div>
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <span className="text-info fw-semibold">
+                      Open {singleTrackMeta ? singleTrackMeta.shortLabel : 'Developers'} Dashboard <i className="bi bi-arrow-right" />
+                    </span>
+                    <div className="d-flex gap-2">
+                      {itStats.open_maintenance > 0 && !singleTrackMeta && (
+                        <span className="badge bg-warning text-dark">{itStats.open_maintenance} Tickets</span>
                       )}
-                      {summary.overdue_calls > 0 && (
-                        <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
+                      {!singleTrackMeta && (
+                        <span className="badge bg-body-secondary text-body">{itStats.total || 0} Confirmed</span>
                       )}
                     </div>
                   </div>
@@ -141,61 +245,57 @@ export default function CompanyHomePage() {
             </div>
           )}
 
-          {/* Active Box: Developers Dashboard — Main Clients Success Dashboard for 3 Developer Tracks */}
-          {canAccessItDevelopers && (
-            <div className="col-lg-6">
-              <Link to={developerPath} className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-info border-2">
+          {/* Module 3: Dedicated Manager Dashboard (Separate Box & Role) */}
+          {canAccessManager && (
+            <div className={colCls}>
+              <Link to="/manager" className="text-decoration-none text-body">
+                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-success border-2">
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <div
-                      className="rounded-4 bg-info text-white d-flex align-items-center justify-content-center"
+                      className="rounded-4 bg-success text-white d-flex align-items-center justify-content-center"
                       style={{ width: '56px', height: '56px' }}
                     >
-                      <i className="bi bi-code-square fs-3" />
+                      <i className="bi bi-cash-coin fs-3" />
                     </div>
-                    <span className="badge bg-info-subtle text-info fs-6">3 Developers · Clients Success</span>
+                    <span className="badge bg-success-subtle text-success fs-6">Deal Closure · A-to-Z</span>
                   </div>
-                  <h4 className="fw-bold mb-2">Developers Dashboard</h4>
+                  <h4 className="fw-bold mb-2">Manager Dashboard</h4>
                   <p className="text-secondary mb-3">
-                    Main Confirmed Clients workspace for Web Developer, App Developer & AI Agent Automation —
-                    review sales-confirmed client requirements, start projects, submit deliverables & maintain systems.
+                    Automatically receives completed client projects submitted by Web, App &amp; AI Agent developers — verify delivery &amp; close deal money.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{itStats.confirmed_pending_start || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ready to Start</div>
+                        <div className="fw-bold fs-5 text-warning">{summary.submitted_pending_closure || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ready Close</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{itStats.web || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Dev</div>
+                        <div className="fw-bold fs-5 text-primary">{summary.submitted_total || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Submitted</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{itStats.app || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Dev</div>
+                        <div className="fw-bold fs-5 text-success">{summary.closed_deals_count || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Deals Closed</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{itStats.ai_agent || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
+                        <div className="fw-bold fs-5 text-info">{itStats.in_development || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>In Dev</div>
                       </div>
                     </div>
                   </div>
                   <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-info fw-semibold">
-                      Open Developers Dashboard <i className="bi bi-arrow-right" />
+                    <span className="text-success fw-semibold">
+                      Open Manager Dashboard <i className="bi bi-arrow-right" />
                     </span>
-                    <div className="d-flex gap-2">
-                      {itStats.open_maintenance > 0 && (
-                        <span className="badge bg-warning text-dark">{itStats.open_maintenance} Tickets</span>
-                      )}
-                      <span className="badge bg-body-secondary text-body">{itStats.total || 0} Confirmed Clients</span>
-                    </div>
+                    {(summary.submitted_pending_closure || 0) > 0 && (
+                      <span className="badge bg-success">{summary.submitted_pending_closure} Dev Submitted</span>
+                    )}
                   </div>
                 </div>
               </Link>
@@ -204,7 +304,7 @@ export default function CompanyHomePage() {
 
           {/* Any future enabled modules */}
           {enabledExtraModules.map((mod) => (
-            <div className="col-lg-6" key={mod.key}>
+            <div className={colCls} key={mod.key}>
               <Link to={mod.path} className="text-decoration-none text-body">
                 <div className="zippy-module-box bg-body p-4 h-100">
                   <div className="d-flex align-items-center gap-3 mb-2">

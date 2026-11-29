@@ -16,6 +16,7 @@ const PERMISSIONS = [
   ['sales.dashboard', 'sales', 'Manage Quotations & Sales Finalization'],
   ['developer.dashboard', 'developer', 'Handle Developer Discussions & Requirements'],
   ['it_developers.manage', 'it_developers', 'Manage IT Service Projects, Submissions & Maintenance'],
+  ['manager.dashboard', 'manager', 'View Manager Dashboard & Close Deals'],
   ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
 ];
 
@@ -23,14 +24,15 @@ const ROLES = [
   ['ceo', 'CEO / Super Admin', 'Full executive control across all departments, divisions, integrations and reports.', '/ceo', PERMISSIONS.map((p) => p[0])],
   ['digital_marketing_manager', 'Digital Marketing Manager', 'Manages Meta, Google Ads, marketing team assignments and campaign ROI.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'integrations.manage', 'leads.view']],
   ['digital_marketing_employee', 'Digital Marketing Employee', 'Executes assigned Facebook, Instagram and Google Ads campaigns.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'leads.view']],
-  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers and sales pipeline.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'leads.view', 'leads.create']],
+  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers, sales pipeline and deal closure.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'manager.dashboard', 'leads.view', 'leads.create']],
   ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create']],
   ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create']],
+  ['manager', 'Manager', 'Reviews developer-submitted client projects, verifies deliverables and closes deal money.', '/manager', ['manager.dashboard']],
   ['developer', 'Developer', 'Reviews sales-confirmed clients, starts assigned projects, submits deliverables and manages maintenance.', '/it-developers', ['developer.dashboard', 'it_developers.manage']],
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage']],
-  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments and marketing spend reconciliation.', '/finance', ['finance.dashboard', 'leads.view']],
+  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments and marketing spend reconciliation.', '/finance', ['finance.dashboard', 'manager.dashboard', 'leads.view']],
 ];
 
 const DIVISIONS = [
@@ -139,6 +141,7 @@ const STAFF = [
   ['Web Developer Lead', 'web.dev@zippyenterprises.in', '+919000000009', 'web_developer', 'ZIP-EMP-009', 'IT Services - Web', 'Web Developer', 0, 1, 'Zippy@2026!'],
   ['App Developer Lead', 'app.dev@zippyenterprises.in', '+919000000010', 'app_developer', 'ZIP-EMP-010', 'IT Services - Mobile Apps', 'Mobile App Developer', 0, 1, 'Zippy@2026!'],
   ['AI Agent Developer Lead', 'ai.dev@zippyenterprises.in', '+919000000011', 'ai_agent_developer', 'ZIP-EMP-011', 'IT Services - AI Automation', 'AI Agent Automation Developer', 0, 1, 'Zippy@2026!'],
+  ['Operations Manager', 'manager@zippyenterprises.in', '+919000000012', 'manager', 'ZIP-EMP-012', 'Management', 'Project & Deal Manager', 0, 0, 'Zippy@2026!'],
   ['Finance Officer', 'finance@zippyenterprises.in', '+919000000008', 'finance_employee', 'ZIP-EMP-008', 'Finance', 'Accounts & Finance Executive', 0, 0, 'Zippy@2026!'],
 ];
 

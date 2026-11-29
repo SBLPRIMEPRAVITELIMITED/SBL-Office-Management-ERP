@@ -37,6 +37,12 @@ const DEVELOPER_ROLES = [
   'ai_agent_developer',
 ];
 
+const MANAGER_ROLES = [
+  'manager',
+  'sales_manager',
+  'finance_employee',
+];
+
 function Protected({ roles = null, children }) {
   const { user, loading, hasAnyRole } = useAuth();
   if (loading) return <div className="p-5 text-center text-secondary">Loading Zippy Automation...</div>;
@@ -45,6 +51,17 @@ function Protected({ roles = null, children }) {
     return <div className="p-5 text-center text-danger fw-bold">403 — You are not authorized to access this department module.</div>;
   }
   return children;
+}
+
+function DeveloperHubOrTrackRedirect() {
+  const { user } = useAuth();
+  const slugs = (user?.roles || []).map((r) => r.slug);
+  if (!user?.isCeo && !slugs.includes('developer')) {
+    if (slugs.includes('web_developer')) return <Navigate to="/it-developers/web" replace />;
+    if (slugs.includes('app_developer')) return <Navigate to="/it-developers/app" replace />;
+    if (slugs.includes('ai_agent_developer')) return <Navigate to="/it-developers/ai-agent" replace />;
+  }
+  return <ItDevelopersHubPage activeTrack="all" />;
 }
 
 export default function App() {
@@ -82,14 +99,14 @@ export default function App() {
         path="/it-developers"
         element={
           <Protected roles={DEVELOPER_ROLES}>
-            <ItDevelopersHubPage activeTrack="all" />
+            <DeveloperHubOrTrackRedirect />
           </Protected>
         }
       />
       <Route
         path="/it-developers/web"
         element={
-          <Protected roles={DEVELOPER_ROLES}>
+          <Protected roles={['developer', 'web_developer']}>
             <ItDevelopersHubPage activeTrack="web_developer" />
           </Protected>
         }
@@ -97,7 +114,7 @@ export default function App() {
       <Route
         path="/it-developers/app"
         element={
-          <Protected roles={DEVELOPER_ROLES}>
+          <Protected roles={['developer', 'app_developer']}>
             <ItDevelopersHubPage activeTrack="app_developer" />
           </Protected>
         }
@@ -105,7 +122,7 @@ export default function App() {
       <Route
         path="/it-developers/ai-agent"
         element={
-          <Protected roles={DEVELOPER_ROLES}>
+          <Protected roles={['developer', 'ai_agent_developer']}>
             <ItDevelopersHubPage activeTrack="ai_agent_developer" />
           </Protected>
         }
@@ -130,7 +147,7 @@ export default function App() {
       <Route path="/sales/leads/:id" element={<Protected roles={['sales_manager', 'sales_executive']}><SalesLeadPage /></Protected>} />
       <Route path="/sales/confirm-clients" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
       <Route path="/sales/projects" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
-      <Route path="/manager" element={<Protected roles={['sales_manager', 'finance_employee']}><ManagerDashboardPage /></Protected>} />
+      <Route path="/manager" element={<Protected roles={MANAGER_ROLES}><ManagerDashboardPage /></Protected>} />
       <Route path="/finance" element={<Protected roles={['finance_employee']}><FinanceDashboardPage /></Protected>} />
       <Route path="/integrations" element={<Protected roles={['digital_marketing_manager']}><IntegrationsPage /></Protected>} />
 

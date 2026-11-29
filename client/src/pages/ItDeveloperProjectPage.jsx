@@ -3,9 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export default function ItDeveloperProjectPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const canSeeAllTracks = Boolean(user?.isCeo || (user?.roles || []).some((r) => r.slug === 'developer'));
   const [project, setProject] = useState(null);
   const [deliverables, setDeliverables] = useState([]);
   const [maintenanceLogs, setMaintenanceLogs] = useState([]);
@@ -346,6 +349,7 @@ export default function ItDeveloperProjectPage() {
                   className="form-select"
                   value={form.service_track || 'web_developer'}
                   onChange={(e) => setForm({ ...form, service_track: e.target.value })}
+                  disabled={!canSeeAllTracks}
                 >
                   <option value="web_developer">Web Developer</option>
                   <option value="app_developer">App Developer</option>

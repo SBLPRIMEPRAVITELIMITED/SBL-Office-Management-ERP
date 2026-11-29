@@ -35,6 +35,8 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       itInDev,
       itOpenMaint,
       submittedPendingClosure,
+      submittedTotal,
+      closedDealsCount,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -58,6 +60,12 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
          WHERE (ip.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR ip.submitted_at IS NOT NULL)
            AND COALESCE(p.advance_payment_status, 'unpaid') != 'paid'`
       ),
+      db.queryOne(
+        `SELECT COUNT(*) AS cnt
+         FROM it_projects ip
+         WHERE ip.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR ip.submitted_at IS NOT NULL`
+      ),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM projects WHERE advance_payment_status = 'paid'"),
     ]);
 
     res.json({
@@ -70,6 +78,8 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
         confirmed_clients: Number(activeProjects.cnt),
         active_projects: Number(activeProjects.cnt),
         submitted_pending_closure: Number(submittedPendingClosure.cnt),
+        submitted_total: Number(submittedTotal.cnt),
+        closed_deals_count: Number(closedDealsCount.cnt),
         active_campaigns: Number(activeCampaigns.cnt),
         divisions_count: Number(divisionsCount.cnt),
         it_developers: {

@@ -47,6 +47,29 @@ function nowSql() {
   return new Date().toISOString().slice(0, 19).replace('T', ' ');
 }
 
+function getAllowedTracksForUser(user) {
+  if (!user) return [];
+  const slugs = (user.roles || []).map((r) => r.slug);
+  if (user.isCeo || slugs.includes('developer')) return null; // unrestricted across all 3 tracks
+  return VALID_TRACKS.filter((t) => slugs.includes(t));
+}
+
+function canAccessTrack(user, serviceTrack) {
+  const allowed = getAllowedTracksForUser(user);
+  if (allowed === null) return true;
+  return allowed.includes(serviceTrack);
+}
+
+function denyTrackError(res, message = 'You are not authorized to access another developer track.') {
+  return res.status(403).json({ error: message });
+}
+
+async function canAccessItProjectId(db, user, itProjectId) {
+  if (getAllowedTracksForUser(user) === null) return true;
+  const parent = await db.queryOne('SELECT service_track FROM it_projects WHERE id = ?', [itProjectId]);
+  return parent ? canAccessTrack(user, parent.service_track) : false;
+}
+
 async function generateProjectCode(db, track) {
   const prefix = TRACK_PREFIX[track] || 'DEV';
   const row = await db.queryOne('SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = ?', [track]);
@@ -70,9 +93,21 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
     const { track, status, maintenance_status: mStatus, search } = req.query;
+    const allowedTracks = getAllowedTracksForUser(req.user);
+
+    if (track && VALID_TRACKS.includes(track) && allowedTracks && !allowedTracks.includes(track)) {
+      return denyTrackError(res);
+    }
 
     const where = ['1=1'];
     const params = [];
+    if (allowedTracks) {
+      if (allowedTracks.length === 0) {
+        return denyTrackError(res);
+      }
+      where.push(`p.service_track IN (${allowedTracks.map(() => '?').join(',')})`);
+      params.push(...allowedTracks);
+    }
     if (track && VALID_TRACKS.includes(track)) {
       where.push('p.service_track = ?');
       params.push(track);
@@ -117,8 +152,21 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
                   p.updated_at DESC, p.id DESC`,
         params
       ),
-      db.query('SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date FROM it_projects'),
-      db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
+      allowedTracks
+        ? db.query(
+            `SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date
+             FROM it_projects WHERE service_track IN (${allowedTracks.map(() => '?').join(',')})`,
+            allowedTracks
+          )
+        : db.query('SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date FROM it_projects'),
+      allowedTracks
+        ? db.queryOne(
+            `SELECT COUNT(*) AS cnt FROM it_maintenance_logs m
+             JOIN it_projects ip ON ip.id = m.it_project_id
+             WHERE m.status IN ('open', 'in_progress') AND ip.service_track IN (${allowedTracks.map(() => '?').join(',')})`,
+            allowedTracks
+          )
+        : db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
       db.query(
         `SELECT p.id, p.project_code, p.project_name, p.confirmed_at,
                 l.customer_name, l.phone_e164, l.email, COALESCE(p.requirements_summary, l.requirements_summary) AS requirement_summary,
@@ -194,6 +242,9 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
 
     if (!VALID_TRACKS.includes(serviceTrack)) {
       return res.status(400).json({ error: 'service_track must be web_developer, app_developer, or ai_agent_developer.' });
+    }
+    if (!canAccessTrack(req.user, serviceTrack)) {
+      return denyTrackError(res, 'You can only create projects within your assigned developer track.');
     }
     if (!businessName?.trim() || !clientName?.trim() || !projectTitle?.trim() || !totalRequirements?.trim()) {
       return res.status(400).json({ error: 'business_name, client_name, project_title, and total_requirements are required.' });
@@ -300,6 +351,7 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
       [req.params.id]
     );
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const [deliverables, maintenanceLogs, milestones, environments, developers] = await Promise.all([
       db.query(
@@ -344,9 +396,13 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!existing) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, existing.service_track)) return denyTrackError(res);
 
     const b = req.body;
     const serviceTrack = b.service_track && VALID_TRACKS.includes(b.service_track) ? b.service_track : existing.service_track;
+    if (!canAccessTrack(req.user, serviceTrack)) {
+      return denyTrackError(res, 'You cannot move a project to another developer track.');
+    }
     const deliveryStatus = b.delivery_status && VALID_DELIVERY_STATUSES.includes(b.delivery_status) ? b.delivery_status : existing.delivery_status;
     const maintenancePlan = b.maintenance_plan && VALID_MAINTENANCE_PLANS.includes(b.maintenance_plan) ? b.maintenance_plan : existing.maintenance_plan;
     const maintenanceStatus = b.maintenance_status && VALID_MAINTENANCE_STATUSES.includes(b.maintenance_status)
@@ -402,6 +458,7 @@ router.post('/projects/:id/start', ...IT_DEV_GUARD, async (req, res, next) => {
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!existing) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, existing.service_track)) return denyTrackError(res);
 
     const now = nowSql();
     const assigneeId = existing.assigned_developer_id || req.user.id;
@@ -560,6 +617,7 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
       meta: { it_project_id: project.id, deliverable_id: resDeliv.insertId },
     };
 
+    await notifyRole('manager', alertPayload, db);
     await notifyRole('sales_manager', alertPayload, db);
     await notifyRole('ceo', alertPayload, db);
     await notifyRole('finance_employee', alertPayload, db);
@@ -591,6 +649,7 @@ router.post('/submit-project', ...IT_DEV_GUARD, async (req, res, next) => {
 
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [Number(projectId)]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const out = await submitDeliverableAndSyncManager(db, project, req.user, {
       ...req.body,
@@ -607,6 +666,7 @@ router.post('/projects/:id/deliverables', ...IT_DEV_GUARD, async (req, res, next
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const body = req.body || {};
     if (!body.title?.trim()) return res.status(400).json({ error: 'Deliverable title is required.' });
@@ -623,6 +683,7 @@ router.post('/projects/:id/maintenance', ...IT_DEV_GUARD, async (req, res, next)
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const {
       ticket_type: ticketType = 'general_maintenance',
@@ -668,6 +729,7 @@ router.put('/maintenance/:logId', ...IT_DEV_GUARD, async (req, res, next) => {
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_maintenance_logs WHERE id = ?', [req.params.logId]);
     if (!existing) return res.status(404).json({ error: 'Maintenance log not found.' });
+    if (!(await canAccessItProjectId(db, req.user, existing.it_project_id))) return denyTrackError(res);
 
     const b = req.body;
     const safeStatus = b.status && VALID_TICKET_STATUSES.includes(b.status) ? b.status : existing.status;
@@ -709,6 +771,7 @@ router.post('/projects/:id/milestones', ...IT_DEV_GUARD, async (req, res, next) 
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const { title, phase = 'development', due_date: dueDate = null, split_from_requirements: splitFromReq = false } = req.body;
     const now = nowSql();
@@ -757,6 +820,7 @@ router.put('/milestones/:milestoneId', ...IT_DEV_GUARD, async (req, res, next) =
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [req.params.milestoneId]);
     if (!existing) return res.status(404).json({ error: 'Milestone not found.' });
+    if (!(await canAccessItProjectId(db, req.user, existing.it_project_id))) return denyTrackError(res);
 
     const safeStatus = req.body.status && VALID_MILESTONE_STATUSES.includes(req.body.status) ? req.body.status : existing.status;
     const now = nowSql();
@@ -786,6 +850,7 @@ router.delete('/milestones/:milestoneId', ...IT_DEV_GUARD, async (req, res, next
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_project_milestones WHERE id = ?', [req.params.milestoneId]);
     if (!existing) return res.status(404).json({ error: 'Milestone not found.' });
+    if (!(await canAccessItProjectId(db, req.user, existing.it_project_id))) return denyTrackError(res);
     await db.execute('DELETE FROM it_project_milestones WHERE id = ?', [existing.id]);
     res.json({ deleted: true });
   } catch (err) {
@@ -798,6 +863,7 @@ router.post('/projects/:id/environments', ...IT_DEV_GUARD, async (req, res, next
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const {
       env_type: envType = 'other',
@@ -831,6 +897,7 @@ router.delete('/environments/:envId', ...IT_DEV_GUARD, async (req, res, next) =>
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_project_environments WHERE id = ?', [req.params.envId]);
     if (!existing) return res.status(404).json({ error: 'Environment entry not found.' });
+    if (!(await canAccessItProjectId(db, req.user, existing.it_project_id))) return denyTrackError(res);
     await db.execute('DELETE FROM it_project_environments WHERE id = ?', [existing.id]);
     res.json({ deleted: true });
   } catch (err) {
