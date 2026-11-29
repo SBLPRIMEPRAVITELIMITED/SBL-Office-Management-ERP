@@ -203,6 +203,7 @@ export default function ExistingClientDetailPage() {
   }
 
   const p = data.project;
+  const canViewPricing = data.can_view_pricing !== false;
   const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
   const catCard = EXISTING_CATEGORY_CARDS.find((c) => c.key === p.service_track);
   const expBadge = getMaintenanceExpiryBadge(p);
@@ -255,8 +256,12 @@ export default function ExistingClientDetailPage() {
             </div>
           </div>
           <div className="text-md-end small">
-            <div>Maintenance Fee: <strong className="text-primary fs-6">{formatInr(p.maintenance_amount)}</strong></div>
-            <div>Build Value: <strong>{formatInr(p.resolved_confirmed_amount)}</strong></div>
+            {canViewPricing && (
+              <>
+                <div>Maintenance Fee: <strong className="text-primary fs-6">{formatInr(p.maintenance_amount)}</strong></div>
+                <div>Build Value: <strong>{formatInr(p.resolved_confirmed_amount)}</strong></div>
+              </>
+            )}
             <div className="text-secondary">
               AMC Window: <strong>{formatDateShort(p.maintenance_start_date)}</strong> to{' '}
               <strong className={p.maintenance_expiry_state === 'expired' ? 'text-danger' : 'text-success'}>
@@ -358,7 +363,7 @@ export default function ExistingClientDetailPage() {
 
               <div className="col-12"><hr className="my-1" /></div>
 
-              <div className="col-md-4">
+              <div className={canViewPricing ? 'col-md-4' : 'col-md-6'}>
                 <label className="form-label small fw-semibold">Maintenance Plan</label>
                 <select
                   className="form-select"
@@ -370,7 +375,7 @@ export default function ExistingClientDetailPage() {
                   ))}
                 </select>
               </div>
-              <div className="col-md-4">
+              <div className={canViewPricing ? 'col-md-4' : 'col-md-6'}>
                 <label className="form-label small fw-semibold">Maintenance Status</label>
                 <select
                   className="form-select"
@@ -382,15 +387,17 @@ export default function ExistingClientDetailPage() {
                   ))}
                 </select>
               </div>
-              <div className="col-md-4">
-                <label className="form-label small fw-semibold">Maintenance Fee (INR)</label>
-                <input
-                  type="number"
-                  className="form-control fw-bold"
-                  value={form.maintenance_amount}
-                  onChange={(e) => setForm({ ...form, maintenance_amount: e.target.value })}
-                />
-              </div>
+              {canViewPricing && (
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Maintenance Fee (INR)</label>
+                  <input
+                    type="number"
+                    className="form-control fw-bold"
+                    value={form.maintenance_amount}
+                    onChange={(e) => setForm({ ...form, maintenance_amount: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="col-md-5">
                 <label className="form-label small fw-semibold">Maintenance Start Date</label>
                 <input

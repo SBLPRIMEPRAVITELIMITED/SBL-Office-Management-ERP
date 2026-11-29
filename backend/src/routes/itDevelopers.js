@@ -11,6 +11,7 @@ import {
   VALID_TRACKS,
   canAccessItProjectId,
   canAccessTrack,
+  canUserViewPricing,
   createEnvironmentEntry,
   createMaintenanceLogEntry,
   denyTrackError,
@@ -20,6 +21,7 @@ import {
   listItDevelopers,
   nowSql,
   parseNullableNumber,
+  stripPricingFields,
   updateMaintenanceLogEntry,
 } from '../utils/trackAccess.js';
 
@@ -73,10 +75,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
                 u.name AS developer_name,
                 u.email AS developer_email,
                 sp.project_code AS sales_project_code,
-                sp.advance_payment_status AS sales_payment_status,
-                COALESCE(p.confirmed_amount, sp.confirmed_amount) AS resolved_confirmed_amount,
                 COALESCE(p.confirmed_at, sp.confirmed_at, p.created_at) AS resolved_confirmed_at,
-                COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.project_id = sp.id AND pay.status = 'verified'), 0) AS paid_amount,
                 COALESCE(cu.name, su.name, c.name) AS confirmed_by_name,
                 (SELECT COUNT(*) FROM it_project_deliverables d WHERE d.it_project_id = p.id) AS deliverables_count,
                 (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = p.id AND m.status IN ('open', 'in_progress')) AS open_tickets_count,
@@ -146,7 +145,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
 
     res.json({
       stats,
-      projects,
+      projects: projects.map(stripPricingFields),
       won_import_candidates: wonCandidates,
       developers,
     });
@@ -235,7 +234,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
         submissionNotes || null,
         safePlan,
         derivedMaintenanceStatus,
-        parseNullableNumber(maintenanceAmount),
+        canUserViewPricing(req.user) ? parseNullableNumber(maintenanceAmount) : null,
         maintenanceStartDate || null,
         maintenanceRenewalDate || null,
         maintenanceNotes || null,
@@ -266,7 +265,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
       );
     }
 
-    res.status(201).json({ project: created });
+    res.status(201).json({ project: stripPricingFields(created) });
   } catch (err) {
     next(err);
   }
@@ -281,7 +280,6 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
               u.email AS developer_email,
               c.name AS created_by_name,
               sp.project_code AS sales_project_code,
-              COALESCE(p.confirmed_amount, sp.confirmed_amount) AS resolved_confirmed_amount,
               COALESCE(p.confirmed_at, sp.confirmed_at, p.created_at) AS resolved_confirmed_at,
               COALESCE(cu.name, su.name, c.name) AS confirmed_by_name
        FROM it_projects p
@@ -297,7 +295,7 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
     if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
     const details = await getItProjectDetails(db, project.id);
-    res.json({ project, ...details });
+    res.json({ project: stripPricingFields(project), ...details });
   } catch (err) {
     next(err);
   }
@@ -350,7 +348,9 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
         b.submission_notes !== undefined ? (b.submission_notes || null) : existing.submission_notes,
         maintenancePlan,
         maintenanceStatus,
-        b.maintenance_amount !== undefined ? parseNullableNumber(b.maintenance_amount) : existing.maintenance_amount,
+        canUserViewPricing(req.user) && b.maintenance_amount !== undefined
+          ? parseNullableNumber(b.maintenance_amount)
+          : existing.maintenance_amount,
         b.maintenance_start_date !== undefined ? (b.maintenance_start_date || null) : existing.maintenance_start_date,
         b.maintenance_renewal_date !== undefined ? (b.maintenance_renewal_date || null) : existing.maintenance_renewal_date,
         b.maintenance_notes !== undefined ? (b.maintenance_notes || null) : existing.maintenance_notes,
@@ -360,7 +360,7 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
     );
 
     const updated = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [existing.id]);
-    res.json({ project: updated });
+    res.json({ project: stripPricingFields(updated) });
   } catch (err) {
     next(err);
   }
@@ -437,7 +437,7 @@ router.post('/projects/:id/start', ...IT_DEV_GUARD, async (req, res, next) => {
     );
 
     const updated = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [existing.id]);
-    res.json({ project: updated });
+    res.json({ project: stripPricingFields(updated) });
   } catch (err) {
     next(err);
   }
@@ -550,7 +550,7 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
     db.queryOne('SELECT * FROM it_projects WHERE id = ?', [project.id]),
   ]);
 
-  return { deliverable, project: updatedProject };
+  return { deliverable, project: stripPricingFields(updatedProject) };
 }
 
 router.post('/submit-project', ...IT_DEV_GUARD, async (req, res, next) => {

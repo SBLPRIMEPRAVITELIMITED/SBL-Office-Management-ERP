@@ -859,4 +859,112 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     const maintMe = await req('/api/v1/auth/me', { cookie: maintCookie });
     assert.ok(maintMe.json.notifications.some((n) => n.category === 'existing_client_synced'));
   });
+
+  it('splits Sales confirmation into requirements-only Developer view (zero price leak) and Price+Maintenance role view for Manager', async () => {
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const appCookie = await loginAs('app.dev@zippyenterprises.in');
+    const managerCookie = await loginAs('manager@zippyenterprises.in');
+
+    const startDate = new Date().toISOString().slice(0, 10);
+    const renewalDate = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+
+    // 1. Sales confirms App client with Requirements, Deal Price (180000), Advance (50000), and Maintenance (22000 Annual)
+    const confirmed = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        business_name: 'Swathi Pharma Fleet',
+        client_name: 'Swathi Nair',
+        client_phone: '+919866554433',
+        project_title: 'Fleet Delivery Rider App',
+        total_requirements: 'Live GPS delivery tracking, OTP verification, route manifest',
+        confirmed_amount: 180000,
+        advance_payment_status: 'partial',
+        advance_amount: 50000,
+        service_track: 'app_developer',
+        maintenance_plan: 'annual',
+        maintenance_status: 'active',
+        maintenance_amount: 22000,
+        maintenance_start_date: startDate,
+        maintenance_renewal_date: renewalDate,
+        maintenance_notes: 'Play Store & App Store compliance + server monitoring',
+      },
+    });
+    assert.equal(confirmed.status, 201);
+    const itId = confirmed.json.it_project.id;
+
+    // 2. Developer Dashboard receives requirements automatically under app_developer ONLY, with ZERO pricing exposed
+    const appDash = await req('/api/v1/it-developers/dashboard', { cookie: appCookie });
+    assert.equal(appDash.status, 200);
+    const appRow = appDash.json.projects.find((p) => p.id === itId);
+    assert.ok(appRow);
+    assert.equal(appRow.total_requirements, 'Live GPS delivery tracking, OTP verification, route manifest');
+    assert.equal(appRow.confirmed_amount, null);
+    assert.equal(appRow.resolved_confirmed_amount, null);
+    assert.equal(appRow.paid_amount, null);
+    assert.equal(appRow.maintenance_amount, null);
+    assert.equal(appRow.sales_payment_status, null);
+
+    const appDetail = await req(`/api/v1/it-developers/projects/${itId}`, { cookie: appCookie });
+    assert.equal(appDetail.status, 200);
+    assert.equal(appDetail.json.project.confirmed_amount, null);
+    assert.equal(appDetail.json.project.maintenance_amount, null);
+
+    // Developers viewing Existing Clients also must not see pricing
+    const devMaintView = await req('/api/v1/existing-clients/dashboard', { cookie: appCookie });
+    assert.equal(devMaintView.status, 200);
+    assert.equal(devMaintView.json.can_view_pricing, false);
+    assert.equal(devMaintView.json.stats.total_maintenance_value, null);
+    assert.ok(devMaintView.json.projects.every((p) => p.maintenance_amount === null && p.confirmed_amount === null));
+
+    // 3. Manager Dashboard IMMEDIATELY displays Price & Maintenance entered by Sales saved under App Developer role
+    const mgrNotifRes = await req('/api/v1/auth/me', { cookie: managerCookie });
+    assert.ok(mgrNotifRes.json.notifications.some((n) => n.category === 'sales_project_for_manager'));
+
+    const mgrAppQueue = await req('/api/v1/manager/dashboard?track=app_developer', { cookie: managerCookie });
+    assert.equal(mgrAppQueue.status, 200);
+    assert.ok(mgrAppQueue.json.stats.role_counts.app_developer >= 1);
+    const mgrQueuedProj = mgrAppQueue.json.active_dev_projects.find((p) => p.id === itId);
+    assert.ok(mgrQueuedProj);
+    assert.equal(Number(mgrQueuedProj.deal_amount), 180000);
+    assert.equal(Number(mgrQueuedProj.paid_amount), 50000);
+    assert.equal(Number(mgrQueuedProj.balance_amount), 130000);
+    assert.equal(mgrQueuedProj.maintenance_plan, 'annual');
+    assert.equal(Number(mgrQueuedProj.maintenance_amount), 22000);
+
+    // 4. Developer completes & clicks Submit Client Project (returns null pricing) -> Manager closes deal -> auto in Apps Existing Clients
+    const devSubmit = await req('/api/v1/it-developers/submit-project', {
+      method: 'POST',
+      cookie: appCookie,
+      body: {
+        it_project_id: itId,
+        title: 'Swathi Rider App v1.0 APK & iOS',
+        artifact_url: 'https://play.google.com/store/apps/details?id=com.swathi.rider',
+      },
+    });
+    assert.equal(devSubmit.status, 201);
+    assert.equal(devSubmit.json.project.confirmed_amount, null);
+    assert.equal(devSubmit.json.project.maintenance_amount, null);
+
+    const mgrClose = await req(`/api/v1/manager/projects/${itId}/close-deal`, {
+      method: 'POST',
+      cookie: managerCookie,
+      body: {
+        payment_amount: 130000,
+        payment_method: 'Bank Transfer',
+        mark_fully_closed: true,
+      },
+    });
+    assert.equal(mgrClose.status, 200);
+    assert.equal(mgrClose.json.total_paid, 180000);
+    assert.equal(mgrClose.json.advance_payment_status, 'paid');
+
+    const maintCookie = await loginAs('maintenance@zippyenterprises.in');
+    const appsMaint = await req('/api/v1/existing-clients/dashboard?track=app_developer&search=Swathi', { cookie: maintCookie });
+    assert.equal(appsMaint.status, 200);
+    assert.equal(appsMaint.json.can_view_pricing, true);
+    assert.equal(appsMaint.json.projects.length, 1);
+    assert.equal(Number(appsMaint.json.projects[0].maintenance_amount), 22000);
+    assert.equal(appsMaint.json.projects[0].maintenance_expiry_state, 'active');
+  });
 });

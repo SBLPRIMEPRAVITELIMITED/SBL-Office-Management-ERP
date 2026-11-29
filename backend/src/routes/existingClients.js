@@ -8,6 +8,7 @@ import {
   VALID_TRACKS,
   canAccessItProjectId,
   canAccessTrack,
+  canUserViewPricing,
   createEnvironmentEntry,
   createMaintenanceLogEntry,
   denyTrackError,
@@ -18,6 +19,7 @@ import {
   listItDevelopers,
   nowSql,
   parseNullableNumber,
+  sanitizeProjectForViewer,
   updateMaintenanceLogEntry,
 } from '../utils/trackAccess.js';
 
@@ -118,6 +120,7 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
       baseParams
     );
 
+    const allowPricing = canUserViewPricing(req.user);
     const allCompleted = allCompletedRaw.map(enrichMaintenanceComputedFields);
 
     const stats = {
@@ -131,12 +134,14 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
       expiring_soon: allCompleted.filter((p) => p.maintenance_expiry_state === 'expiring_soon').length,
       expired: allCompleted.filter((p) => p.maintenance_expiry_state === 'expired').length,
       open_tickets: allCompleted.reduce((sum, p) => sum + Number(p.open_tickets || 0), 0),
-      total_maintenance_value: allCompleted.reduce((sum, p) => {
-        if (p.maintenance_expiry_state === 'active' || p.maintenance_expiry_state === 'expiring_soon') {
-          return sum + Number(p.maintenance_amount || 0);
-        }
-        return sum;
-      }, 0),
+      total_maintenance_value: allowPricing
+        ? allCompleted.reduce((sum, p) => {
+            if (p.maintenance_expiry_state === 'active' || p.maintenance_expiry_state === 'expiring_soon') {
+              return sum + Number(p.maintenance_amount || 0);
+            }
+            return sum;
+          }, 0)
+        : null,
     };
 
     let filtered = allCompleted;
@@ -168,10 +173,11 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
 
     res.json({
       stats,
-      projects: filtered,
+      projects: filtered.map((p) => sanitizeProjectForViewer(p, allowPricing)),
       developers,
       allowed_tracks: allowedTracks || VALID_TRACKS,
       can_see_all_tracks: allowedTracks === null,
+      can_view_pricing: allowPricing,
     });
   } catch (err) {
     next(err);
@@ -227,6 +233,7 @@ router.post('/projects', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
         ? 'maintenance_active'
         : 'completed';
 
+    const allowPricing = canUserViewPricing(req.user);
     const code = await generateItProjectCode(db, serviceTrack);
     const now = nowSql();
 
@@ -252,7 +259,7 @@ router.post('/projects', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
         liveUrl || null,
         assignedDeveloperId ? Number(assignedDeveloperId) : null,
         safeDelivery,
-        parseNullableNumber(confirmedAmount),
+        allowPricing ? parseNullableNumber(confirmedAmount) : null,
         req.user.id,
         now,
         now,
@@ -260,7 +267,7 @@ router.post('/projects', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
         submissionNotes || null,
         safePlan,
         derivedMaintenanceStatus,
-        parseNullableNumber(maintenanceAmount),
+        allowPricing ? parseNullableNumber(maintenanceAmount) : null,
         maintenanceStartDate || null,
         maintenanceRenewalDate || null,
         maintenanceNotes || null,
@@ -282,7 +289,10 @@ router.post('/projects', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
       ]
     );
 
-    res.status(201).json({ project: enrichMaintenanceComputedFields(created) });
+    res.status(201).json({
+      project: sanitizeProjectForViewer(enrichMaintenanceComputedFields(created), allowPricing),
+      can_view_pricing: allowPricing,
+    });
   } catch (err) {
     next(err);
   }
@@ -315,9 +325,11 @@ router.get('/projects/:id', ...EXISTING_CLIENTS_GUARD, async (req, res, next) =>
     if (!project) return res.status(404).json({ error: 'Existing client project not found.' });
     if (!canAccessTrack(req.user, project.service_track, ALL_TRACK_ROLES)) return denyTrackError(res);
 
+    const allowPricing = canUserViewPricing(req.user);
     const details = await getItProjectDetails(db, project.id);
     res.json({
-      project: enrichMaintenanceComputedFields(project),
+      project: sanitizeProjectForViewer(enrichMaintenanceComputedFields(project), allowPricing),
+      can_view_pricing: allowPricing,
       ...details,
     });
   } catch (err) {
@@ -354,6 +366,7 @@ router.put('/projects/:id', ...EXISTING_CLIENTS_GUARD, async (req, res, next) =>
         ? b.maintenance_status
         : existing.maintenance_status;
 
+    const allowPricing = canUserViewPricing(req.user);
     const now = nowSql();
 
     await db.execute(
@@ -377,11 +390,11 @@ router.put('/projects/:id', ...EXISTING_CLIENTS_GUARD, async (req, res, next) =>
         b.live_url !== undefined ? (b.live_url || null) : existing.live_url,
         b.assigned_developer_id !== undefined ? (b.assigned_developer_id ? Number(b.assigned_developer_id) : null) : existing.assigned_developer_id,
         deliveryStatus,
-        b.confirmed_amount !== undefined ? parseNullableNumber(b.confirmed_amount) : existing.confirmed_amount,
+        allowPricing && b.confirmed_amount !== undefined ? parseNullableNumber(b.confirmed_amount) : existing.confirmed_amount,
         b.submission_notes !== undefined ? (b.submission_notes || null) : existing.submission_notes,
         maintenancePlan,
         maintenanceStatus,
-        b.maintenance_amount !== undefined ? parseNullableNumber(b.maintenance_amount) : existing.maintenance_amount,
+        allowPricing && b.maintenance_amount !== undefined ? parseNullableNumber(b.maintenance_amount) : existing.maintenance_amount,
         b.maintenance_start_date !== undefined ? (b.maintenance_start_date || null) : existing.maintenance_start_date,
         b.maintenance_renewal_date !== undefined ? (b.maintenance_renewal_date || null) : existing.maintenance_renewal_date,
         b.maintenance_notes !== undefined ? (b.maintenance_notes || null) : existing.maintenance_notes,
@@ -399,14 +412,17 @@ router.put('/projects/:id', ...EXISTING_CLIENTS_GUARD, async (req, res, next) =>
         JSON.stringify({
           maintenance_plan: maintenancePlan,
           maintenance_status: maintenanceStatus,
-          maintenance_amount: b.maintenance_amount !== undefined ? parseNullableNumber(b.maintenance_amount) : existing.maintenance_amount,
+          maintenance_amount: allowPricing && b.maintenance_amount !== undefined ? parseNullableNumber(b.maintenance_amount) : existing.maintenance_amount,
           maintenance_renewal_date: b.maintenance_renewal_date !== undefined ? (b.maintenance_renewal_date || null) : existing.maintenance_renewal_date,
         }),
       ]
     );
 
     const updated = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [existing.id]);
-    res.json({ project: enrichMaintenanceComputedFields(updated) });
+    res.json({
+      project: sanitizeProjectForViewer(enrichMaintenanceComputedFields(updated), allowPricing),
+      can_view_pricing: allowPricing,
+    });
   } catch (err) {
     next(err);
   }

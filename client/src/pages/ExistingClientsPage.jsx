@@ -144,6 +144,8 @@ export default function ExistingClientsPage() {
   };
 
   const s = data.stats || {};
+  const canViewPricing = data.can_view_pricing !== false;
+  const kpiColCls = canViewPricing ? 'col-6 col-lg-3' : 'col-md-4';
   const allowedCategoryCards = EXISTING_CATEGORY_CARDS.filter((c) =>
     data.can_see_all_tracks ? true : (data.allowed_tracks || []).includes(c.key)
   );
@@ -231,7 +233,7 @@ export default function ExistingClientsPage() {
 
       {/* Maintenance Health KPI Strip */}
       <div className="row g-3 mb-4">
-        <div className="col-6 col-lg-3">
+        <div className={kpiColCls}>
           <div
             role="button"
             tabIndex={0}
@@ -244,14 +246,16 @@ export default function ExistingClientsPage() {
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to filter active AMC</div>
           </div>
         </div>
-        <div className="col-6 col-lg-3">
-          <div className="zippy-card bg-body p-3">
-            <div className="small text-secondary">Active AMC Contract Value</div>
-            <div className="fs-4 fw-bold text-primary">{formatInr(s.total_maintenance_value)}</div>
-            <div className="text-secondary" style={{ fontSize: '.72rem' }}>Across active client contracts</div>
+        {canViewPricing && (
+          <div className={kpiColCls}>
+            <div className="zippy-card bg-body p-3">
+              <div className="small text-secondary">Active AMC Contract Value</div>
+              <div className="fs-4 fw-bold text-primary">{formatInr(s.total_maintenance_value)}</div>
+              <div className="text-secondary" style={{ fontSize: '.72rem' }}>Across active client contracts</div>
+            </div>
           </div>
-        </div>
-        <div className="col-6 col-lg-3">
+        )}
+        <div className={kpiColCls}>
           <div
             role="button"
             tabIndex={0}
@@ -264,7 +268,7 @@ export default function ExistingClientsPage() {
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to review upcoming renewals</div>
           </div>
         </div>
-        <div className="col-6 col-lg-3">
+        <div className={kpiColCls}>
           <div
             role="button"
             tabIndex={0}
@@ -389,16 +393,18 @@ export default function ExistingClientsPage() {
                 ))}
               </select>
             </div>
-            <div className="col-md-4">
-              <label className="form-label small fw-semibold">Original Project Value (INR)</label>
-              <input
-                type="number"
-                className="form-control"
-                placeholder="e.g. 50000"
-                value={form.confirmed_amount}
-                onChange={(e) => setForm({ ...form, confirmed_amount: e.target.value })}
-              />
-            </div>
+            {canViewPricing && (
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Original Project Value (INR)</label>
+                <input
+                  type="number"
+                  className="form-control"
+                  placeholder="e.g. 50000"
+                  value={form.confirmed_amount}
+                  onChange={(e) => setForm({ ...form, confirmed_amount: e.target.value })}
+                />
+              </div>
+            )}
 
             <div className="col-md-3">
               <label className="form-label small fw-semibold">Maintenance Plan</label>
@@ -424,16 +430,18 @@ export default function ExistingClientsPage() {
                 ))}
               </select>
             </div>
-            <div className="col-md-3">
-              <label className="form-label small fw-semibold">Maintenance Fee (INR)</label>
-              <input
-                type="number"
-                className="form-control"
-                placeholder="e.g. 12000"
-                value={form.maintenance_amount}
-                onChange={(e) => setForm({ ...form, maintenance_amount: e.target.value })}
-              />
-            </div>
+            {canViewPricing && (
+              <div className="col-md-3">
+                <label className="form-label small fw-semibold">Maintenance Fee (INR)</label>
+                <input
+                  type="number"
+                  className="form-control"
+                  placeholder="e.g. 12000"
+                  value={form.maintenance_amount}
+                  onChange={(e) => setForm({ ...form, maintenance_amount: e.target.value })}
+                />
+              </div>
+            )}
             <div className="col-md-2">
               <label className="form-label small fw-semibold">Start Date</label>
               <input
@@ -547,7 +555,7 @@ export default function ExistingClientsPage() {
                 <tr>
                   <th>Client &amp; Business</th>
                   <th>Service &amp; Project</th>
-                  <th>Maintenance Plan &amp; Fee</th>
+                  <th>{canViewPricing ? 'Maintenance Plan & Fee' : 'Maintenance Plan'}</th>
                   <th>Maintenance Valid Until</th>
                   <th>Support &amp; Engineer</th>
                   <th className="text-end">Action</th>
@@ -591,13 +599,17 @@ export default function ExistingClientsPage() {
 
                       <td className="small">
                         <div className="fw-semibold">{planLabel(p.maintenance_plan)}</div>
-                        <div className="text-primary fw-bold">
-                          {p.maintenance_amount ? `${formatInr(p.maintenance_amount)}` : 'Fee not set'}
-                        </div>
-                        {p.resolved_confirmed_amount && (
-                          <div className="text-secondary" style={{ fontSize: '.74rem' }}>
-                            Build Value: {formatInr(p.resolved_confirmed_amount)}
-                          </div>
+                        {canViewPricing && (
+                          <>
+                            <div className="text-primary fw-bold">
+                              {p.maintenance_amount ? `${formatInr(p.maintenance_amount)}` : 'Fee not set'}
+                            </div>
+                            {p.resolved_confirmed_amount && (
+                              <div className="text-secondary" style={{ fontSize: '.74rem' }}>
+                                Build Value: {formatInr(p.resolved_confirmed_amount)}
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
 

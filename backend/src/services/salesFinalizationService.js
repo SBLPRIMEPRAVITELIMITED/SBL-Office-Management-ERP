@@ -1,5 +1,13 @@
 import { withTransaction } from '../db/client.js';
 import { addDaysSql, nowSql } from '../utils/crypto.js';
+import {
+  MAINTENANCE_PLAN_MONTHS,
+  VALID_MAINTENANCE_PLANS,
+  VALID_MAINTENANCE_STATUSES,
+  addMonthsIso,
+  normalizeDateStr,
+  parseNullableNumber,
+} from '../utils/trackAccess.js';
 import { logLeadActivity, notifyRole, notifyUser } from './auditLogger.js';
 import { captureLead } from './leadCaptureService.js';
 
@@ -22,8 +30,6 @@ const TRACK_DEFAULT_TECH = {
   app_developer: 'Flutter / React Native + REST API',
   ai_agent_developer: 'Gemini / LLM Agents + Node.js / Python + Webhooks',
 };
-
-const VALID_MAINTENANCE_PLANS = ['none', 'monthly', 'quarterly', 'annual', 'on_demand'];
 
 export async function listTrackDevelopers(db) {
   return db.query(
@@ -91,6 +97,11 @@ export async function syncConfirmedClientToDeveloper(
     deliveryTimeline = null,
     assignedDeveloperId = null,
     maintenancePlan = 'none',
+    maintenanceStatus = null,
+    maintenanceAmount = null,
+    maintenanceStartDate = null,
+    maintenanceRenewalDate = null,
+    maintenanceNotes = null,
     confirmedAmount = null,
     salesUser,
   }
@@ -104,9 +115,21 @@ export async function syncConfirmedClientToDeveloper(
   const cleanTitle = String(projectTitle || `${cleanBusiness} Project`).trim();
   const cleanReqs = String(totalRequirements || cleanTitle).trim();
   const safePlan = VALID_MAINTENANCE_PLANS.includes(maintenancePlan) ? maintenancePlan : 'none';
-  const maintStatus = safePlan === 'none' ? 'inactive' : 'active';
+  const maintStatus = VALID_MAINTENANCE_STATUSES.includes(maintenanceStatus)
+    ? maintenanceStatus
+    : safePlan === 'none'
+      ? 'inactive'
+      : 'active';
   const resolvedTech = techStack?.trim() || TRACK_DEFAULT_TECH[serviceTrack] || null;
   const now = nowSql();
+  const todayIso = now.slice(0, 10);
+  const safeMaintAmount = parseNullableNumber(maintenanceAmount);
+  const startDate = normalizeDateStr(maintenanceStartDate) || (maintStatus === 'active' ? todayIso : null);
+  const renewalDate =
+    normalizeDateStr(maintenanceRenewalDate)
+    || (maintStatus === 'active' && MAINTENANCE_PLAN_MONTHS[safePlan]
+      ? addMonthsIso(startDate || todayIso, MAINTENANCE_PLAN_MONTHS[safePlan])
+      : null);
 
   const { assigneeId, notifyIds } = await resolveTrackRecipients(tx, serviceTrack, assignedDeveloperId);
 
@@ -124,7 +147,12 @@ export async function syncConfirmedClientToDeveloper(
            confirmed_amount = COALESCE(?, confirmed_amount),
            confirmed_by_user_id = COALESCE(confirmed_by_user_id, ?),
            confirmed_at = COALESCE(confirmed_at, ?),
-           maintenance_plan = ?, maintenance_status = ?, updated_at = ?
+           maintenance_plan = ?, maintenance_status = ?,
+           maintenance_amount = COALESCE(?, maintenance_amount),
+           maintenance_start_date = COALESCE(?, maintenance_start_date),
+           maintenance_renewal_date = COALESCE(?, maintenance_renewal_date),
+           maintenance_notes = COALESCE(?, maintenance_notes),
+           updated_at = ?
        WHERE id = ?`,
       [
         serviceTrack,
@@ -142,6 +170,10 @@ export async function syncConfirmedClientToDeveloper(
         now,
         safePlan,
         maintStatus,
+        safeMaintAmount,
+        startDate,
+        renewalDate,
+        maintenanceNotes || null,
         now,
         existing.id,
       ]
@@ -154,8 +186,9 @@ export async function syncConfirmedClientToDeveloper(
          project_code, linked_project_id, service_track, business_name, client_name, client_phone, client_email,
          project_title, total_requirements, tech_stack, delivery_timeline, assigned_developer_id,
          delivery_status, confirmed_amount, confirmed_by_user_id, confirmed_at,
-         maintenance_plan, maintenance_status, created_by_user_id, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed_pending_start', ?, ?, ?, ?, ?, ?, ?, ?)`,
+         maintenance_plan, maintenance_status, maintenance_amount, maintenance_start_date, maintenance_renewal_date, maintenance_notes,
+         created_by_user_id, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed_pending_start', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         code,
         linkedProjectId || null,
@@ -174,6 +207,10 @@ export async function syncConfirmedClientToDeveloper(
         now,
         safePlan,
         maintStatus,
+        safeMaintAmount,
+        startDate,
+        renewalDate,
+        maintenanceNotes || null,
         salesUser.id,
         now,
         now,
@@ -204,6 +241,25 @@ export async function syncConfirmedClientToDeveloper(
       tx
     );
   }
+
+  // Immediately push commercial price & maintenance details to Manager Dashboard under the exact project role
+  const priceLabel = confirmedAmount !== null && confirmedAmount !== undefined
+    ? `₹${Number(confirmedAmount).toLocaleString('en-IN')}`
+    : 'Amount TBD';
+  const amcLabel = safePlan !== 'none'
+    ? ` · AMC: ${safePlan.toUpperCase()}${safeMaintAmount ? ` (₹${safeMaintAmount.toLocaleString('en-IN')})` : ''}`
+    : '';
+  await notifyRole(
+    'manager',
+    {
+      category: 'sales_project_for_manager',
+      title: `Sales Price & Maintenance (${TRACK_LABELS[serviceTrack]}): ${cleanBusiness}`,
+      message: `${cleanTitle} (${itProject.project_code}) confirmed at ${priceLabel}${amcLabel} by ${salesUser.name}. Tracked on Manager Dashboard.`,
+      actionUrl: `/manager?track=${serviceTrack}`,
+      meta: { it_project_id: itProject.id, service_track: serviceTrack, linked_project_id: linkedProjectId },
+    },
+    tx
+  );
 
   await tx.execute(
     `INSERT INTO audit_logs (user_id, action, auditable_type, auditable_id, new_values_json)
@@ -382,6 +438,11 @@ export async function finalizeSalesLead(leadId, salesExec, data, externalTx = nu
           deliveryTimeline: data.delivery_timeline || null,
           assignedDeveloperId: data.assigned_developer_id || null,
           maintenancePlan: data.maintenance_plan || 'none',
+          maintenanceStatus: data.maintenance_status || null,
+          maintenanceAmount: data.maintenance_amount ?? null,
+          maintenanceStartDate: data.maintenance_start_date || null,
+          maintenanceRenewalDate: data.maintenance_renewal_date || null,
+          maintenanceNotes: data.maintenance_notes || null,
           confirmedAmount: finalAmount,
           salesUser: salesExec,
         });
@@ -492,6 +553,11 @@ export async function sendProjectToDeveloper(projectId, salesUser, data) {
       deliveryTimeline: data.delivery_timeline || null,
       assignedDeveloperId: data.assigned_developer_id || null,
       maintenancePlan: data.maintenance_plan || 'none',
+      maintenanceStatus: data.maintenance_status || null,
+      maintenanceAmount: data.maintenance_amount ?? null,
+      maintenanceStartDate: data.maintenance_start_date || null,
+      maintenanceRenewalDate: data.maintenance_renewal_date || null,
+      maintenanceNotes: data.maintenance_notes || null,
       confirmedAmount: project.confirmed_amount,
       salesUser,
     });
@@ -562,6 +628,11 @@ export async function confirmDirectClient(salesUser, data) {
         delivery_timeline: data.delivery_timeline || null,
         assigned_developer_id: data.assigned_developer_id || null,
         maintenance_plan: data.maintenance_plan || 'none',
+        maintenance_status: data.maintenance_status || null,
+        maintenance_amount: data.maintenance_amount ?? null,
+        maintenance_start_date: data.maintenance_start_date || null,
+        maintenance_renewal_date: data.maintenance_renewal_date || null,
+        maintenance_notes: data.maintenance_notes || null,
         notes: data.notes || null,
       },
       tx

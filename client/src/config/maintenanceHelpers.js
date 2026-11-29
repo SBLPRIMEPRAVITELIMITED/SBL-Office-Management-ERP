@@ -33,6 +33,12 @@ export const MAINTENANCE_PLANS = [
   { value: 'on_demand', label: 'On-Demand Support' },
 ];
 
+export const MAINTENANCE_PLAN_MONTHS = {
+  monthly: 1,
+  quarterly: 3,
+  annual: 12,
+};
+
 export const MAINTENANCE_STATUSES = [
   { value: 'active', label: 'Active' },
   { value: 'paused', label: 'Paused' },

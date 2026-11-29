@@ -1,23 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import {
   MAINTENANCE_PLANS,
+  MAINTENANCE_PLAN_MONTHS,
   MAINTENANCE_STATUSES,
   addMonthsToIsoDate,
   formatDateShort,
   getMaintenanceExpiryBadge,
 } from '../config/maintenanceHelpers.js';
 
-const PLAN_MONTHS = {
-  monthly: 1,
-  quarterly: 3,
-  annual: 12,
-};
-
 export default function ManagerDashboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTrack = searchParams.get('track') || '';
   const [data, setData] = useState({
     stats: {},
     submitted_projects: [],
@@ -25,7 +22,7 @@ export default function ManagerDashboardPage() {
     non_it_deals: [],
     recent_payments: [],
   });
-  const [trackFilter, setTrackFilter] = useState('');
+  const [trackFilter, setTrackFilter] = useState(initialTrack);
   const [payFilter, setPayFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [closingTarget, setClosingTarget] = useState(null);
@@ -63,7 +60,20 @@ export default function ManagerDashboardPage() {
     }
   };
 
+  useEffect(() => {
+    const paramTrack = searchParams.get('track') || '';
+    if (paramTrack !== trackFilter) setTrackFilter(paramTrack);
+  }, [searchParams]);
+
   useEffect(() => { load(trackFilter); }, [trackFilter]);
+
+  const selectTrack = (nextTrack) => {
+    setTrackFilter(nextTrack);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTrack) nextParams.set('track', nextTrack);
+    else nextParams.delete('track');
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const openCloseModal = (item, kind = 'it', mode = 'deal') => {
     const today = new Date().toISOString().slice(0, 10);
@@ -79,8 +89,8 @@ export default function ManagerDashboardPage() {
       ? formatDateShort(item.maintenance_start_date)
       : (isMaintMode || existingPlan !== 'none' ? today : '');
     const existingRenewal = formatDateShort(item.maintenance_renewal_date) !== '-'
-      ? (isMaintMode ? addMonthsToIsoDate(formatDateShort(item.maintenance_renewal_date), PLAN_MONTHS[existingPlan] || 12) : formatDateShort(item.maintenance_renewal_date))
-      : (isMaintMode || existingPlan !== 'none' ? addMonthsToIsoDate(existingStart || today, PLAN_MONTHS[existingPlan] || 12) : '');
+      ? (isMaintMode ? addMonthsToIsoDate(formatDateShort(item.maintenance_renewal_date), MAINTENANCE_PLAN_MONTHS[existingPlan] || 12) : formatDateShort(item.maintenance_renewal_date))
+      : (isMaintMode || existingPlan !== 'none' ? addMonthsToIsoDate(existingStart || today, MAINTENANCE_PLAN_MONTHS[existingPlan] || 12) : '');
 
     setClosingTarget({ ...item, _kind: kind, _mode: mode });
     setCloseForm({
@@ -105,7 +115,7 @@ export default function ManagerDashboardPage() {
   const handlePlanChange = (nextPlan) => {
     const today = new Date().toISOString().slice(0, 10);
     const start = closeForm.maintenance_start_date || today;
-    const months = PLAN_MONTHS[nextPlan];
+    const months = MAINTENANCE_PLAN_MONTHS[nextPlan];
     setCloseForm((prev) => ({
       ...prev,
       maintenance_plan: nextPlan,
@@ -122,7 +132,7 @@ export default function ManagerDashboardPage() {
     if (nextType === 'maintenance') {
       const nextPlan = closeForm.maintenance_plan === 'none' ? 'annual' : closeForm.maintenance_plan;
       const start = closeForm.maintenance_start_date || today;
-      const months = PLAN_MONTHS[nextPlan] || 12;
+      const months = MAINTENANCE_PLAN_MONTHS[nextPlan] || 12;
       setCloseForm((prev) => ({
         ...prev,
         payment_type: nextType,
@@ -198,6 +208,46 @@ export default function ManagerDashboardPage() {
         </div>
       )}
       {err && <div className="alert alert-danger py-2">{err}</div>}
+
+      {/* Project Role Selector Tabs (Web, App, AI Agent) */}
+      <div className="row g-3 mb-4">
+        <div className="col-6 col-lg-3">
+          <button
+            type="button"
+            onClick={() => selectTrack('')}
+            className={`w-100 text-start zippy-card bg-body p-3 border-2 ${trackFilter === '' ? 'border-dark shadow-sm' : ''}`}
+          >
+            <div className="d-flex justify-content-between align-items-center mb-1">
+              <span className="badge bg-dark-subtle text-dark">ALL PROJECT ROLES</span>
+              {trackFilter === '' && <i className="bi bi-check-circle-fill text-dark" />}
+            </div>
+            <div className="fs-4 fw-bold text-body">{s.role_counts?.all ?? ((data.submitted_projects || []).length + (data.active_dev_projects || []).length)}</div>
+            <div className="text-secondary" style={{ fontSize: '.74rem' }}>All Web, App &amp; AI Projects</div>
+          </button>
+        </div>
+        {TRACK_LIST.map((t) => {
+          const isSelected = trackFilter === t.key;
+          return (
+            <div className="col-6 col-lg-3" key={t.key}>
+              <button
+                type="button"
+                onClick={() => selectTrack(t.key)}
+                className={`w-100 text-start zippy-card bg-body p-3 border-2 ${isSelected ? `border-${t.color} shadow-sm` : ''}`}
+              >
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <span className={`badge bg-${t.color}-subtle text-${t.color}`}>
+                    <i className={`bi ${t.icon} me-1`} />
+                    {t.shortLabel}
+                  </span>
+                  {isSelected && <i className={`bi bi-check-circle-fill text-${t.color}`} />}
+                </div>
+                <div className={`fs-4 fw-bold text-${t.color}`}>{s.role_counts?.[t.key] ?? 0}</div>
+                <div className="text-secondary text-truncate" style={{ fontSize: '.74rem' }}>{t.label}</div>
+              </button>
+            </div>
+          );
+        })}
+      </div>
 
       <div className="row g-3 mb-4">
         <div className="col-6 col-lg-3">
@@ -452,7 +502,7 @@ export default function ManagerDashboardPage() {
             Developers Submitted Client Projects
           </h5>
           <div className="d-flex flex-wrap gap-2">
-            <select className="form-select form-select-sm" style={{ width: 'auto' }} value={trackFilter} onChange={(e) => setTrackFilter(e.target.value)}>
+            <select className="form-select form-select-sm" style={{ width: 'auto' }} value={trackFilter} onChange={(e) => selectTrack(e.target.value)}>
               <option value="">All Developer Roles</option>
               {TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
             </select>
@@ -593,13 +643,19 @@ export default function ManagerDashboardPage() {
         )}
       </div>
 
-      {/* Ongoing Developer Work + Non-IT Deals */}
+      {/* Sales-Entered Price & Maintenance Queue + Non-IT Deals */}
       <div className="row g-4">
         <div className="col-lg-6">
           <div className="zippy-card bg-body p-4 h-100">
-            <h6 className="fw-bold mb-3">In-Progress Developer Projects ({(data.active_dev_projects || []).length})</h6>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h6 className="fw-bold mb-0">
+                <i className="bi bi-currency-rupee text-primary me-1" />
+                Sales Price &amp; Maintenance Queue ({(data.active_dev_projects || []).length})
+              </h6>
+              <span className="badge bg-primary-subtle text-primary">Private from Dev</span>
+            </div>
             {(data.active_dev_projects || []).length === 0 ? (
-              <div className="text-secondary small">No ongoing projects waiting for developer submission.</div>
+              <div className="text-secondary small">No ongoing projects with pending developer completion.</div>
             ) : (
               (data.active_dev_projects || []).map((p) => {
                 const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
@@ -607,10 +663,22 @@ export default function ManagerDashboardPage() {
                 return (
                   <div key={p.id} className="d-flex justify-content-between align-items-center border-bottom py-2 small gap-2">
                     <div>
-                      <div className="fw-semibold">{p.business_name} — {p.project_title}</div>
-                      <div className="text-secondary">{p.project_code} · {tm.shortLabel} · Dev: {p.developer_name || 'Queue'}</div>
+                      <div className="fw-semibold">
+                        <span className={`badge bg-${tm.color}-subtle text-${tm.color} me-1`}>{tm.shortLabel}</span>
+                        {p.business_name} — {p.project_title}
+                      </div>
+                      <div className="text-secondary">
+                        {p.project_code} · Deal: <strong className="text-body">{formatInr(p.deal_amount)}</strong>
+                        {' · '}Paid: <span className="text-success">{formatInr(p.paid_amount)}</span>
+                        {p.balance_amount > 0 && <span className="text-danger"> · Due: {formatInr(p.balance_amount)}</span>}
+                      </div>
+                      <div className="text-secondary" style={{ fontSize: '.74rem' }}>
+                        AMC: <strong>{p.maintenance_plan === 'none' ? 'None' : String(p.maintenance_plan).toUpperCase()}</strong>
+                        {p.maintenance_amount ? ` (${formatInr(p.maintenance_amount)})` : ''}
+                        {p.maintenance_renewal_date ? ` · Valid Till: ${formatDateShort(p.maintenance_renewal_date)}` : ''}
+                      </div>
                     </div>
-                    <div className="d-flex align-items-center gap-2">
+                    <div className="d-flex flex-column align-items-end gap-1">
                       <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
                       <button type="button" className="btn btn-sm btn-outline-success" onClick={() => openCloseModal(p, 'it', 'deal')}>
                         Close / Sync

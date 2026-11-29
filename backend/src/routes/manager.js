@@ -5,6 +5,7 @@ import { logLeadActivity, notifyRole, notifyUser } from '../services/auditLogger
 import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
 import {
+  MAINTENANCE_PLAN_MONTHS,
   VALID_MAINTENANCE_PLANS,
   VALID_MAINTENANCE_STATUSES,
   VALID_TRACKS,
@@ -17,12 +18,6 @@ import {
 
 const router = Router();
 router.use(authenticate, requireRole('manager', 'sales_manager', 'finance_employee'));
-
-const PLAN_MONTHS = {
-  monthly: 1,
-  quarterly: 3,
-  annual: 12,
-};
 
 async function recordClosurePaymentAndFinalize(
   tx,
@@ -136,7 +131,7 @@ async function recordClosurePaymentAndFinalize(
   if (nextMaintStatus === 'active') {
     if (!nextMaintStart) nextMaintStart = todayIso;
     if (!nextMaintRenewal) {
-      const monthsToAdd = PLAN_MONTHS[nextMaintPlan] || (safePaymentType === 'maintenance' ? 12 : 0);
+      const monthsToAdd = MAINTENANCE_PLAN_MONTHS[nextMaintPlan] || (safePaymentType === 'maintenance' ? 12 : 0);
       if (monthsToAdd > 0) {
         nextMaintRenewal = addMonthsIso(nextMaintStart, monthsToAdd);
       }
@@ -385,10 +380,12 @@ router.get('/dashboard', async (req, res, next) => {
       db.query(
         `SELECT p.*,
                 du.name AS developer_name,
+                sp.id AS sales_project_id,
                 sp.project_code AS sales_project_code,
                 COALESCE(sp.confirmed_amount, p.confirmed_amount, 0) AS deal_amount,
                 COALESCE(sp.advance_payment_status, 'unpaid') AS payment_status,
-                COALESCE(cu.name, su.name, c.name) AS sales_owner_name
+                COALESCE(cu.name, su.name, c.name) AS sales_owner_name,
+                COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.project_id = sp.id AND pay.status = 'verified'), 0) AS paid_amount
          FROM it_projects p
          LEFT JOIN users du ON du.id = p.assigned_developer_id
          LEFT JOIN projects sp ON sp.id = p.linked_project_id
@@ -432,17 +429,28 @@ router.get('/dashboard', async (req, res, next) => {
       });
 
     const enrichedSubmitted = enrichBalance(submittedProjects, 'deal_amount').map(enrichMaintenanceComputedFields);
+    const enrichedActiveDev = enrichBalance(activeDevProjects, 'deal_amount').map(enrichMaintenanceComputedFields);
     const enrichedNonIt = enrichBalance(nonItDeals, 'confirmed_amount');
 
+    const roleCountsRows = await db.query(
+      `SELECT service_track, COUNT(*) AS cnt FROM it_projects GROUP BY service_track`
+    );
+    const roleCounts = {
+      all: roleCountsRows.reduce((s, r) => s + Number(r.cnt || 0), 0),
+      web_developer: Number(roleCountsRows.find((r) => r.service_track === 'web_developer')?.cnt || 0),
+      app_developer: Number(roleCountsRows.find((r) => r.service_track === 'app_developer')?.cnt || 0),
+      ai_agent_developer: Number(roleCountsRows.find((r) => r.service_track === 'ai_agent_developer')?.cnt || 0),
+    };
+
     const submittedPendingClose = enrichedSubmitted.filter((r) => r.payment_status !== 'paid').length;
-    const pendingBalanceAmount = [...enrichedSubmitted, ...enrichedNonIt]
+    const pendingBalanceAmount = [...enrichedSubmitted, ...enrichedActiveDev, ...enrichedNonIt]
       .filter((r) => (r.payment_status || r.advance_payment_status) !== 'paid')
       .reduce((acc, r) => acc + r.balance_amount, 0);
     const closedDealsCount =
       enrichedSubmitted.filter((r) => r.payment_status === 'paid').length +
       enrichedNonIt.filter((r) => r.advance_payment_status === 'paid').length;
     const totalCollectedRow = await db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'");
-    const activeMaintenanceCount = enrichedSubmitted.filter(
+    const activeMaintenanceCount = [...enrichedSubmitted, ...enrichedActiveDev].filter(
       (r) => r.maintenance_expiry_state === 'active' || r.maintenance_expiry_state === 'expiring_soon'
     ).length;
 
@@ -450,14 +458,15 @@ router.get('/dashboard', async (req, res, next) => {
       stats: {
         submitted_pending_close: submittedPendingClose,
         submitted_total: enrichedSubmitted.length,
-        active_in_dev: activeDevProjects.length,
+        active_in_dev: enrichedActiveDev.length,
         pending_balance_amount: pendingBalanceAmount,
         closed_deals_count: closedDealsCount,
         total_collected_revenue: Number(totalCollectedRow?.total || 0),
         active_maintenance_count: activeMaintenanceCount,
+        role_counts: roleCounts,
       },
       submitted_projects: enrichedSubmitted,
-      active_dev_projects: activeDevProjects,
+      active_dev_projects: enrichedActiveDev,
       non_it_deals: enrichedNonIt,
       recent_payments: recentPayments,
     });

@@ -126,9 +126,30 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               <>
                 <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Manager Workspace</div>
                 <nav className="d-flex flex-column gap-1 mb-3">
-                  <NavLink to="/manager" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-cash-coin" /> Manager Dashboard
-                  </NavLink>
+                  <Link
+                    to="/manager"
+                    className={`zippy-nav-link ${pathname === '/manager' && !activeExistingTrack ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-cash-coin" /> All Project Roles
+                  </Link>
+                  <Link
+                    to="/manager?track=web_developer"
+                    className={`zippy-nav-link ${activeExistingTrack === 'web_developer' ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-globe2" /> Web Dev Projects
+                  </Link>
+                  <Link
+                    to="/manager?track=app_developer"
+                    className={`zippy-nav-link ${activeExistingTrack === 'app_developer' ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-phone-fill" /> App Dev Projects
+                  </Link>
+                  <Link
+                    to="/manager?track=ai_agent_developer"
+                    className={`zippy-nav-link ${activeExistingTrack === 'ai_agent_developer' ? 'active' : ''}`}
+                  >
+                    <i className="bi bi-robot" /> AI Agent Projects
+                  </Link>
                 </nav>
               </>
             )}

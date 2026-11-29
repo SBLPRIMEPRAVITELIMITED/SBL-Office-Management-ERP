@@ -3,6 +3,13 @@ import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead } from '../config/developerTracks.js';
+import {
+  MAINTENANCE_PLANS,
+  MAINTENANCE_PLAN_MONTHS,
+  MAINTENANCE_STATUSES,
+  addMonthsToIsoDate,
+  formatDateShort,
+} from '../config/maintenanceHelpers.js';
 
 const EMPTY_DIRECT_FORM = {
   business_name: '',
@@ -20,6 +27,11 @@ const EMPTY_DIRECT_FORM = {
   tech_stack: TRACK_META.web_developer.defaultTech,
   delivery_timeline: '',
   maintenance_plan: 'none',
+  maintenance_status: 'inactive',
+  maintenance_amount: '',
+  maintenance_start_date: '',
+  maintenance_renewal_date: '',
+  maintenance_notes: '',
   notes: '',
 };
 
@@ -37,6 +49,11 @@ export default function ProjectsPage() {
     tech_stack: TRACK_META.web_developer.defaultTech,
     delivery_timeline: '',
     maintenance_plan: 'none',
+    maintenance_status: 'inactive',
+    maintenance_amount: '',
+    maintenance_start_date: '',
+    maintenance_renewal_date: '',
+    maintenance_notes: '',
   });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -95,6 +112,21 @@ export default function ProjectsPage() {
     }
   };
 
+  const applyMaintPlan = (setter, prevObj, nextPlan) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = prevObj.maintenance_start_date || today;
+    const months = MAINTENANCE_PLAN_MONTHS[nextPlan];
+    setter({
+      ...prevObj,
+      maintenance_plan: nextPlan,
+      maintenance_status: nextPlan === 'none' ? 'inactive' : 'active',
+      maintenance_start_date: nextPlan === 'none' ? prevObj.maintenance_start_date : start,
+      maintenance_renewal_date: nextPlan === 'none'
+        ? prevObj.maintenance_renewal_date
+        : (months ? addMonthsToIsoDate(start, months) : prevObj.maintenance_renewal_date),
+    });
+  };
+
   const openSendModal = (proj) => {
     const inferred = proj.it_service_track
       || proj.service_track
@@ -110,6 +142,11 @@ export default function ProjectsPage() {
       tech_stack: TRACK_META[track]?.defaultTech || '',
       delivery_timeline: '',
       maintenance_plan: proj.it_maintenance_plan || 'none',
+      maintenance_status: proj.it_maintenance_status || 'inactive',
+      maintenance_amount: proj.it_maintenance_amount ?? '',
+      maintenance_start_date: formatDateShort(proj.it_maintenance_start_date) === '-' ? '' : formatDateShort(proj.it_maintenance_start_date),
+      maintenance_renewal_date: formatDateShort(proj.it_maintenance_renewal_date) === '-' ? '' : formatDateShort(proj.it_maintenance_renewal_date),
+      maintenance_notes: '',
     });
   };
 
@@ -259,80 +296,115 @@ export default function ProjectsPage() {
             </div>
 
             <div className="col-12">
-              <label className="form-label small fw-semibold">Total Client Requirements *</label>
-              <textarea
-                rows={3}
-                className="form-control"
-                placeholder="Enter complete requirements collected by sales..."
-                value={form.total_requirements}
-                onChange={(e) => setForm({ ...form, total_requirements: e.target.value })}
-                required
-              />
+              <div className="p-3 rounded-3 border bg-info-subtle row g-2 mx-0">
+                <div className="col-12 d-flex justify-content-between align-items-center">
+                  <span className="small fw-bold text-info-emphasis">
+                    Option 1 — Developer Handoff (Requirements &amp; Role Only · Price Hidden from Developers)
+                  </span>
+                </div>
+                <div className="col-12">
+                  <label className="form-label small fw-semibold">Total Client Requirements *</label>
+                  <textarea
+                    rows={3}
+                    className="form-control"
+                    placeholder="Enter complete requirements collected by sales..."
+                    value={form.total_requirements}
+                    onChange={(e) => setForm({ ...form, total_requirements: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Project Role / Developer Track *</label>
+                  <select
+                    className="form-select fw-semibold"
+                    value={form.service_track}
+                    onChange={(e) => handleTrackChange(e.target.value)}
+                  >
+                    {TRACK_LIST.map((t) => (
+                      <option key={t.key} value={t.key}>{t.label}</option>
+                    ))}
+                    <option value="none">No Developer Needed (Non-IT)</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Assign Developer</label>
+                  <select
+                    className="form-select"
+                    value={form.assigned_developer_id}
+                    onChange={(e) => setForm({ ...form, assigned_developer_id: e.target.value })}
+                    disabled={form.service_track === 'none'}
+                  >
+                    <option value="">Auto-Assign Track Developer</option>
+                    {(data.developers || []).map((d) => (
+                      <option key={d.id} value={d.id}>{d.name} ({d.role_name})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Delivery Timeline</label>
+                  <input className="form-control" placeholder="e.g., 4 Weeks" value={form.delivery_timeline} onChange={(e) => setForm({ ...form, delivery_timeline: e.target.value })} />
+                </div>
+              </div>
             </div>
 
-            <div className="col-md-4">
-              <label className="form-label small fw-semibold">Developer Dashboard Track *</label>
-              <select
-                className="form-select fw-semibold"
-                value={form.service_track}
-                onChange={(e) => handleTrackChange(e.target.value)}
-              >
-                {TRACK_LIST.map((t) => (
-                  <option key={t.key} value={t.key}>{t.label}</option>
-                ))}
-                <option value="none">No Developer Needed (Non-IT)</option>
-              </select>
-            </div>
-            <div className="col-md-4">
-              <label className="form-label small fw-semibold">Assign Developer</label>
-              <select
-                className="form-select"
-                value={form.assigned_developer_id}
-                onChange={(e) => setForm({ ...form, assigned_developer_id: e.target.value })}
-                disabled={form.service_track === 'none'}
-              >
-                <option value="">Auto-Assign Track Developer</option>
-                {(data.developers || []).map((d) => (
-                  <option key={d.id} value={d.id}>{d.name} ({d.role_name})</option>
-                ))}
-              </select>
-            </div>
-            <div className="col-md-4">
-              <label className="form-label small fw-semibold">Confirmed Value (INR) *</label>
-              <input
-                type="number"
-                className="form-control"
-                value={form.confirmed_amount}
-                onChange={(e) => setForm({ ...form, confirmed_amount: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="col-md-3">
-              <label className="form-label small fw-semibold">Advance Status</label>
-              <select className="form-select" value={form.advance_payment_status} onChange={(e) => setForm({ ...form, advance_payment_status: e.target.value })}>
-                <option value="unpaid">Unpaid</option>
-                <option value="partial">Partial Advance</option>
-                <option value="paid">Paid</option>
-              </select>
-            </div>
-            <div className="col-md-3">
-              <label className="form-label small fw-semibold">Advance Amount (INR)</label>
-              <input type="number" className="form-control" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} />
-            </div>
-            <div className="col-md-3">
-              <label className="form-label small fw-semibold">Delivery Timeline</label>
-              <input className="form-control" placeholder="e.g., 4 Weeks" value={form.delivery_timeline} onChange={(e) => setForm({ ...form, delivery_timeline: e.target.value })} />
-            </div>
-            <div className="col-md-3">
-              <label className="form-label small fw-semibold">Maintenance Plan</label>
-              <select className="form-select" value={form.maintenance_plan} onChange={(e) => setForm({ ...form, maintenance_plan: e.target.value })}>
-                <option value="none">None</option>
-                <option value="monthly">Monthly AMC</option>
-                <option value="quarterly">Quarterly AMC</option>
-                <option value="annual">Annual AMC</option>
-                <option value="on_demand">On-Demand</option>
-              </select>
+            <div className="col-12">
+              <div className="p-3 rounded-3 border bg-success-subtle row g-2 mx-0">
+                <div className="col-12">
+                  <span className="small fw-bold text-success">
+                    Option 2 — Price &amp; Maintenance (Synced Directly to Manager Dashboard Under Selected Role)
+                  </span>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Confirmed Value (INR) *</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    value={form.confirmed_amount}
+                    onChange={(e) => setForm({ ...form, confirmed_amount: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Advance Status</label>
+                  <select className="form-select" value={form.advance_payment_status} onChange={(e) => setForm({ ...form, advance_payment_status: e.target.value })}>
+                    <option value="unpaid">Unpaid</option>
+                    <option value="partial">Partial Advance</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Advance Amount (INR)</label>
+                  <input type="number" className="form-control" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} />
+                </div>
+                <div className="col-md-3">
+                  <label className="form-label small fw-semibold">Maintenance Plan</label>
+                  <select className="form-select" value={form.maintenance_plan} onChange={(e) => applyMaintPlan(setForm, form, e.target.value)}>
+                    {MAINTENANCE_PLANS.map((m) => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-md-2">
+                  <label className="form-label small fw-semibold">AMC Status</label>
+                  <select className="form-select" value={form.maintenance_status} onChange={(e) => setForm({ ...form, maintenance_status: e.target.value })}>
+                    {MAINTENANCE_STATUSES.map((m) => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-md-2">
+                  <label className="form-label small fw-semibold">AMC Fee (INR)</label>
+                  <input type="number" className="form-control" value={form.maintenance_amount} onChange={(e) => setForm({ ...form, maintenance_amount: e.target.value })} />
+                </div>
+                <div className="col-md-2">
+                  <label className="form-label small fw-semibold">Start Date</label>
+                  <input type="date" className="form-control" value={form.maintenance_start_date} onChange={(e) => setForm({ ...form, maintenance_start_date: e.target.value })} />
+                </div>
+                <div className="col-md-3">
+                  <label className="form-label small fw-semibold">Valid Until</label>
+                  <input type="date" className="form-control" value={form.maintenance_renewal_date} onChange={(e) => setForm({ ...form, maintenance_renewal_date: e.target.value })} />
+                </div>
+              </div>
             </div>
 
             <div className="col-12 d-flex justify-content-end gap-2">
@@ -380,8 +452,28 @@ export default function ProjectsPage() {
               </select>
             </div>
             <div className="col-12">
-              <label className="form-label small fw-semibold">Total Client Requirements *</label>
+              <label className="form-label small fw-semibold">Total Client Requirements (Price stays hidden from Developers) *</label>
               <textarea rows={3} className="form-control" value={sendForm.total_requirements} onChange={(e) => setSendForm({ ...sendForm, total_requirements: e.target.value })} required />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label small fw-semibold">Maintenance Plan (For Manager)</label>
+              <select className="form-select" value={sendForm.maintenance_plan} onChange={(e) => applyMaintPlan(setSendForm, sendForm, e.target.value)}>
+                {MAINTENANCE_PLANS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-3">
+              <label className="form-label small fw-semibold">AMC Fee (INR)</label>
+              <input type="number" className="form-control" value={sendForm.maintenance_amount} onChange={(e) => setSendForm({ ...sendForm, maintenance_amount: e.target.value })} />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label small fw-semibold">Start Date</label>
+              <input type="date" className="form-control" value={sendForm.maintenance_start_date} onChange={(e) => setSendForm({ ...sendForm, maintenance_start_date: e.target.value })} />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label small fw-semibold">Valid Until</label>
+              <input type="date" className="form-control" value={sendForm.maintenance_renewal_date} onChange={(e) => setSendForm({ ...sendForm, maintenance_renewal_date: e.target.value })} />
             </div>
             <div className="col-12 d-flex justify-content-end gap-2">
               <button type="button" className="btn btn-outline-secondary" onClick={() => setSendTarget(null)}>Cancel</button>

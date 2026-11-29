@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -797,9 +797,6 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                           {p.project_code}
                           {p.sales_project_code && <span className="badge bg-success-subtle text-success ms-1">Sales: {p.sales_project_code}</span>}
                         </div>
-                        {p.resolved_confirmed_amount ? (
-                          <div className="small text-success fw-semibold">{formatInr(p.resolved_confirmed_amount)}</div>
-                        ) : null}
                         {p.milestones_total > 0 && (
                           <div className="mt-1" style={{ maxWidth: '150px' }}>
                             <div className="progress" style={{ height: '5px' }}>
@@ -839,11 +836,9 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                         <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
                         {isSubmitted && (
                           <div className="mt-1">
-                            {p.sales_payment_status === 'paid' ? (
-                              <span className="badge bg-success">Manager Deal Closed</span>
-                            ) : (
-                              <span className="badge bg-warning text-dark">Sent to Manager · Deal Open</span>
-                            )}
+                            <span className="badge bg-success-subtle text-success">
+                              Submitted to Manager
+                            </span>
                           </div>
                         )}
                         {p.deliverables_count > 0 && (

@@ -3,6 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead } from '../config/developerTracks.js';
+import {
+  MAINTENANCE_PLANS,
+  MAINTENANCE_PLAN_MONTHS,
+  MAINTENANCE_STATUSES,
+  addMonthsToIsoDate,
+  formatDateShort,
+} from '../config/maintenanceHelpers.js';
 
 export default function SalesLeadPage() {
   const { id } = useParams();
@@ -24,6 +31,11 @@ export default function SalesLeadPage() {
     tech_stack: '',
     delivery_timeline: '',
     maintenance_plan: 'none',
+    maintenance_status: 'inactive',
+    maintenance_amount: '',
+    maintenance_start_date: '',
+    maintenance_renewal_date: '',
+    maintenance_notes: '',
     notes: '',
   });
   const [msg, setMsg] = useState('');
@@ -66,6 +78,11 @@ export default function SalesLeadPage() {
       tech_stack: itProj?.tech_stack || TRACK_META[defaultTrack]?.defaultTech || '',
       delivery_timeline: itProj?.delivery_timeline || '',
       maintenance_plan: itProj?.maintenance_plan || 'none',
+      maintenance_status: itProj?.maintenance_status || 'inactive',
+      maintenance_amount: itProj?.maintenance_amount ?? '',
+      maintenance_start_date: formatDateShort(itProj?.maintenance_start_date) === '-' ? '' : formatDateShort(itProj?.maintenance_start_date),
+      maintenance_renewal_date: formatDateShort(itProj?.maintenance_renewal_date) === '-' ? '' : formatDateShort(itProj?.maintenance_renewal_date),
+      maintenance_notes: itProj?.maintenance_notes || '',
     }));
   };
 
@@ -90,6 +107,21 @@ export default function SalesLeadPage() {
     }));
   };
 
+  const handleSalesPlanChange = (nextPlan) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = form.maintenance_start_date || today;
+    const months = MAINTENANCE_PLAN_MONTHS[nextPlan];
+    setForm((prev) => ({
+      ...prev,
+      maintenance_plan: nextPlan,
+      maintenance_status: nextPlan === 'none' ? 'inactive' : 'active',
+      maintenance_start_date: nextPlan === 'none' ? prev.maintenance_start_date : start,
+      maintenance_renewal_date: nextPlan === 'none'
+        ? prev.maintenance_renewal_date
+        : (months ? addMonthsToIsoDate(start, months) : prev.maintenance_renewal_date),
+    }));
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setMsg('');
@@ -109,7 +141,7 @@ export default function SalesLeadPage() {
       const res = await apiFetch(`/sales/leads/${id}/finalize`, { method: 'POST', body: payload });
       if (res.it_project) {
         setMsg(
-          `Client Confirmed (${res.project.project_code}) & sent directly to ${TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard as ${res.it_project.project_code}!`
+          `Saved ${res.project.project_code} (${res.it_project.project_code}): Requirements routed privately to ${TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard (price hidden), and Price + Maintenance synced straight to Manager Dashboard!`
         );
       } else {
         setMsg(`Quotation ${res.quotation.quotation_number} saved (${res.quotation.final_sales_status}).`);
@@ -256,12 +288,15 @@ export default function SalesLeadPage() {
 
               {isConfirmingClient && (
                 <div className="col-12">
-                  <div className="p-3 rounded-4 border border-success bg-success-subtle row g-3 mx-0">
-                    <div className="col-12 pb-1 border-bottom border-success-subtle">
-                      <h6 className="fw-bold text-success mb-0">
-                        <i className="bi bi-person-check-fill me-1" />
-                        Confirm Clients — Send Client & Requirements Direct to Developer Dashboard
-                      </h6>
+                  <div className="p-3 rounded-4 border border-info bg-info-subtle row g-3 mx-0">
+                    <div className="col-12 pb-1 border-bottom border-info-subtle">
+                      <div className="d-flex flex-wrap justify-content-between align-items-center gap-1">
+                        <h6 className="fw-bold text-info-emphasis mb-0">
+                          <i className="bi bi-code-slash me-1" />
+                          Option 1 — Developer Handoff (Requirements &amp; Role Only · Price Private)
+                        </h6>
+                        <span className="badge bg-dark text-white">Price Hidden from Developers</span>
+                      </div>
                     </div>
                     <div className="col-md-6">
                       <label className="form-label small fw-semibold">Business / Company Name *</label>
@@ -273,7 +308,7 @@ export default function SalesLeadPage() {
                       />
                     </div>
                     <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Developer Dashboard Track *</label>
+                      <label className="form-label small fw-semibold">Project Role / Developer Track *</label>
                       <select
                         className="form-select fw-semibold"
                         value={form.service_track}
@@ -289,7 +324,7 @@ export default function SalesLeadPage() {
                     {form.service_track !== 'none' && (
                       <>
                         <div className="col-12">
-                          <label className="form-label small fw-semibold">Total Client Requirements (Visible to Developer) *</label>
+                          <label className="form-label small fw-semibold">Total Client Requirements (Sent to Selected Developer Role Only) *</label>
                           <textarea
                             rows={4}
                             className="form-control"
@@ -324,20 +359,6 @@ export default function SalesLeadPage() {
                           />
                         </div>
                         <div className="col-md-4">
-                          <label className="form-label small fw-semibold">Maintenance Plan</label>
-                          <select
-                            className="form-select"
-                            value={form.maintenance_plan}
-                            onChange={(e) => setForm({ ...form, maintenance_plan: e.target.value })}
-                          >
-                            <option value="none">No Maintenance Plan</option>
-                            <option value="monthly">Monthly AMC</option>
-                            <option value="quarterly">Quarterly AMC</option>
-                            <option value="annual">Annual AMC</option>
-                            <option value="on_demand">On-Demand Support</option>
-                          </select>
-                        </div>
-                        <div className="col-12">
                           <label className="form-label small fw-semibold">Tech Stack / Notes</label>
                           <input
                             className="form-control"
@@ -351,26 +372,101 @@ export default function SalesLeadPage() {
                 </div>
               )}
 
-              <div className="col-md-4">
-                <label className="form-label small fw-semibold">Advance Payment Status</label>
-                <select className="form-select" value={form.advance_payment_status} onChange={(e) => setForm({ ...form, advance_payment_status: e.target.value })}>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="partial">Partial Advance</option>
-                  <option value="paid">Paid</option>
-                </select>
-              </div>
-              <div className="col-md-4">
-                <label className="form-label small fw-semibold">Advance Amount (INR)</label>
-                <input type="number" className="form-control" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} />
-              </div>
-              <div className="col-md-4">
-                <label className="form-label small fw-semibold">Handover Status</label>
-                <select className="form-select" value={form.handover_status} onChange={(e) => setForm({ ...form, handover_status: e.target.value })}>
-                  <option value="pending_handover">Pending Handover</option>
-                  <option value="handed_over">Handed Over</option>
-                  <option value="in_delivery">In Delivery</option>
-                  <option value="completed">Completed</option>
-                </select>
+              {/* Option 2: Price & Maintenance Details -> Auto-Synced directly to Manager Dashboard */}
+              <div className="col-12">
+                <div className="p-3 rounded-4 border border-success bg-success-subtle row g-3 mx-0">
+                  <div className="col-12 pb-1 border-bottom border-success-subtle d-flex flex-wrap justify-content-between align-items-center gap-1">
+                    <h6 className="fw-bold text-success mb-0">
+                      <i className="bi bi-cash-coin me-1" />
+                      Option 2 — Price &amp; Maintenance Handoff (Synced Directly to Manager Dashboard)
+                    </h6>
+                    <span className="badge bg-success">Saved Under Selected Role for Manager</span>
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label small fw-semibold">Advance Payment Status</label>
+                    <select className="form-select" value={form.advance_payment_status} onChange={(e) => setForm({ ...form, advance_payment_status: e.target.value })}>
+                      <option value="unpaid">Unpaid</option>
+                      <option value="partial">Partial Advance</option>
+                      <option value="paid">Paid</option>
+                    </select>
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label small fw-semibold">Advance Amount Collected (INR)</label>
+                    <input type="number" className="form-control" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} />
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label small fw-semibold">Handover Status</label>
+                    <select className="form-select" value={form.handover_status} onChange={(e) => setForm({ ...form, handover_status: e.target.value })}>
+                      <option value="pending_handover">Pending Handover</option>
+                      <option value="handed_over">Handed Over</option>
+                      <option value="in_delivery">In Delivery</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold">Maintenance Plan</label>
+                    <select
+                      className="form-select"
+                      value={form.maintenance_plan}
+                      onChange={(e) => handleSalesPlanChange(e.target.value)}
+                    >
+                      {MAINTENANCE_PLANS.map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-semibold">AMC Status</label>
+                    <select
+                      className="form-select"
+                      value={form.maintenance_status}
+                      onChange={(e) => setForm({ ...form, maintenance_status: e.target.value })}
+                    >
+                      {MAINTENANCE_STATUSES.map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-semibold">AMC Fee (INR)</label>
+                    <input
+                      type="number"
+                      className="form-control"
+                      placeholder="e.g. 12000"
+                      value={form.maintenance_amount}
+                      onChange={(e) => setForm({ ...form, maintenance_amount: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-semibold">Start Date</label>
+                    <input
+                      type="date"
+                      className="form-control"
+                      value={form.maintenance_start_date}
+                      onChange={(e) => setForm({ ...form, maintenance_start_date: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold">Valid Until Date</label>
+                    <input
+                      type="date"
+                      className="form-control"
+                      value={form.maintenance_renewal_date}
+                      onChange={(e) => setForm({ ...form, maintenance_renewal_date: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label small fw-semibold">Maintenance Terms / AMC Notes</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Included hosting, SSL, monthly backups, updates..."
+                      value={form.maintenance_notes}
+                      onChange={(e) => setForm({ ...form, maintenance_notes: e.target.value })}
+                    />
+                  </div>
+                </div>
               </div>
               <div className="col-12">
                 <label className="form-label small fw-semibold">Sales Notes</label>

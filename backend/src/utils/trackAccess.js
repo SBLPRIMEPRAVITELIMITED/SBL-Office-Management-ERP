@@ -25,6 +25,11 @@ export const COMPLETED_DELIVERY_STATUSES = [
 ];
 
 export const VALID_MAINTENANCE_PLANS = ['none', 'monthly', 'quarterly', 'annual', 'on_demand'];
+export const MAINTENANCE_PLAN_MONTHS = {
+  monthly: 1,
+  quarterly: 3,
+  annual: 12,
+};
 export const VALID_MAINTENANCE_STATUSES = ['inactive', 'active', 'paused', 'expired'];
 export const VALID_TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
 export const VALID_MILESTONE_STATUSES = ['pending', 'in_progress', 'done'];
@@ -66,6 +71,41 @@ export function parseNullableNumber(val) {
   if (val === undefined || val === null || val === '') return null;
   const num = Number(val);
   return Number.isFinite(num) ? num : null;
+}
+
+export const PRICING_ALLOWED_ROLES = [
+  'manager',
+  'sales_manager',
+  'sales_executive',
+  'finance_employee',
+  'maintenance_manager',
+];
+
+export function canUserViewPricing(user) {
+  if (!user) return false;
+  if (user.isCeo) return true;
+  const slugs = (user.roles || []).map((r) => r.slug);
+  return slugs.some((s) => PRICING_ALLOWED_ROLES.includes(s));
+}
+
+export function stripPricingFields(project) {
+  if (!project) return project;
+  return {
+    ...project,
+    confirmed_amount: null,
+    resolved_confirmed_amount: null,
+    paid_amount: null,
+    total_paid_amount: null,
+    deal_amount: null,
+    balance_amount: null,
+    maintenance_amount: null,
+    sales_payment_status: null,
+    advance_payment_status: null,
+  };
+}
+
+export function sanitizeProjectForViewer(project, allowPricing) {
+  return allowPricing ? project : stripPricingFields(project);
 }
 
 /**

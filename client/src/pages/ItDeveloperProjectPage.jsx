@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -300,7 +300,6 @@ export default function ItDeveloperProjectPage() {
             {project.project_code} · Business: <strong>{project.business_name}</strong> · Client: {project.client_name}
             {project.sales_project_code ? ` · Confirmed Sales Project: ${project.sales_project_code}` : ''}
             {project.confirmed_by_name ? ` · Confirmed by: ${project.confirmed_by_name}` : ''}
-            {project.resolved_confirmed_amount ? ` · Value: ${formatInr(project.resolved_confirmed_amount)}` : ''}
           </div>
         </div>
         <div className="d-flex gap-2">
