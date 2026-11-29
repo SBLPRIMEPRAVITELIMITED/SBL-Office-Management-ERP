@@ -1142,4 +1142,183 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     );
     assert.ok(acctAfter.json.summary.net_remaining_balance > 0);
   });
+
+  it('exposes systematic A-to-Z CEO pipeline metrics and stage lists: Today/Total Leads, Interested Leads, Confirmed Clients, Developers Pending, Manager Pending Money & Maintenance', async () => {
+    const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const telCookie = await loginAs('telecaller@zippyenterprises.in');
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const webCookie = await loginAs('web.dev@zippyenterprises.in');
+    const appCookie = await loginAs('app.dev@zippyenterprises.in');
+    const aiCookie = await loginAs('ai.dev@zippyenterprises.in');
+    const mgrCookie = await loginAs('manager@zippyenterprises.in');
+
+    const before = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
+    assert.equal(before.status, 200);
+    const beforeStats = before.json.stats;
+
+    // 1. Capture Today Lead from Digital Marketing -> Telecaller marks it Highly Interested
+    const mktLeadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Ganga Infra Developers',
+        phone: '+919440112299',
+        email: 'ceo@gangainfra.example.com',
+        service_track: 'web_developer',
+        source_code: 'facebook_lead_ad',
+        requirements_summary: 'Real estate CRM + project showcase portal',
+        expected_budget_amount: 140000,
+        trigger_10min_sla: true,
+      },
+    });
+    assert.equal(mktLeadRes.status, 201);
+    const db = await getDb();
+    const task = await db.queryOne('SELECT * FROM calling_tasks WHERE lead_id = ?', [mktLeadRes.json.lead.id]);
+    assert.ok(task);
+    await req(`/api/v1/telecaller/tasks/${task.id}/start`, { method: 'POST', cookie: telCookie });
+    const telDone = await req(`/api/v1/telecaller/tasks/${task.id}/complete`, {
+      method: 'POST',
+      cookie: telCookie,
+      body: {
+        outcome: 'highly_interested',
+        is_project_interested: 1,
+        is_price_acceptable: 1,
+        expected_budget: 140000,
+        notes: 'Ready for proposal',
+      },
+    });
+    assert.equal(telDone.status, 200);
+
+    // 2. Confirmed Web Client that stays in Developers Pending (₹100k deal, ₹30k advance => ₹70k balance)
+    const megha = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        business_name: 'Megha FinTech Labs',
+        client_name: 'Karthik Varma',
+        client_phone: '+919440112201',
+        project_title: 'NBFC Loan Origination Web Platform',
+        total_requirements: 'KYC upload, CIBIL webhook, admin underwriting console',
+        confirmed_amount: 100000,
+        advance_payment_status: 'partial',
+        advance_amount: 30000,
+        service_track: 'web_developer',
+        maintenance_plan: 'annual',
+        maintenance_amount: 15000,
+      },
+    });
+    assert.equal(megha.status, 201);
+
+    // 3. Confirmed App Client completed & submitted by App Dev -> ready for Manager money closure (₹160k - ₹40k = ₹120k due)
+    const kaveri = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        business_name: 'Kaveri HealthTech',
+        client_name: 'Dr. Ananya Rao',
+        client_phone: '+919440112202',
+        project_title: 'Doctor Video Teleconsultation App',
+        total_requirements: 'Android + iOS consultation, e-prescription PDF, Razorpay',
+        confirmed_amount: 160000,
+        advance_payment_status: 'partial',
+        advance_amount: 40000,
+        service_track: 'app_developer',
+        maintenance_plan: 'annual',
+        maintenance_amount: 20000,
+      },
+    });
+    assert.equal(kaveri.status, 201);
+    const kaveriItId = kaveri.json.it_project.id;
+    assert.equal((await req(`/api/v1/it-developers/projects/${kaveriItId}/start`, { method: 'POST', cookie: appCookie })).status, 200);
+    const kaveriSubmit = await req('/api/v1/it-developers/submit-project', {
+      method: 'POST',
+      cookie: appCookie,
+      body: {
+        it_project_id: kaveriItId,
+        title: 'Kaveri Teleconsultation App v1.0',
+        deliverable_type: 'apk_ipa',
+        artifact_url: 'https://kaverihealth.example.com/app',
+        notes: 'Submitted to Manager for final client payment',
+      },
+    });
+    assert.equal(kaveriSubmit.status, 201);
+
+    // 4. Confirmed AI Agent Client submitted & fully closed by Manager -> Delivered & Maintenance Active
+    const godavari = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        business_name: 'Godavari AI Retail',
+        client_name: 'Ramesh Babu',
+        client_phone: '+919440112203',
+        project_title: '24/7 WhatsApp Inventory & Order AI Agent',
+        total_requirements: 'Catalog sync, multilingual voice-to-order AI agent',
+        confirmed_amount: 200000,
+        advance_payment_status: 'partial',
+        advance_amount: 50000,
+        service_track: 'ai_agent_developer',
+        maintenance_plan: 'annual',
+        maintenance_amount: 24000,
+      },
+    });
+    assert.equal(godavari.status, 201);
+    const godavariItId = godavari.json.it_project.id;
+    assert.equal((await req('/api/v1/it-developers/submit-project', {
+      method: 'POST',
+      cookie: aiCookie,
+      body: {
+        it_project_id: godavariItId,
+        title: 'Godavari AI Agent Live Production',
+        deliverable_type: 'ai_agent_endpoint',
+        artifact_url: 'https://ai.godavariretail.example.com',
+      },
+    })).status, 201);
+
+    const godavariClosed = await req(`/api/v1/manager/projects/${godavariItId}/close-deal`, {
+      method: 'POST',
+      cookie: mgrCookie,
+      body: {
+        payment_amount: 150000,
+        payment_type: 'final',
+        payment_method: 'NEFT',
+        reference_number: 'UTR-CEO-E2E-99',
+        mark_fully_closed: true,
+        maintenance_plan: 'annual',
+        maintenance_status: 'active',
+        maintenance_amount: 24000,
+      },
+    });
+    assert.equal(godavariClosed.status, 200);
+
+    // 5. Verify CEO Command Center aggregates every pipeline stage & exact lists systematically
+    const after = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
+    assert.equal(after.status, 200);
+    const s = after.json.stats;
+
+    assert.equal(s.total_leads, beforeStats.total_leads + 4);
+    assert.equal(s.today_leads, beforeStats.today_leads + 4);
+    assert.equal(s.interested_leads, beforeStats.interested_leads + 1);
+    assert.equal(s.confirmed_clients, beforeStats.confirmed_clients + 3);
+    assert.equal(s.developers_pending_projects, beforeStats.developers_pending_projects + 1);
+    assert.equal(s.developers_pending_web, beforeStats.developers_pending_web + 1);
+    assert.equal(s.manager_pending_deals_count, beforeStats.manager_pending_deals_count + 2);
+    assert.equal(s.manager_pending_ready_to_close, beforeStats.manager_pending_ready_to_close + 1);
+    assert.equal(s.manager_pending_balance_amount, beforeStats.manager_pending_balance_amount + 70000 + 120000);
+    assert.equal(s.completed_and_maintenance_count, beforeStats.completed_and_maintenance_count + 2);
+    assert.equal(s.collected_revenue, beforeStats.collected_revenue + 30000 + 40000 + 200000);
+    assert.equal(s.net_remaining_balance, s.collected_revenue - s.office_expenses);
+
+    assert.ok(after.json.interested_leads_list.some((l) => l.customer_name === 'Ganga Infra Developers' && l.lead_status === 'highly_interested'));
+    assert.ok(after.json.confirmed_clients_list.some((p) => p.business_name === 'Megha FinTech Labs'));
+    assert.ok(after.json.confirmed_clients_list.some((p) => p.business_name === 'Kaveri HealthTech'));
+    assert.ok(after.json.confirmed_clients_list.some((p) => p.business_name === 'Godavari AI Retail'));
+    assert.ok(after.json.developers_pending_list.some((p) => p.business_name === 'Megha FinTech Labs' && p.service_track === 'web_developer'));
+    assert.ok(!after.json.developers_pending_list.some((p) => p.business_name === 'Kaveri HealthTech'));
+    assert.ok(after.json.manager_pending_deals_list.some((d) => d.business_name === 'Kaveri HealthTech' && Number(d.balance_amount) === 120000));
+    assert.ok(after.json.manager_pending_deals_list.some((d) => d.business_name === 'Megha FinTech Labs' && Number(d.balance_amount) === 70000));
+    assert.ok(!after.json.manager_pending_deals_list.some((d) => d.business_name === 'Godavari AI Retail'));
+    assert.ok(after.json.completed_maintenance_list.some((m) => m.business_name === 'Kaveri HealthTech' && m.delivery_status === 'submitted_delivered'));
+    assert.ok(after.json.completed_maintenance_list.some((m) => m.business_name === 'Godavari AI Retail' && m.service_track === 'ai_agent_developer'));
+  });
 });

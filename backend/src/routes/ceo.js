@@ -3,6 +3,7 @@ import { getDb, withTransaction } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { logAudit } from '../services/auditLogger.js';
 import { hashPassword } from '../utils/crypto.js';
+import { enrichMaintenanceComputedFields } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('ceo'));
@@ -20,46 +21,209 @@ router.get('/dashboard', async (req, res, next) => {
       totalLeadsRow,
       todayLeadsRow,
       sourceRows,
-      interestedRow,
-      devRow,
-      wonRow,
+      interestedLeadsList,
+      allItProjects,
+      allSalesProjects,
       lostRow,
       expectedRevRow,
-      confirmedRevRow,
       spendRow,
+      collectedPaymentsRow,
+      officeExpensesRow,
       divisionBreakdown,
-      recentProjects,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.query('SELECT ls.code, COUNT(*) AS total FROM leads l INNER JOIN lead_sources ls ON ls.id = l.lead_source_id GROUP BY ls.code'),
-      db.queryOne("SELECT COUNT(*) AS cnt FROM leads WHERE lead_status IN ('interested','highly_interested','developer_discussion_requested','proposal_sent','negotiation','project_won')"),
-      db.queryOne('SELECT COUNT(*) AS cnt FROM it_projects'),
-      db.queryOne('SELECT COUNT(*) AS cnt FROM projects'),
+      db.query(
+        `SELECT l.*, d.name AS division_name, m.name AS model_name,
+                ls.name AS source_name, c.name AS campaign_name,
+                tu.name AS telecaller_name, su.name AS sales_exec_name,
+                COALESCE(p.service_track, ip.service_track, l.service_track) AS resolved_service_track
+         FROM leads l
+         LEFT JOIN business_divisions d ON d.id = l.business_division_id
+         LEFT JOIN business_models m ON m.id = l.business_model_id
+         LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
+         LEFT JOIN campaigns c ON c.id = l.campaign_id
+         LEFT JOIN users tu ON tu.id = l.assigned_telecaller_id
+         LEFT JOIN users su ON su.id = l.assigned_sales_exec_id
+         LEFT JOIN projects p ON p.lead_id = l.id
+         LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
+         WHERE l.lead_status IN ('interested','highly_interested','callback_required','developer_discussion_requested','developer_assigned','proposal_sent','negotiation')
+         ORDER BY l.updated_at DESC, l.id DESC
+         LIMIT 50`
+      ),
+      db.query(
+        `SELECT ip.*,
+                du.name AS developer_name,
+                sp.id AS sales_project_id,
+                sp.project_code AS sales_project_code,
+                COALESCE(sp.confirmed_amount, ip.confirmed_amount, 0) AS deal_amount,
+                COALESCE(sp.advance_payment_status, 'unpaid') AS payment_status,
+                COALESCE(cu.name, su.name, c.name) AS sales_owner_name,
+                bd.name AS division_name,
+                COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.project_id = sp.id AND pay.status = 'verified'), 0) AS paid_amount,
+                (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = ip.id AND ms.status = 'done') AS milestones_done,
+                (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = ip.id) AS milestones_total
+         FROM it_projects ip
+         LEFT JOIN users du ON du.id = ip.assigned_developer_id
+         LEFT JOIN projects sp ON sp.id = ip.linked_project_id
+         LEFT JOIN business_divisions bd ON bd.id = sp.business_division_id
+         LEFT JOIN users cu ON cu.id = ip.confirmed_by_user_id
+         LEFT JOIN users su ON su.id = sp.sales_executive_id
+         LEFT JOIN users c ON c.id = ip.created_by_user_id
+         ORDER BY ip.updated_at DESC, ip.id DESC`
+      ),
+      db.query(
+        `SELECT p.*,
+                l.customer_name, l.phone_e164,
+                d.name AS division_name,
+                su.name AS sales_exec_name,
+                du.name AS developer_name,
+                ip.id AS it_project_id,
+                ip.project_code AS it_project_code,
+                ip.business_name AS it_business_name,
+                COALESCE(ip.service_track, p.service_track) AS resolved_service_track,
+                ip.delivery_status AS it_delivery_status,
+                ip.maintenance_plan AS it_maintenance_plan,
+                ip.maintenance_status AS it_maintenance_status,
+                idu.name AS assigned_dev_name,
+                COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.project_id = p.id AND pay.status = 'verified'), 0) AS paid_amount
+         FROM projects p
+         LEFT JOIN leads l ON l.id = p.lead_id
+         LEFT JOIN business_divisions d ON d.id = p.business_division_id
+         LEFT JOIN users su ON su.id = p.sales_executive_id
+         LEFT JOIN users du ON du.id = p.developer_id
+         LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
+         LEFT JOIN users idu ON idu.id = ip.assigned_developer_id
+         ORDER BY p.confirmed_at DESC, p.id DESC`
+      ),
       db.queryOne("SELECT COUNT(*) AS cnt FROM leads WHERE lead_status = 'project_lost'"),
       db.queryOne("SELECT COALESCE(SUM(expected_budget_amount), 0) AS total FROM leads WHERE lead_status NOT IN ('not_interested','do_not_contact','project_lost')"),
-      db.queryOne('SELECT COALESCE(SUM(confirmed_amount), 0) AS total FROM projects'),
       db.queryOne('SELECT COALESCE(SUM(spend), 0) AS total FROM campaigns'),
+      db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'"),
+      db.queryOne('SELECT COALESCE(SUM(amount), 0) AS total FROM office_expenses'),
       db.query(
         `SELECT bd.id, bd.name, COUNT(l.id) AS leads_count, COALESCE(SUM(l.expected_budget_amount), 0) AS expected_sum
          FROM business_divisions bd
          LEFT JOIN leads l ON l.business_division_id = bd.id
          GROUP BY bd.id, bd.name ORDER BY bd.sort_order ASC`
       ),
-      db.query(
-        `SELECT p.*, l.customer_name, d.name AS division_name, su.name AS sales_exec_name, du.name AS developer_name
-         FROM projects p
-         LEFT JOIN leads l ON l.id = p.lead_id
-         LEFT JOIN business_divisions d ON d.id = p.business_division_id
-         LEFT JOIN users su ON su.id = p.sales_executive_id
-         LEFT JOIN users du ON du.id = p.developer_id
-         ORDER BY p.confirmed_at DESC LIMIT 8`
-      ),
     ]);
 
     const src = Object.fromEntries(sourceRows.map((r) => [r.code, Number(r.total)]));
     const totalLeads = Number(totalLeadsRow.cnt);
-    const won = Number(wonRow.cnt);
+
+    // Enrich IT projects
+    const enrichedIt = allItProjects.map((r) => {
+      const dealAmt = Number(r.deal_amount || 0);
+      const paidAmt = Number(r.paid_amount || 0);
+      return enrichMaintenanceComputedFields({
+        ...r,
+        deal_amount: dealAmt,
+        paid_amount: paidAmt,
+        balance_amount: Math.max(0, dealAmt - paidAmt),
+      });
+    });
+
+    // Enrich Sales projects
+    const enrichedSales = allSalesProjects.map((p) => {
+      const dealAmt = Number(p.confirmed_amount || 0);
+      const paidAmt = Number(p.paid_amount || 0);
+      return {
+        ...p,
+        business_name: p.it_business_name || p.customer_name || p.project_name,
+        confirmed_amount: dealAmt,
+        paid_amount: paidAmt,
+        balance_amount: Math.max(0, dealAmt - paidAmt),
+      };
+    });
+
+    // Include unlinked IT projects in confirmed_clients_list so nothing created directly in Dev/Existing disappears
+    const unlinkedItConfirmed = enrichedIt
+      .filter((ip) => !ip.linked_project_id)
+      .map((ip) => ({
+        id: `it_${ip.id}`,
+        project_code: ip.project_code,
+        project_name: ip.project_title,
+        business_name: ip.business_name || ip.client_name,
+        customer_name: ip.business_name || ip.client_name,
+        phone_e164: ip.client_phone,
+        division_name: ip.division_name || 'IT Services',
+        sales_exec_name: ip.sales_owner_name || 'Direct Entry',
+        developer_name: ip.developer_name,
+        assigned_dev_name: ip.developer_name,
+        it_project_id: ip.id,
+        it_project_code: ip.project_code,
+        resolved_service_track: ip.service_track,
+        it_delivery_status: ip.delivery_status,
+        confirmed_amount: ip.deal_amount,
+        paid_amount: ip.paid_amount,
+        balance_amount: ip.balance_amount,
+        advance_payment_status: ip.payment_status,
+        confirmed_at: ip.confirmed_at || ip.created_at,
+      }));
+
+    const confirmedClientsList = [...enrichedSales, ...unlinkedItConfirmed];
+
+    const developersPendingList = enrichedIt.filter((p) =>
+      ['confirmed_pending_start', 'intake', 'in_development', 'testing_qa', 'client_review', 'on_hold'].includes(p.delivery_status)
+    );
+
+    const completedMaintenanceList = enrichedIt.filter((p) =>
+      ['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status) || Boolean(p.submitted_at)
+    );
+
+    // Manager Pending Money Deals: all confirmed deals whose payment isn't closed yet
+    const managerPendingFromIt = enrichedIt
+      .filter((p) => p.payment_status !== 'paid')
+      .map((p) => ({
+        kind: 'it',
+        id: p.id,
+        project_code: p.sales_project_code || p.project_code,
+        it_project_code: p.project_code,
+        business_name: p.business_name || p.client_name,
+        customer_name: p.business_name || p.client_name,
+        project_name: p.project_title,
+        service_track: p.service_track,
+        delivery_status: p.delivery_status,
+        submitted_for_closure: ['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status) || Boolean(p.submitted_at),
+        deal_amount: p.deal_amount,
+        paid_amount: p.paid_amount,
+        balance_amount: p.balance_amount,
+        payment_status: p.payment_status,
+        sales_owner_name: p.sales_owner_name,
+      }));
+
+    const managerPendingFromNonIt = enrichedSales
+      .filter((p) => !p.it_project_id && p.advance_payment_status !== 'paid')
+      .map((p) => ({
+        kind: 'non_it',
+        id: p.id,
+        project_code: p.project_code,
+        it_project_code: null,
+        business_name: p.business_name || p.customer_name || p.project_name,
+        customer_name: p.customer_name || p.project_name,
+        project_name: p.project_name,
+        service_track: p.service_track || null,
+        delivery_status: p.handover_status,
+        submitted_for_closure: true,
+        deal_amount: p.confirmed_amount,
+        paid_amount: p.paid_amount,
+        balance_amount: p.balance_amount,
+        payment_status: p.advance_payment_status,
+        sales_owner_name: p.sales_exec_name,
+      }));
+
+    const managerPendingDealsList = [...managerPendingFromIt, ...managerPendingFromNonIt].sort((a, b) => {
+      if (a.submitted_for_closure !== b.submitted_for_closure) return a.submitted_for_closure ? -1 : 1;
+      return b.balance_amount - a.balance_amount;
+    });
+
+    const wonCount = confirmedClientsList.length;
+    const totalConfirmedRevenue = confirmedClientsList.reduce((sum, p) => sum + Number(p.confirmed_amount || 0), 0);
+    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0);
+    const totalOfficeExpenses = Number(officeExpensesRow?.total || 0);
+    const managerPendingBalance = managerPendingDealsList.reduce((sum, d) => sum + Number(d.balance_amount || 0), 0);
 
     res.json({
       stats: {
@@ -70,18 +234,35 @@ router.get('/dashboard', async (req, res, next) => {
         instagram_leads: src.instagram_lead_ad || 0,
         google_leads: src.google_ads || 0,
         website_leads: src.website_form || 0,
-        interested_leads: Number(interestedRow.cnt),
-        confirmed_to_dev: Number(devRow.cnt),
-        dev_discussion_requests: Number(devRow.cnt),
-        projects_won: won,
+        interested_leads: interestedLeadsList.length,
+        confirmed_clients: confirmedClientsList.length,
+        confirmed_to_dev: enrichedIt.length,
+        dev_discussion_requests: enrichedIt.length,
+        developers_pending_projects: developersPendingList.length,
+        developers_pending_web: developersPendingList.filter((p) => p.service_track === 'web_developer').length,
+        developers_pending_app: developersPendingList.filter((p) => p.service_track === 'app_developer').length,
+        developers_pending_ai: developersPendingList.filter((p) => p.service_track === 'ai_agent_developer').length,
+        manager_pending_deals_count: managerPendingDealsList.length,
+        manager_pending_ready_to_close: managerPendingDealsList.filter((d) => d.submitted_for_closure).length,
+        manager_pending_balance_amount: managerPendingBalance,
+        completed_and_maintenance_count: completedMaintenanceList.length,
+        projects_won: wonCount,
         projects_lost: Number(lostRow.cnt),
         expected_revenue: Number(expectedRevRow.total),
-        confirmed_revenue: Number(confirmedRevRow.total),
+        confirmed_revenue: totalConfirmedRevenue,
+        collected_revenue: totalCollectedRevenue,
+        office_expenses: totalOfficeExpenses,
+        net_remaining_balance: totalCollectedRevenue - totalOfficeExpenses,
         marketing_expenses: Number(spendRow.total),
-        conversion_rate: totalLeads > 0 ? Number(((won / totalLeads) * 100).toFixed(2)) : 0,
+        conversion_rate: totalLeads > 0 ? Number(((wonCount / totalLeads) * 100).toFixed(2)) : 0,
       },
       division_breakdown: divisionBreakdown,
-      recent_projects: recentProjects,
+      recent_projects: confirmedClientsList.slice(0, 8),
+      interested_leads_list: interestedLeadsList,
+      confirmed_clients_list: confirmedClientsList,
+      developers_pending_list: developersPendingList,
+      manager_pending_deals_list: managerPendingDealsList,
+      completed_maintenance_list: completedMaintenanceList,
     });
   } catch (err) {
     next(err);
