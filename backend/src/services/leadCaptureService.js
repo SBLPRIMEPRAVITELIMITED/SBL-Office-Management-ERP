@@ -1,12 +1,14 @@
 import { withTransaction } from '../db/client.js';
 import { nowSql } from '../utils/crypto.js';
-import { TRACK_TO_SALES_ROLE, inferLeadServiceTrack } from '../utils/trackAccess.js';
+import { DSA_LOAN_TRACK, TRACK_TO_SALES_ROLE, inferLeadServiceTrack } from '../utils/trackAccess.js';
 import { logLeadActivity, notifyRole } from './auditLogger.js';
+import { createOrSyncDsaLoanCase, inferLoanType } from './dsaLoanService.js';
 
 const TRACK_LABELS = {
   web_developer: 'Web Developer',
   app_developer: 'App Developer',
   ai_agent_developer: 'AI Agent Automation',
+  dsa_loan: 'DSA Loan Services',
 };
 
 export function normalizePhone(rawPhone) {
@@ -48,6 +50,10 @@ export async function captureLead(data, externalTx = null) {
       divisionId = campaign.business_division_id;
     }
 
+    const divRow = divisionId
+      ? await tx.queryOne('SELECT code FROM business_divisions WHERE id = ?', [divisionId])
+      : null;
+
     const modelRow = data.business_model_id
       ? await tx.queryOne('SELECT code FROM business_models WHERE id = ?', [data.business_model_id])
       : null;
@@ -55,6 +61,7 @@ export async function captureLead(data, externalTx = null) {
     const serviceTrack = inferLeadServiceTrack({
       explicitTrack: data.service_track,
       campaignTrack: campaign?.service_track,
+      divisionCode: data.division_code || divRow?.code,
       modelCode: modelRow?.code,
       requirementsSummary: data.requirements_summary || campaign?.name || null,
     });
@@ -117,6 +124,23 @@ export async function captureLead(data, externalTx = null) {
         tx
       );
       const updated = await tx.queryOne('SELECT * FROM leads WHERE id = ?', [existing.id]);
+      if ((updated?.service_track === DSA_LOAN_TRACK || serviceTrack === DSA_LOAN_TRACK) && updated) {
+        await createOrSyncDsaLoanCase(
+          tx,
+          {
+            linked_lead_id: updated.id,
+            customer_name: updated.customer_name,
+            customer_phone: updated.phone_e164 || updated.phone_raw,
+            customer_email: updated.email,
+            loan_type: data.loan_type || inferLoanType(data.requirements_summary || updated.requirements_summary),
+            requested_amount: data.expected_budget_amount ?? updated.expected_budget_amount ?? 0,
+            bank_nbfc_partner: data.bank_nbfc_partner || null,
+            source_channel: sourceCode,
+            requirements_notes: data.requirements_summary || updated.requirements_summary,
+          },
+          null
+        );
+      }
       return { lead: updated, created: false };
     }
 
@@ -206,9 +230,36 @@ export async function captureLead(data, externalTx = null) {
       if (TRACK_TO_SALES_ROLE[serviceTrack]) {
         await notifyRole(TRACK_TO_SALES_ROLE[serviceTrack], routePayload, tx);
       }
+      if (serviceTrack === DSA_LOAN_TRACK) {
+        await notifyRole(
+          'dsa_loan_officer',
+          {
+            ...routePayload,
+            actionUrl: '/dsa-loans',
+          },
+          tx
+        );
+      }
     }
 
     const lead = await tx.queryOne('SELECT * FROM leads WHERE id = ?', [leadId]);
+    if (serviceTrack === DSA_LOAN_TRACK && lead) {
+      await createOrSyncDsaLoanCase(
+        tx,
+        {
+          linked_lead_id: lead.id,
+          customer_name: lead.customer_name,
+          customer_phone: lead.phone_e164 || lead.phone_raw,
+          customer_email: lead.email,
+          loan_type: data.loan_type || inferLoanType(lead.requirements_summary),
+          requested_amount: data.expected_budget_amount ?? lead.expected_budget_amount ?? 0,
+          bank_nbfc_partner: data.bank_nbfc_partner || null,
+          source_channel: sourceCode,
+          requirements_notes: lead.requirements_summary,
+        },
+        null
+      );
+    }
     return { lead, created: true };
   };
   return externalTx ? runner(externalTx) : withTransaction(runner);

@@ -1469,4 +1469,100 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(okFinalize.status, 200);
     assert.equal(okFinalize.json.it_project.service_track, 'web_developer');
   });
+
+  it('supports Zippy DSA Loan Services across Home summary, Marketing/Sales auto-routing, bank disbursement & Accountant commission revenue', async () => {
+    const dsaCookie = await loginAs('dsa.loans@zippyenterprises.in');
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const salesMgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    const acctCookie = await loginAs('accountant@zippyenterprises.in');
+    const webDevCookie = await loginAs('web.dev@zippyenterprises.in');
+
+    // RBAC: DSA Loan Officer accesses DSA Loans & Home; Developers are blocked from DSA Loans
+    assert.equal((await req('/api/v1/dsa-loans/dashboard', { cookie: dsaCookie })).status, 200);
+    assert.equal((await req('/api/v1/home/summary', { cookie: dsaCookie })).status, 200);
+    assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: dsaCookie })).status, 403);
+    assert.equal((await req('/api/v1/ceo/dashboard', { cookie: dsaCookie })).status, 403);
+    assert.equal((await req('/api/v1/dsa-loans/dashboard', { cookie: webDevCookie })).status, 403);
+
+    // 1. Digital Marketing captures a DSA Loan Ad Lead -> auto-routes to Sales AND auto-creates DSA Loan case
+    const adLoanRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Suresh Reddy',
+        phone: '+919700112233',
+        email: 'suresh.loan@example.com',
+        platform: 'facebook',
+        service_track: 'dsa_loan',
+        loan_type: 'home_loan',
+        bank_nbfc_partner: 'HDFC Bank',
+        expected_budget_amount: 3500000,
+        requirements_summary: 'Home loan requirement for 3BHK flat in Kondapur',
+        trigger_10min_sla: true,
+      },
+    });
+    assert.equal(adLoanRes.status, 201);
+    assert.equal(adLoanRes.json.service_track, 'dsa_loan');
+
+    const salesDsa = await req('/api/v1/sales/dashboard?track=dsa_loan', { cookie: salesMgrCookie });
+    assert.equal(salesDsa.status, 200);
+    assert.ok(salesDsa.json.role_counts.dsa_loan >= 1);
+    assert.ok(salesDsa.json.pipeline_leads.some((l) => l.customer_name === 'Suresh Reddy'));
+
+    const dsaDashAfterAd = await req('/api/v1/dsa-loans/dashboard?loan_type=home_loan', { cookie: dsaCookie });
+    assert.equal(dsaDashAfterAd.status, 200);
+    assert.ok(dsaDashAfterAd.json.cases.some((c) => c.customer_name === 'Suresh Reddy' && c.bank_nbfc_partner === 'HDFC Bank'));
+
+    // 2. Direct DSA Loan case creation -> Bank disbursement -> Commission received syncs to Accountant
+    const createRes = await req('/api/v1/dsa-loans/cases', {
+      method: 'POST',
+      cookie: dsaCookie,
+      body: {
+        customer_name: 'Sri Lakshmi Traders',
+        customer_phone: '+919700445566',
+        city_location: 'Hyderabad',
+        loan_type: 'business_loan',
+        requested_amount: 1500000,
+        monthly_income: 220000,
+        cibil_score: 775,
+        employment_type: 'business_owner',
+        bank_nbfc_partner: 'ICICI Bank',
+        case_status: 'logged_in_bank',
+        also_create_crm_lead: false,
+      },
+    });
+    assert.equal(createRes.status, 201);
+    const caseId = createRes.json.loan_case.id;
+
+    const patchRes = await req(`/api/v1/dsa-loans/cases/${caseId}`, {
+      method: 'PATCH',
+      cookie: dsaCookie,
+      body: {
+        case_status: 'disbursed',
+        sanctioned_amount: 1400000,
+        disbursed_amount: 1400000,
+        interest_rate: 11.25,
+        tenure_months: 48,
+        dsa_commission_pct: 1.5,
+        commission_status: 'received',
+        activity_note: 'Disbursed via ICICI Bank & commission settled',
+      },
+    });
+    assert.equal(patchRes.status, 200);
+    assert.equal(patchRes.json.loan_case.case_status, 'disbursed');
+    assert.equal(Number(patchRes.json.loan_case.dsa_commission_amount), 21000);
+
+    // Verify Accountant Revenue automatically includes DSA Loan Commission under dsa_loan
+    const acctDsa = await req('/api/v1/accountant/dashboard?track=dsa_loan', { cookie: acctCookie });
+    assert.equal(acctDsa.status, 200);
+    assert.ok(acctDsa.json.clients_revenue.role_revenue.dsa_loan >= 21000);
+    assert.ok(acctDsa.json.clients_revenue.deals.some((d) => d.client_display_name === 'Sri Lakshmi Traders' && d.total_paid_amount === 21000));
+
+    // Verify Home Summary exposes DSA Loan metrics
+    const homeRes = await req('/api/v1/home/summary', { cookie: dsaCookie });
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.json.summary.dsa_loans.total >= 2);
+    assert.ok(homeRes.json.summary.dsa_loans.disbursed >= 1);
+    assert.ok(homeRes.json.summary.dsa_loans.commission_earned >= 21000);
+  });
 });

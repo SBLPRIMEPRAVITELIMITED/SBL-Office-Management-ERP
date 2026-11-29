@@ -30,6 +30,7 @@ router.get('/dashboard', async (req, res, next) => {
       collectedPaymentsRow,
       officeExpensesRow,
       divisionBreakdown,
+      dsaCasesAll,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
@@ -108,6 +109,7 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN leads l ON l.business_division_id = bd.id
          GROUP BY bd.id, bd.name ORDER BY bd.sort_order ASC`
       ),
+      db.query('SELECT id, case_status, disbursed_amount, dsa_commission_amount, commission_status FROM dsa_loan_cases'),
     ]);
 
     const src = Object.fromEntries(sourceRows.map((r) => [r.code, Number(r.total)]));
@@ -220,8 +222,11 @@ router.get('/dashboard', async (req, res, next) => {
     });
 
     const wonCount = confirmedClientsList.length;
+    const dsaCommissionRevenue = dsaCasesAll
+      .filter((c) => c.commission_status === 'received')
+      .reduce((sum, c) => sum + Number(c.dsa_commission_amount || 0), 0);
     const totalConfirmedRevenue = confirmedClientsList.reduce((sum, p) => sum + Number(p.confirmed_amount || 0), 0);
-    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0);
+    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0) + dsaCommissionRevenue;
     const totalOfficeExpenses = Number(officeExpensesRow?.total || 0);
     const managerPendingBalance = managerPendingDealsList.reduce((sum, d) => sum + Number(d.balance_amount || 0), 0);
 
@@ -246,6 +251,11 @@ router.get('/dashboard', async (req, res, next) => {
         manager_pending_ready_to_close: managerPendingDealsList.filter((d) => d.submitted_for_closure).length,
         manager_pending_balance_amount: managerPendingBalance,
         completed_and_maintenance_count: completedMaintenanceList.length,
+        dsa_loans_total: dsaCasesAll.length,
+        dsa_loans_active: dsaCasesAll.filter((c) => ['new_enquiry', 'docs_pending', 'logged_in_bank'].includes(c.case_status)).length,
+        dsa_loans_disbursed: dsaCasesAll.filter((c) => ['disbursed', 'closed'].includes(c.case_status)).length,
+        dsa_loans_disbursed_amount: dsaCasesAll.reduce((sum, c) => sum + Number(c.disbursed_amount || 0), 0),
+        dsa_commission_received: dsaCommissionRevenue,
         projects_won: wonCount,
         projects_lost: Number(lostRow.cnt),
         expected_revenue: Number(expectedRevRow.total),

@@ -652,6 +652,57 @@ const TABLES_DDL = [
     FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (recorded_by_user_id) REFERENCES users(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS dsa_loan_cases (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    case_code VARCHAR(40) NOT NULL UNIQUE,
+    linked_lead_id BIGINT UNSIGNED NULL,
+    customer_name VARCHAR(160) NOT NULL,
+    customer_phone VARCHAR(40) NOT NULL,
+    customer_email VARCHAR(190) NULL,
+    business_or_employer_name VARCHAR(200) NULL,
+    city_location VARCHAR(120) NULL,
+    loan_type VARCHAR(50) NOT NULL DEFAULT 'personal_loan',
+    requested_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    sanctioned_amount DECIMAL(14,2) NULL,
+    disbursed_amount DECIMAL(14,2) NULL,
+    monthly_income DECIMAL(14,2) NULL,
+    cibil_score INT UNSIGNED NULL,
+    employment_type VARCHAR(40) NULL,
+    bank_nbfc_partner VARCHAR(150) NULL,
+    interest_rate DECIMAL(5,2) NULL,
+    tenure_months INT UNSIGNED NULL,
+    dsa_commission_pct DECIMAL(5,2) NULL,
+    dsa_commission_amount DECIMAL(14,2) NULL,
+    commission_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    case_status VARCHAR(40) NOT NULL DEFAULT 'new_enquiry',
+    assigned_handler_id BIGINT UNSIGNED NULL,
+    source_channel VARCHAR(60) NULL,
+    requirements_notes TEXT NULL,
+    internal_notes TEXT NULL,
+    logged_in_at DATETIME NULL,
+    sanctioned_at DATETIME NULL,
+    disbursed_at DATETIME NULL,
+    commission_received_at DATETIME NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (linked_lead_id) REFERENCES leads(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_handler_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS dsa_loan_activities (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    dsa_loan_case_id BIGINT UNSIGNED NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    activity_type VARCHAR(50) NOT NULL DEFAULT 'update',
+    title VARCHAR(200) NOT NULL,
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (dsa_loan_case_id) REFERENCES dsa_loan_cases(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef = mysqlColDef) {

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_LIST, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function SalesDashboardPage() {
@@ -16,7 +16,7 @@ export default function SalesDashboardPage() {
     can_see_all_tracks: salesScope === null,
     allowed_tracks: salesScope || TRACK_LIST.map((t) => t.key),
     pipeline_leads: [],
-    role_counts: { all: 0, web_developer: 0, app_developer: 0, ai_agent_developer: 0, unassigned: 0 },
+    role_counts: { all: 0, web_developer: 0, app_developer: 0, ai_agent_developer: 0, dsa_loan: 0, unassigned: 0 },
     overdue_escalations: [],
     projects: [],
   });
@@ -71,7 +71,7 @@ export default function SalesDashboardPage() {
       {/* Role-Based Ad Lead Cards */}
       {canSeeAll ? (
         <div className="row g-3 mb-4">
-          <div className="col-6 col-lg-3">
+          <div className="col-6 col-md-4 col-xl">
             <button
               type="button"
               onClick={() => selectTrack('')}
@@ -85,10 +85,10 @@ export default function SalesDashboardPage() {
               <div className="text-secondary" style={{ fontSize: '.74rem' }}>All Incoming &amp; Active Leads</div>
             </button>
           </div>
-          {TRACK_LIST.map((t) => {
+          {SERVICE_TRACK_LIST.map((t) => {
             const isSelected = trackFilter === t.key;
             return (
-              <div className="col-6 col-lg-3" key={t.key}>
+              <div className="col-6 col-md-4 col-xl" key={t.key}>
                 <button
                   type="button"
                   onClick={() => selectTrack(t.key)}
@@ -102,7 +102,9 @@ export default function SalesDashboardPage() {
                     {isSelected && <i className={`bi bi-check-circle-fill text-${t.color}`} />}
                   </div>
                   <div className={`fs-4 fw-bold text-${t.color}`}>{rc[t.key] || 0}</div>
-                  <div className="text-secondary text-truncate" style={{ fontSize: '.74rem' }}>Ad Leads for {t.shortLabel}</div>
+                  <div className="text-secondary text-truncate" style={{ fontSize: '.74rem' }}>
+                    {t.key === 'dsa_loan' ? 'DSA Loan Enquiries' : `Ad Leads for ${t.shortLabel}`}
+                  </div>
                 </button>
               </div>
             );
@@ -167,8 +169,8 @@ export default function SalesDashboardPage() {
                 <tr><td colSpan={8} className="text-center text-secondary py-4">No leads match the selected project role yet.</td></tr>
               ) : (
                 data.pipeline_leads.map((l) => {
-                  const tm = l.confirmed_service_track ? TRACK_META[l.confirmed_service_track] : null;
-                  const roleMeta = l.resolved_service_track ? TRACK_META[l.resolved_service_track] : null;
+                  const tm = l.confirmed_service_track ? ALL_TRACK_META[l.confirmed_service_track] : null;
+                  const roleMeta = l.resolved_service_track ? ALL_TRACK_META[l.resolved_service_track] : null;
                   const dbadge = l.it_delivery_status ? DELIVERY_BADGE[l.it_delivery_status] : null;
                   return (
                     <tr key={l.id}>
@@ -218,9 +220,16 @@ export default function SalesDashboardPage() {
                       </td>
                       <td><span className="badge bg-primary-subtle text-primary">{String(l.lead_status).replace(/_/g, ' ').toUpperCase()}</span></td>
                       <td className="text-end">
-                        <Link to={`/sales/leads/${l.id}`} className="btn btn-sm btn-success">
-                          {l.lead_status === 'project_won' ? 'View / Update' : 'Requirements & Confirm'}
-                        </Link>
+                        <div className="d-inline-flex gap-1">
+                          {l.resolved_service_track === 'dsa_loan' && (
+                            <Link to="/dsa-loans" className="btn btn-sm btn-outline-primary">
+                              DSA Loans
+                            </Link>
+                          )}
+                          <Link to={`/sales/leads/${l.id}`} className="btn btn-sm btn-success">
+                            {l.lead_status === 'project_won' ? 'View / Update' : 'Requirements & Confirm'}
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );

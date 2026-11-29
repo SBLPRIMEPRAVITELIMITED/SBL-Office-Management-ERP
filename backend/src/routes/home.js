@@ -44,6 +44,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       existingClientsAll,
       allLeadsForTrackSummary,
       officeExpensesRow,
+      dsaLoansAll,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -85,10 +86,17 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
          LEFT JOIN projects p ON p.lead_id = l.id`
       ),
       db.queryOne('SELECT COALESCE(SUM(amount), 0) AS total FROM office_expenses'),
+      db.query(
+        `SELECT id, case_status, disbursed_amount, dsa_commission_amount, commission_status
+         FROM dsa_loan_cases`
+      ),
     ]);
 
     const totalRevenueRow = await db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'");
-    const totalCollectedRev = Number(totalRevenueRow?.total || 0);
+    const dsaCommissionRev = dsaLoansAll
+      .filter((c) => c.commission_status === 'received')
+      .reduce((sum, c) => sum + Number(c.dsa_commission_amount || 0), 0);
+    const totalCollectedRev = Number(totalRevenueRow?.total || 0) + dsaCommissionRev;
     const totalOfficeExp = Number(officeExpensesRow?.total || 0);
 
     const enrichedExisting = existingClientsAll.map(enrichMaintenanceComputedFields);
@@ -142,6 +150,16 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           web_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'web_developer').length,
           app_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'app_developer').length,
           ai_agent_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length,
+          dsa_loan_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'dsa_loan').length,
+        },
+        dsa_loans: {
+          total: dsaLoansAll.length,
+          active: dsaLoansAll.filter((c) => ['new_enquiry', 'docs_pending', 'logged_in_bank'].includes(c.case_status)).length,
+          sanctioned: dsaLoansAll.filter((c) => c.case_status === 'sanctioned').length,
+          disbursed: dsaLoansAll.filter((c) => ['disbursed', 'closed'].includes(c.case_status)).length,
+          total_disbursed_amount: dsaLoansAll.reduce((sum, c) => sum + Number(c.disbursed_amount || 0), 0),
+          commission_earned: dsaCommissionRev,
+          loan_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'dsa_loan').length,
         },
         sales: (() => {
           const allowedSalesTracks = getAllowedSalesTracksForUser(req.user);
@@ -158,6 +176,9 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           const aiCnt = trackAllowed('ai_agent_developer')
             ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length
             : 0;
+          const dsaCnt = allowedSalesTracks === null
+            ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'dsa_loan').length
+            : 0;
           return {
             pipeline_leads:
               allowedSalesTracks === null
@@ -166,10 +187,12 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
             web_leads: webCnt,
             app_leads: appCnt,
             ai_agent_leads: aiCnt,
+            dsa_loan_leads: dsaCnt,
           };
         })(),
         accountant: {
           client_revenue: totalCollectedRev,
+          dsa_commission: dsaCommissionRev,
           office_expenses: totalOfficeExp,
           net_remaining: totalCollectedRev - totalOfficeExp,
         },

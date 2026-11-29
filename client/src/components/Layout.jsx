@@ -42,6 +42,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
     return singleSalesTrack ? `/sales?track=${singleSalesTrack}` : '/sales';
   }
   if (pathname.startsWith('/telecaller/leads/')) return '/telecaller';
+  if (pathname.startsWith('/dsa-loans')) return '/home';
   if (/^\/leads\/[^/]+/.test(pathname)) return '/leads';
   if (pathname.startsWith('/integrations')) return '/marketing';
   if (pathname.startsWith('/developer/assignments/')) return '/it-developers';
@@ -88,6 +89,7 @@ export default function Layout({
   const inDevelopersArea = pathname.startsWith('/it-developers');
   const inManagerArea = pathname.startsWith('/manager');
   const inExistingClientsArea = pathname.startsWith('/existing-clients');
+  const inDsaLoansArea = pathname.startsWith('/dsa-loans');
   const inAccountantArea = pathname.startsWith('/accountant') || pathname.startsWith('/finance');
   const inAdminArea = pathname.startsWith('/ceo');
   const inMarketingArea =
@@ -106,6 +108,16 @@ export default function Layout({
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
+  const canDsaLoans = inDsaLoansArea && hasAnyRole([
+    'dsa_loan_officer',
+    'sales_manager',
+    'sales_executive',
+    'sales_telecaller',
+    'manager',
+    'finance_employee',
+    'digital_marketing_manager',
+    'accountant',
+  ]);
   const canAccountant = inAccountantArea && hasAnyRole(['accountant', 'finance_employee']);
   const canAdmin = inAdminArea && Boolean(user?.isCeo);
 
@@ -243,6 +255,15 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Ad Leads
                   </Link>
                 )}
+                {hasAnyRole(['sales_manager', 'sales_executive']) && (
+                  <Link
+                    to="/sales?track=dsa_loan"
+                    className={`zippy-nav-link ${pathname === '/sales' && activeTrack === 'dsa_loan' ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-bank2" /> DSA Loan Leads
+                  </Link>
+                )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (
                   <NavLink
                     to={singleSalesTrack ? `/sales/confirm-clients?track=${singleSalesTrack}` : '/sales/confirm-clients'}
@@ -365,6 +386,42 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Automation
                   </Link>
                 )}
+              </nav>
+            </>
+          )}
+
+          {canDsaLoans && (
+            <>
+              <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>DSA Loan Services</div>
+              <nav className="d-flex flex-column gap-1 mb-3">
+                <Link
+                  to="/dsa-loans"
+                  className={`zippy-nav-link ${pathname === '/dsa-loans' && !activeSearchParams.get('status') && !activeSearchParams.get('loan_type') ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-bank2" /> All Loan Cases
+                </Link>
+                <Link
+                  to="/dsa-loans?status=logged_in_bank"
+                  className={`zippy-nav-link ${activeSearchParams.get('status') === 'logged_in_bank' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-building-check" /> Bank Logins
+                </Link>
+                <Link
+                  to="/dsa-loans?status=sanctioned"
+                  className={`zippy-nav-link ${activeSearchParams.get('status') === 'sanctioned' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-patch-check" /> Sanctioned
+                </Link>
+                <Link
+                  to="/dsa-loans?status=disbursed"
+                  className={`zippy-nav-link ${activeSearchParams.get('status') === 'disbursed' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-cash-coin" /> Disbursed
+                </Link>
               </nav>
             </>
           )}

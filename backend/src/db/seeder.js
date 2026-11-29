@@ -20,26 +20,28 @@ const PERMISSIONS = [
   ['existing_clients.manage', 'existing_clients', 'View & Manage Existing Clients & Maintenance'],
   ['accountant.dashboard', 'accountant', 'Manage Zippy Office Expenses, Client Revenue & Net Remaining Balance'],
   ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
+  ['dsa_loans.manage', 'dsa_loans', 'Manage Zippy DSA Loan Services, Bank Logins & Commissions'],
 ];
 
 const ROLES = [
   ['ceo', 'CEO / Super Admin', 'Full executive control across all departments, divisions, integrations and reports.', '/ceo', PERMISSIONS.map((p) => p[0])],
-  ['digital_marketing_manager', 'Digital Marketing Manager', 'Manages Meta, Google Ads, marketing team assignments and campaign ROI.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'integrations.manage', 'leads.view']],
+  ['digital_marketing_manager', 'Digital Marketing Manager', 'Manages Meta, Google Ads, marketing team assignments and campaign ROI.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'integrations.manage', 'leads.view', 'dsa_loans.manage']],
   ['digital_marketing_employee', 'Digital Marketing Employee', 'Executes assigned Facebook, Instagram and Google Ads campaigns.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'leads.view']],
-  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers, sales pipeline and deal closure.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'leads.create']],
-  ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create']],
-  ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create']],
+  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers, sales pipeline, DSA loans and deal closure.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'leads.create', 'dsa_loans.manage']],
+  ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create', 'dsa_loans.manage']],
+  ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create', 'dsa_loans.manage']],
   ['web_sales', 'Web Sales Executive', 'Handles Web Development sales leads, pricing, and client confirmations.', '/sales?track=web_developer', ['sales.dashboard', 'leads.view', 'leads.create']],
   ['app_sales', 'App Sales Executive', 'Handles Mobile App Development sales leads, pricing, and client confirmations.', '/sales?track=app_developer', ['sales.dashboard', 'leads.view', 'leads.create']],
   ['ai_agent_sales', 'AI Agent Sales Executive', 'Handles AI Agent Automation sales leads, pricing, and client confirmations.', '/sales?track=ai_agent_developer', ['sales.dashboard', 'leads.view', 'leads.create']],
-  ['manager', 'Manager', 'Reviews developer-submitted client projects, verifies deliverables and closes deal money.', '/manager', ['manager.dashboard', 'existing_clients.manage']],
+  ['dsa_loan_officer', 'DSA Loan Officer', 'Manages Zippy DSA Loan enquiries, bank/NBFC submissions, sanctions, disbursements & commissions.', '/dsa-loans', ['dsa_loans.manage']],
+  ['manager', 'Manager', 'Reviews developer-submitted client projects, verifies deliverables and closes deal money.', '/manager', ['manager.dashboard', 'existing_clients.manage', 'dsa_loans.manage']],
   ['maintenance_manager', 'Existing Clients & Maintenance', 'Manages completed client websites, mobile apps, AI agent automations, AMC renewals & support tickets.', '/existing-clients', ['existing_clients.manage']],
   ['developer', 'Developer', 'Reviews sales-confirmed clients, starts assigned projects, submits deliverables and manages maintenance.', '/it-developers', ['developer.dashboard', 'it_developers.manage', 'existing_clients.manage']],
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage', 'existing_clients.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage', 'existing_clients.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage', 'existing_clients.manage']],
-  ['accountant', 'Accountant', 'Manages Zippy Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard']],
-  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view']],
+  ['accountant', 'Accountant', 'Manages Zippy Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'dsa_loans.manage']],
+  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'dsa_loans.manage']],
 ];
 
 const DIVISIONS = [
@@ -155,6 +157,7 @@ const STAFF = [
   ['Maintenance Manager', 'maintenance@zippyenterprises.in', '+919000000013', 'maintenance_manager', 'ZIP-EMP-013', 'Support & Maintenance', 'Existing Clients Maintenance Lead', 0, 0, 'Zippy@2026!'],
   ['Company Accountant', 'accountant@zippyenterprises.in', '+919000000014', 'accountant', 'ZIP-EMP-014', 'Accounts & Finance', 'Company Accountant', 0, 0, 'Zippy@2026!'],
   ['Finance Officer', 'finance@zippyenterprises.in', '+919000000008', 'finance_employee', 'ZIP-EMP-008', 'Finance', 'Accounts & Finance Executive', 0, 0, 'Zippy@2026!'],
+  ['DSA Loan Specialist', 'dsa.loans@zippyenterprises.in', '+919000000018', 'dsa_loan_officer', 'ZIP-EMP-018', 'DSA Loan Services', 'Senior DSA Loan Officer', 0, 0, 'Zippy@2026!'],
 ];
 
 export async function runSeeders() {
