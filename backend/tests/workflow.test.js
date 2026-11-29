@@ -781,5 +781,82 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.ok(homeRes.json.summary.existing_clients.websites >= 1);
     assert.ok(homeRes.json.summary.existing_clients.apps >= 1);
     assert.ok(homeRes.json.summary.existing_clients.ai_agents >= 1);
+
+    // Manager closes a standalone Sales deal WITH Maintenance AMC -> auto-appears in Existing Clients & Maintenance AND Projects
+    const salesMgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    const divRow = await (await import('../src/db/client.js')).getDb().then((d) =>
+      d.queryOne("SELECT id FROM business_divisions WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 1")
+    );
+    const { captureLead } = await import('../src/services/leadCaptureService.js');
+    const { finalizeSalesLead } = await import('../src/services/salesFinalizationService.js');
+    const dbInst = await (await import('../src/db/client.js')).getDb();
+    const { lead: autoLead } = await captureLead(
+      {
+        customer_name: 'Narmada Agro Foods',
+        phone: '+919701234567',
+        email: 'ops@narmadaagro.example.com',
+        business_division_id: divRow.id,
+        source_code: 'manual',
+        requirements_summary: 'B2B dealer portal + AMC support',
+        lead_status: 'negotiation',
+      },
+      dbInst
+    );
+    const finalized = await finalizeSalesLead(
+      autoLead.id,
+      await dbInst.queryOne('SELECT * FROM users WHERE email = ?', ['sales.manager@zippyenterprises.in']),
+      {
+        project_name: 'Narmada Dealer Web Portal',
+        final_amount: 85000,
+        final_sales_status: 'project_won',
+        advance_payment_status: 'partial',
+        advance_amount: 35000,
+      }
+    );
+
+    const managerCookie = await loginAs('manager@zippyenterprises.in');
+    const closedFromMgr = await req(`/api/v1/manager/sales-projects/${finalized.project.id}/close-deal`, {
+      method: 'POST',
+      cookie: managerCookie,
+      body: {
+        payment_amount: 50000,
+        payment_type: 'final',
+        payment_method: 'UPI / NEFT',
+        reference_number: 'UTR-AUTO-SYNC-01',
+        mark_fully_closed: true,
+        service_track: 'web_developer',
+        maintenance_plan: 'annual',
+        maintenance_status: 'active',
+        maintenance_amount: 15000,
+        maintenance_start_date: today.toISOString().slice(0, 10),
+        maintenance_renewal_date: futureDate,
+      },
+    });
+    assert.equal(closedFromMgr.status, 200);
+    assert.equal(closedFromMgr.json.advance_payment_status, 'paid');
+    assert.ok(closedFromMgr.json.existing_client_url);
+    assert.equal(closedFromMgr.json.it_project.delivery_status, 'maintenance_active');
+    assert.equal(Number(closedFromMgr.json.it_project.maintenance_amount), 15000);
+
+    // Automatically appears in Existing Clients & Maintenance
+    const syncedMaint = await req('/api/v1/existing-clients/dashboard?search=Narmada', { cookie: maintCookie });
+    assert.equal(syncedMaint.status, 200);
+    assert.equal(syncedMaint.json.projects.length, 1);
+    assert.equal(syncedMaint.json.projects[0].client_name, 'Narmada Agro Foods');
+    assert.equal(Number(syncedMaint.json.projects[0].maintenance_amount), 15000);
+    assert.equal(syncedMaint.json.projects[0].maintenance_expiry_state, 'active');
+
+    // Automatically updates Projects (/sales/confirm-clients) with PAID + AMC ACTIVE
+    const salesProjectsAfter = await req('/api/v1/sales/confirm-clients', { cookie: salesMgrCookie });
+    assert.equal(salesProjectsAfter.status, 200);
+    const narmadaProject = salesProjectsAfter.json.projects.find((p) => p.project_name === 'Narmada Dealer Web Portal');
+    assert.ok(narmadaProject);
+    assert.equal(narmadaProject.advance_payment_status, 'paid');
+    assert.equal(narmadaProject.it_delivery_status, 'maintenance_active');
+    assert.equal(narmadaProject.it_maintenance_status, 'active');
+
+    // Maintenance Manager received auto-sync alert
+    const maintMe = await req('/api/v1/auth/me', { cookie: maintCookie });
+    assert.ok(maintMe.json.notifications.some((n) => n.category === 'existing_client_synced'));
   });
 });

@@ -4,20 +4,62 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 import { logLeadActivity, notifyRole, notifyUser } from '../services/auditLogger.js';
 import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
+import {
+  VALID_MAINTENANCE_PLANS,
+  VALID_MAINTENANCE_STATUSES,
+  VALID_TRACKS,
+  addMonthsIso,
+  enrichMaintenanceComputedFields,
+  generateItProjectCode,
+  normalizeDateStr,
+  parseNullableNumber,
+} from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('manager', 'sales_manager', 'finance_employee'));
 
+const PLAN_MONTHS = {
+  monthly: 1,
+  quarterly: 3,
+  annual: 12,
+};
+
 async function recordClosurePaymentAndFinalize(
   tx,
-  { project, itProject = null, actor, paymentAmount, confirmedAmountOverride = null, paymentMethod, paymentType, referenceNumber, notes, markFullyClosed = true }
+  {
+    project,
+    itProject = null,
+    actor,
+    paymentAmount,
+    confirmedAmountOverride = null,
+    paymentMethod,
+    paymentType,
+    referenceNumber,
+    notes,
+    markFullyClosed = true,
+    serviceTrack = null,
+    maintenancePlan = null,
+    maintenanceStatus = null,
+    maintenanceAmount = undefined,
+    maintenanceStartDate = undefined,
+    maintenanceRenewalDate = undefined,
+    maintenanceNotes = undefined,
+  }
 ) {
   const now = nowSql();
-  const targetConfirmed = confirmedAmountOverride !== null && confirmedAmountOverride !== undefined && confirmedAmountOverride !== ''
+  const todayIso = now.slice(0, 10);
+  const safePaymentType = paymentType || 'final';
+  const hasExplicitConfirmed =
+    confirmedAmountOverride !== null &&
+    confirmedAmountOverride !== undefined &&
+    confirmedAmountOverride !== '' &&
+    safePaymentType !== 'maintenance';
+
+  const targetConfirmed = hasExplicitConfirmed
     ? Number(confirmedAmountOverride)
     : Number(project.confirmed_amount || 0);
 
-  if (confirmedAmountOverride !== null && confirmedAmountOverride !== undefined && confirmedAmountOverride !== '') {
+  if (hasExplicitConfirmed) {
     await tx.execute('UPDATE projects SET confirmed_amount = ? WHERE id = ?', [targetConfirmed, project.id]);
   }
 
@@ -31,12 +73,12 @@ async function recordClosurePaymentAndFinalize(
         project.id,
         project.lead_id,
         actor.id,
-        paymentType || 'final',
+        safePaymentType,
         payAmt,
         paymentMethod || 'UPI / NEFT',
         referenceNumber || null,
         now,
-        notes || 'Deal closed from Manager Dashboard',
+        notes || (safePaymentType === 'maintenance' ? 'Maintenance / AMC collected from Manager Dashboard' : 'Deal closed from Manager Dashboard'),
       ]
     );
   }
@@ -47,36 +89,175 @@ async function recordClosurePaymentAndFinalize(
   );
   const totalPaid = Number(paidRow?.total || 0);
   const isClosedPaid = Boolean(markFullyClosed) || (targetConfirmed > 0 && totalPaid >= targetConfirmed);
-  const nextPayStatus = isClosedPaid ? 'paid' : totalPaid > 0 ? 'partial' : project.advance_payment_status;
+  const nextPayStatus = isClosedPaid
+    ? 'paid'
+    : totalPaid > 0
+      ? (project.advance_payment_status === 'paid' ? 'paid' : 'partial')
+      : project.advance_payment_status;
+
+  // Determine maintenance configuration
+  const requestedPlan = maintenancePlan && VALID_MAINTENANCE_PLANS.includes(maintenancePlan) ? maintenancePlan : null;
+  let nextMaintPlan = requestedPlan || itProject?.maintenance_plan || 'none';
+  if (safePaymentType === 'maintenance' && nextMaintPlan === 'none') {
+    nextMaintPlan = 'annual';
+  }
+
+  const requestedStatus = maintenanceStatus && VALID_MAINTENANCE_STATUSES.includes(maintenanceStatus)
+    ? maintenanceStatus
+    : null;
+  const wantsMaintenance =
+    safePaymentType === 'maintenance' ||
+    requestedStatus === 'active' ||
+    (requestedPlan && requestedPlan !== 'none') ||
+    itProject?.maintenance_status === 'active';
+
+  const nextMaintStatus = requestedStatus
+    || (wantsMaintenance ? 'active' : itProject?.maintenance_status || (nextMaintPlan !== 'none' ? 'active' : 'inactive'));
+
+  const parsedMaintAmt = parseNullableNumber(maintenanceAmount);
+  const nextMaintAmount =
+    parsedMaintAmt !== null
+      ? parsedMaintAmt
+      : itProject?.maintenance_amount !== null && itProject?.maintenance_amount !== undefined
+        ? Number(itProject.maintenance_amount)
+        : safePaymentType === 'maintenance' && payAmt > 0
+          ? payAmt
+          : null;
+
+  let nextMaintStart =
+    maintenanceStartDate !== undefined
+      ? (normalizeDateStr(maintenanceStartDate) || null)
+      : normalizeDateStr(itProject?.maintenance_start_date);
+  let nextMaintRenewal =
+    maintenanceRenewalDate !== undefined
+      ? (normalizeDateStr(maintenanceRenewalDate) || null)
+      : normalizeDateStr(itProject?.maintenance_renewal_date);
+
+  if (nextMaintStatus === 'active') {
+    if (!nextMaintStart) nextMaintStart = todayIso;
+    if (!nextMaintRenewal) {
+      const monthsToAdd = PLAN_MONTHS[nextMaintPlan] || (safePaymentType === 'maintenance' ? 12 : 0);
+      if (monthsToAdd > 0) {
+        nextMaintRenewal = addMonthsIso(nextMaintStart, monthsToAdd);
+      }
+    }
+  }
+
+  const nextMaintNotes =
+    maintenanceNotes !== undefined
+      ? (maintenanceNotes || null)
+      : itProject?.maintenance_notes || (safePaymentType === 'maintenance' && notes ? notes : null);
+
+  let activeItProject = itProject;
+  const resolvedTrack =
+    (serviceTrack && VALID_TRACKS.includes(serviceTrack) ? serviceTrack : null)
+    || project.service_track
+    || 'web_developer';
+
+  // Ensure standalone sales deals automatically sync into Existing Clients & Maintenance on close/AMC
+  if (!activeItProject && (isClosedPaid || safePaymentType === 'maintenance' || nextMaintStatus === 'active')) {
+    const lead = project.lead_id
+      ? await tx.queryOne('SELECT customer_name, phone_e164, email, requirements_summary FROM leads WHERE id = ?', [project.lead_id])
+      : null;
+    const itCode = await generateItProjectCode(tx, resolvedTrack);
+    const ins = await tx.execute(
+      `INSERT INTO it_projects (
+        project_code, linked_project_id, service_track, business_name, client_name, client_phone, client_email,
+        project_title, total_requirements, assigned_developer_id, delivery_status,
+        confirmed_amount, confirmed_by_user_id, confirmed_at, started_at, submitted_at,
+        maintenance_plan, maintenance_status, maintenance_amount, maintenance_start_date,
+        maintenance_renewal_date, maintenance_notes, created_by_user_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        itCode,
+        project.id,
+        resolvedTrack,
+        lead?.customer_name || project.project_name,
+        lead?.customer_name || project.project_name,
+        lead?.phone_e164 || null,
+        lead?.email || null,
+        project.project_name,
+        project.requirements_summary || lead?.requirements_summary || project.project_name,
+        project.developer_id || null,
+        nextMaintStatus === 'active' ? 'maintenance_active' : 'completed',
+        targetConfirmed || null,
+        actor.id,
+        project.confirmed_at || now,
+        now,
+        now,
+        nextMaintPlan,
+        nextMaintStatus,
+        nextMaintAmount,
+        nextMaintStart,
+        nextMaintRenewal,
+        nextMaintNotes,
+        actor.id,
+        now,
+        now,
+      ]
+    );
+    activeItProject = await tx.queryOne('SELECT * FROM it_projects WHERE id = ?', [ins.insertId]);
+  } else if (activeItProject) {
+    const shouldMarkSubmitted = isClosedPaid || safePaymentType === 'maintenance' || activeItProject.delivery_status === 'submitted_delivered';
+    const nextDevStatus =
+      nextMaintStatus === 'active' && shouldMarkSubmitted
+        ? 'maintenance_active'
+        : shouldMarkSubmitted
+          ? 'completed'
+          : activeItProject.delivery_status;
+    const nextSubmittedAt =
+      ['submitted_delivered', 'maintenance_active', 'completed'].includes(nextDevStatus)
+        ? activeItProject.submitted_at || now
+        : activeItProject.submitted_at;
+
+    await tx.execute(
+      `UPDATE it_projects
+       SET delivery_status = ?,
+           submitted_at = ?,
+           confirmed_amount = COALESCE(?, confirmed_amount),
+           maintenance_plan = ?,
+           maintenance_status = ?,
+           maintenance_amount = ?,
+           maintenance_start_date = ?,
+           maintenance_renewal_date = ?,
+           maintenance_notes = ?,
+           updated_at = ?
+       WHERE id = ?`,
+      [
+        nextDevStatus,
+        nextSubmittedAt,
+        targetConfirmed || null,
+        nextMaintPlan,
+        nextMaintStatus,
+        nextMaintAmount,
+        nextMaintStart,
+        nextMaintRenewal,
+        nextMaintNotes,
+        now,
+        activeItProject.id,
+      ]
+    );
+  }
 
   await tx.execute(
     `UPDATE projects
-     SET advance_payment_status = ?, handover_status = 'completed', handed_over_at = COALESCE(handed_over_at, ?)
+     SET advance_payment_status = ?,
+         handover_status = 'completed',
+         handed_over_at = COALESCE(handed_over_at, ?),
+         service_track = COALESCE(service_track, ?)
      WHERE id = ?`,
-    [nextPayStatus, now, project.id]
+    [nextPayStatus, now, activeItProject?.service_track || resolvedTrack, project.id]
   );
-
-  if (itProject) {
-    const nextDevStatus = isClosedPaid && itProject.delivery_status === 'submitted_delivered'
-      ? (itProject.maintenance_status === 'active' ? 'maintenance_active' : 'completed')
-      : itProject.delivery_status;
-    await tx.execute(
-      `UPDATE it_projects
-       SET delivery_status = ?, confirmed_amount = COALESCE(?, confirmed_amount), updated_at = ?
-       WHERE id = ?`,
-      [nextDevStatus, targetConfirmed || null, now, itProject.id]
-    );
-  }
 
   if (project.lead_id) {
     await logLeadActivity(
       {
         leadId: project.lead_id,
         actorUserId: actor.id,
-        type: 'deal_money_closed',
-        title: `Deal money ${isClosedPaid ? 'closed' : 'payment recorded'}: ${project.project_code}`,
+        type: safePaymentType === 'maintenance' ? 'maintenance_payment_closed' : 'deal_money_closed',
+        title: `${safePaymentType === 'maintenance' ? 'Maintenance AMC settled' : `Deal money ${isClosedPaid ? 'closed' : 'payment recorded'}`}: ${project.project_code}`,
         description: `Collected ₹${payAmt.toLocaleString('en-IN')} (Total paid: ₹${totalPaid.toLocaleString('en-IN')}).${notes ? ` ${notes}` : ''}`,
-        metadata: { project_id: project.id, it_project_id: itProject?.id || null, payment_amount: payAmt, total_paid: totalPaid },
+        metadata: { project_id: project.id, it_project_id: activeItProject?.id || null, payment_amount: payAmt, total_paid: totalPaid },
       },
       tx
     );
@@ -90,9 +271,13 @@ async function recordClosurePaymentAndFinalize(
       project.id,
       JSON.stringify({
         project_code: project.project_code,
+        payment_type: safePaymentType,
         payment_amount: payAmt,
         total_paid: totalPaid,
         advance_payment_status: nextPayStatus,
+        maintenance_plan: nextMaintPlan,
+        maintenance_status: nextMaintStatus,
+        maintenance_amount: nextMaintAmount,
       }),
     ]
   );
@@ -101,23 +286,37 @@ async function recordClosurePaymentAndFinalize(
     'ceo',
     {
       category: 'deal_closed',
-      title: `Deal Money Closed: ${itProject?.business_name || project.project_name}`,
+      title: `Deal Money Closed: ${activeItProject?.business_name || project.project_name}`,
       message: `${project.project_code} closed by ${actor.name} · Collected ₹${payAmt.toLocaleString('en-IN')} (Total ₹${totalPaid.toLocaleString('en-IN')}).`,
       actionUrl: '/manager',
-      meta: { project_id: project.id, it_project_id: itProject?.id || null },
+      meta: { project_id: project.id, it_project_id: activeItProject?.id || null },
     },
     tx
   );
 
-  if (itProject?.assigned_developer_id) {
+  if (activeItProject && (isClosedPaid || nextMaintStatus === 'active')) {
+    await notifyRole(
+      'maintenance_manager',
+      {
+        category: 'existing_client_synced',
+        title: `Synced to Existing Clients & Maintenance: ${activeItProject.business_name}`,
+        message: `${activeItProject.client_name} (${activeItProject.project_code}) deal closed by ${actor.name} and is now live on Existing Clients & Maintenance.`,
+        actionUrl: `/existing-clients/${activeItProject.id}`,
+        meta: { project_id: project.id, it_project_id: activeItProject.id },
+      },
+      tx
+    );
+  }
+
+  if (activeItProject?.assigned_developer_id) {
     await notifyUser(
       {
-        userId: itProject.assigned_developer_id,
+        userId: activeItProject.assigned_developer_id,
         category: 'deal_closed',
-        title: `Deal Closed by Manager: ${itProject.business_name}`,
-        message: `${itProject.project_code} deal money settled by ${actor.name}.`,
-        actionUrl: `/it-developers/projects/${itProject.id}`,
-        meta: { it_project_id: itProject.id, project_id: project.id },
+        title: `Deal Closed by Manager: ${activeItProject.business_name}`,
+        message: `${activeItProject.project_code} deal money settled by ${actor.name}.`,
+        actionUrl: `/it-developers/projects/${activeItProject.id}`,
+        meta: { it_project_id: activeItProject.id, project_id: project.id },
       },
       tx
     );
@@ -125,12 +324,14 @@ async function recordClosurePaymentAndFinalize(
 
   const [updatedProject, updatedItProject] = await Promise.all([
     tx.queryOne('SELECT * FROM projects WHERE id = ?', [project.id]),
-    itProject ? tx.queryOne('SELECT * FROM it_projects WHERE id = ?', [itProject.id]) : null,
+    activeItProject ? tx.queryOne('SELECT * FROM it_projects WHERE id = ?', [activeItProject.id]) : null,
   ]);
 
   return {
     project: updatedProject,
-    it_project: updatedItProject,
+    it_project: enrichMaintenanceComputedFields(updatedItProject),
+    existing_client_id: updatedItProject?.id || null,
+    existing_client_url: updatedItProject ? `/existing-clients/${updatedItProject.id}` : null,
     total_paid: totalPaid,
     advance_payment_status: nextPayStatus,
   };
@@ -230,7 +431,7 @@ router.get('/dashboard', async (req, res, next) => {
         return { ...r, deal_amount: dealAmt, paid_amount: paidAmt, balance_amount: balanceAmt };
       });
 
-    const enrichedSubmitted = enrichBalance(submittedProjects, 'deal_amount');
+    const enrichedSubmitted = enrichBalance(submittedProjects, 'deal_amount').map(enrichMaintenanceComputedFields);
     const enrichedNonIt = enrichBalance(nonItDeals, 'confirmed_amount');
 
     const submittedPendingClose = enrichedSubmitted.filter((r) => r.payment_status !== 'paid').length;
@@ -241,6 +442,9 @@ router.get('/dashboard', async (req, res, next) => {
       enrichedSubmitted.filter((r) => r.payment_status === 'paid').length +
       enrichedNonIt.filter((r) => r.advance_payment_status === 'paid').length;
     const totalCollectedRow = await db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'");
+    const activeMaintenanceCount = enrichedSubmitted.filter(
+      (r) => r.maintenance_expiry_state === 'active' || r.maintenance_expiry_state === 'expiring_soon'
+    ).length;
 
     res.json({
       stats: {
@@ -250,6 +454,7 @@ router.get('/dashboard', async (req, res, next) => {
         pending_balance_amount: pendingBalanceAmount,
         closed_deals_count: closedDealsCount,
         total_collected_revenue: Number(totalCollectedRow?.total || 0),
+        active_maintenance_count: activeMaintenanceCount,
       },
       submitted_projects: enrichedSubmitted,
       active_dev_projects: activeDevProjects,
@@ -334,6 +539,13 @@ router.post('/projects/:id/close-deal', async (req, res, next) => {
         referenceNumber: body.reference_number,
         notes: body.notes,
         markFullyClosed: body.mark_fully_closed !== false,
+        serviceTrack: body.service_track || null,
+        maintenancePlan: body.maintenance_plan || null,
+        maintenanceStatus: body.maintenance_status || null,
+        maintenanceAmount: body.maintenance_amount,
+        maintenanceStartDate: body.maintenance_start_date,
+        maintenanceRenewalDate: body.maintenance_renewal_date,
+        maintenanceNotes: body.maintenance_notes,
       });
     });
 
@@ -365,6 +577,13 @@ router.post('/sales-projects/:projectId/close-deal', async (req, res, next) => {
         referenceNumber: body.reference_number,
         notes: body.notes,
         markFullyClosed: body.mark_fully_closed !== false,
+        serviceTrack: body.service_track || null,
+        maintenancePlan: body.maintenance_plan || null,
+        maintenanceStatus: body.maintenance_status || null,
+        maintenanceAmount: body.maintenance_amount,
+        maintenanceStartDate: body.maintenance_start_date,
+        maintenanceRenewalDate: body.maintenance_renewal_date,
+        maintenanceNotes: body.maintenance_notes,
       });
     });
 

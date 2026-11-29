@@ -26,6 +26,10 @@ const CONFIRMED_PROJECTS_SQL = `
          ip.total_requirements AS it_total_requirements,
          ip.business_name AS it_business_name,
          ip.maintenance_plan AS it_maintenance_plan,
+         ip.maintenance_status AS it_maintenance_status,
+         ip.maintenance_amount AS it_maintenance_amount,
+         ip.maintenance_start_date AS it_maintenance_start_date,
+         ip.maintenance_renewal_date AS it_maintenance_renewal_date,
          idu.name AS assigned_dev_name
   FROM projects p
   LEFT JOIN leads l ON l.id = p.lead_id

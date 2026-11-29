@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import {
+  MAINTENANCE_PLANS,
+  MAINTENANCE_STATUSES,
+  addMonthsToIsoDate,
+  formatDateShort,
+  getMaintenanceExpiryBadge,
+} from '../config/maintenanceHelpers.js';
+
+const PLAN_MONTHS = {
+  monthly: 1,
+  quarterly: 3,
+  annual: 12,
+};
 
 export default function ManagerDashboardPage() {
   const [data, setData] = useState({
@@ -23,9 +37,17 @@ export default function ManagerDashboardPage() {
     reference_number: '',
     notes: '',
     mark_fully_closed: true,
+    service_track: 'web_developer',
+    maintenance_plan: 'none',
+    maintenance_status: 'inactive',
+    maintenance_amount: '',
+    maintenance_start_date: '',
+    maintenance_renewal_date: '',
+    maintenance_notes: '',
   });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [lastSyncedUrl, setLastSyncedUrl] = useState('');
   const [err, setErr] = useState('');
 
   const load = async (track = trackFilter) => {
@@ -43,20 +65,76 @@ export default function ManagerDashboardPage() {
 
   useEffect(() => { load(trackFilter); }, [trackFilter]);
 
-  const openCloseModal = (item, kind = 'it') => {
+  const openCloseModal = (item, kind = 'it', mode = 'deal') => {
+    const today = new Date().toISOString().slice(0, 10);
     const dealAmt = Number(item.deal_amount ?? item.confirmed_amount ?? 0);
     const balAmt = Number(item.balance_amount ?? Math.max(0, dealAmt - Number(item.paid_amount || 0)));
-    setClosingTarget({ ...item, _kind: kind });
+    const isMaintMode = mode === 'maintenance';
+    const existingPlan = item.maintenance_plan && item.maintenance_plan !== 'none'
+      ? item.maintenance_plan
+      : isMaintMode
+        ? 'annual'
+        : 'none';
+    const existingStart = formatDateShort(item.maintenance_start_date) !== '-'
+      ? formatDateShort(item.maintenance_start_date)
+      : (isMaintMode || existingPlan !== 'none' ? today : '');
+    const existingRenewal = formatDateShort(item.maintenance_renewal_date) !== '-'
+      ? (isMaintMode ? addMonthsToIsoDate(formatDateShort(item.maintenance_renewal_date), PLAN_MONTHS[existingPlan] || 12) : formatDateShort(item.maintenance_renewal_date))
+      : (isMaintMode || existingPlan !== 'none' ? addMonthsToIsoDate(existingStart || today, PLAN_MONTHS[existingPlan] || 12) : '');
+
+    setClosingTarget({ ...item, _kind: kind, _mode: mode });
     setCloseForm({
       confirmed_amount: dealAmt || '',
-      payment_amount: balAmt > 0 ? balAmt : '',
-      payment_type: 'final',
+      payment_amount: isMaintMode ? (item.maintenance_amount ?? '') : (balAmt > 0 ? balAmt : ''),
+      payment_type: isMaintMode ? 'maintenance' : 'final',
       payment_method: 'UPI / NEFT',
       reference_number: '',
       notes: '',
-      mark_fully_closed: true,
+      mark_fully_closed: !isMaintMode || item.payment_status === 'paid',
+      service_track: item.service_track || 'web_developer',
+      maintenance_plan: existingPlan,
+      maintenance_status: isMaintMode ? 'active' : (item.maintenance_status || (existingPlan !== 'none' ? 'active' : 'inactive')),
+      maintenance_amount: item.maintenance_amount ?? '',
+      maintenance_start_date: existingStart,
+      maintenance_renewal_date: existingRenewal,
+      maintenance_notes: item.maintenance_notes || '',
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePlanChange = (nextPlan) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = closeForm.maintenance_start_date || today;
+    const months = PLAN_MONTHS[nextPlan];
+    setCloseForm((prev) => ({
+      ...prev,
+      maintenance_plan: nextPlan,
+      maintenance_status: nextPlan === 'none' ? 'inactive' : 'active',
+      maintenance_start_date: nextPlan === 'none' ? prev.maintenance_start_date : start,
+      maintenance_renewal_date: nextPlan === 'none'
+        ? prev.maintenance_renewal_date
+        : (months ? addMonthsToIsoDate(start, months) : prev.maintenance_renewal_date),
+    }));
+  };
+
+  const handlePaymentTypeChange = (nextType) => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (nextType === 'maintenance') {
+      const nextPlan = closeForm.maintenance_plan === 'none' ? 'annual' : closeForm.maintenance_plan;
+      const start = closeForm.maintenance_start_date || today;
+      const months = PLAN_MONTHS[nextPlan] || 12;
+      setCloseForm((prev) => ({
+        ...prev,
+        payment_type: nextType,
+        maintenance_plan: nextPlan,
+        maintenance_status: 'active',
+        maintenance_start_date: start,
+        maintenance_renewal_date: prev.maintenance_renewal_date || addMonthsToIsoDate(start, months),
+        maintenance_amount: prev.maintenance_amount || prev.payment_amount,
+      }));
+    } else {
+      setCloseForm((prev) => ({ ...prev, payment_type: nextType }));
+    }
   };
 
   const handleCloseDeal = async (e) => {
@@ -64,6 +142,7 @@ export default function ManagerDashboardPage() {
     if (!closingTarget) return;
     setSaving(true);
     setMsg('');
+    setLastSyncedUrl('');
     setErr('');
     try {
       const endpoint =
@@ -72,8 +151,9 @@ export default function ManagerDashboardPage() {
           : `/manager/projects/${closingTarget.id}/close-deal`;
       const res = await apiFetch(endpoint, { method: 'POST', body: closeForm });
       setMsg(
-        `Deal money updated for ${closingTarget.business_name || closingTarget.project_name} (${res.project.project_code}) — Status: ${String(res.advance_payment_status).toUpperCase()}, Total Collected: ${formatInr(res.total_paid)}.`
+        `Closed & synced ${closingTarget.business_name || closingTarget.customer_name || closingTarget.project_name} (${res.project.project_code}) — Status: ${String(res.advance_payment_status).toUpperCase()}, Total Collected: ${formatInr(res.total_paid)}. Now visible in Existing Clients & Maintenance & Projects.`
       );
+      setLastSyncedUrl(res.existing_client_url || '/existing-clients');
       setClosingTarget(null);
       await load(trackFilter);
     } catch (e2) {
@@ -102,7 +182,21 @@ export default function ManagerDashboardPage() {
         </div>
       </div>
 
-      {msg && <div className="alert alert-success py-2">{msg}</div>}
+      {msg && (
+        <div className="alert alert-success py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span>{msg}</span>
+          <div className="d-flex gap-2">
+            {lastSyncedUrl && (
+              <Link to={lastSyncedUrl} className="btn btn-sm btn-success fw-semibold">
+                View Client in Maintenance <i className="bi bi-arrow-right ms-1" />
+              </Link>
+            )}
+            <Link to="/existing-clients" className="btn btn-sm btn-outline-success">
+              Existing Clients Hub
+            </Link>
+          </div>
+        </div>
+      )}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
       <div className="row g-3 mb-4">
@@ -157,7 +251,8 @@ export default function ManagerDashboardPage() {
                 className="form-control"
                 value={closeForm.confirmed_amount}
                 onChange={(e) => setCloseForm({ ...closeForm, confirmed_amount: e.target.value })}
-                required
+                disabled={closeForm.payment_type === 'maintenance'}
+                required={closeForm.payment_type !== 'maintenance'}
               />
             </div>
             <div className="col-md-3">
@@ -166,7 +261,14 @@ export default function ManagerDashboardPage() {
                 type="number"
                 className="form-control fw-bold"
                 value={closeForm.payment_amount}
-                onChange={(e) => setCloseForm({ ...closeForm, payment_amount: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCloseForm((prev) => ({
+                    ...prev,
+                    payment_amount: val,
+                    maintenance_amount: prev.payment_type === 'maintenance' ? val : prev.maintenance_amount,
+                  }));
+                }}
                 placeholder="0"
               />
             </div>
@@ -175,9 +277,10 @@ export default function ManagerDashboardPage() {
               <select
                 className="form-select"
                 value={closeForm.payment_type}
-                onChange={(e) => setCloseForm({ ...closeForm, payment_type: e.target.value })}
+                onChange={(e) => handlePaymentTypeChange(e.target.value)}
               >
-                <option value="final">Final Settlement</option>
+                <option value="final">Final Deal Settlement</option>
+                <option value="maintenance">Maintenance / AMC Payment</option>
                 <option value="milestone">Milestone Payment</option>
                 <option value="advance">Advance</option>
               </select>
@@ -196,7 +299,23 @@ export default function ManagerDashboardPage() {
                 <option value="Cheque">Cheque</option>
               </select>
             </div>
-            <div className="col-md-4">
+
+            {closingTarget._kind === 'non_it' && (
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Service Category (for Maintenance Portal)</label>
+                <select
+                  className="form-select"
+                  value={closeForm.service_track}
+                  onChange={(e) => setCloseForm({ ...closeForm, service_track: e.target.value })}
+                >
+                  {TRACK_LIST.map((t) => (
+                    <option key={t.key} value={t.key}>{t.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className={closingTarget._kind === 'non_it' ? 'col-md-4' : 'col-md-4'}>
               <label className="form-label small fw-semibold">Transaction / Reference #</label>
               <input
                 type="text"
@@ -206,7 +325,7 @@ export default function ManagerDashboardPage() {
                 onChange={(e) => setCloseForm({ ...closeForm, reference_number: e.target.value })}
               />
             </div>
-            <div className="col-md-8">
+            <div className={closingTarget._kind === 'non_it' ? 'col-md-4' : 'col-md-8'}>
               <label className="form-label small fw-semibold">Manager Closure Notes</label>
               <input
                 type="text"
@@ -216,6 +335,93 @@ export default function ManagerDashboardPage() {
                 onChange={(e) => setCloseForm({ ...closeForm, notes: e.target.value })}
               />
             </div>
+
+            {/* Maintenance & Auto-Sync Settings */}
+            <div className="col-12">
+              <div className="p-3 rounded-3 bg-body-tertiary border">
+                <div className="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                  <div className="small fw-bold text-primary">
+                    <i className="bi bi-shield-check me-1" />
+                    Auto-Sync to Existing Clients &amp; Maintenance (Optional AMC Schedule)
+                  </div>
+                  <span className="badge bg-info-subtle text-info">
+                    Closing automatically publishes client in Existing Clients &amp; Projects
+                  </span>
+                </div>
+                <div className="row g-2">
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold">Maintenance Plan</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={closeForm.maintenance_plan}
+                      onChange={(e) => handlePlanChange(e.target.value)}
+                    >
+                      {MAINTENANCE_PLANS.map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-semibold">AMC Status</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={closeForm.maintenance_status}
+                      onChange={(e) => setCloseForm({ ...closeForm, maintenance_status: e.target.value })}
+                    >
+                      {MAINTENANCE_STATUSES.map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-semibold">AMC Fee (INR)</label>
+                    <input
+                      type="number"
+                      className="form-control form-control-sm"
+                      placeholder="e.g. 12000"
+                      value={closeForm.maintenance_amount}
+                      onChange={(e) => setCloseForm({ ...closeForm, maintenance_amount: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-semibold">Start Date</label>
+                    <input
+                      type="date"
+                      className="form-control form-control-sm"
+                      value={closeForm.maintenance_start_date}
+                      onChange={(e) => setCloseForm({ ...closeForm, maintenance_start_date: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold">Valid Until</label>
+                    <div className="input-group input-group-sm">
+                      <input
+                        type="date"
+                        className="form-control"
+                        value={closeForm.maintenance_renewal_date}
+                        onChange={(e) => setCloseForm({ ...closeForm, maintenance_renewal_date: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary"
+                        onClick={() => setCloseForm((prev) => ({
+                          ...prev,
+                          maintenance_status: 'active',
+                          maintenance_start_date: prev.maintenance_start_date || new Date().toISOString().slice(0, 10),
+                          maintenance_renewal_date: addMonthsToIsoDate(
+                            prev.maintenance_renewal_date || prev.maintenance_start_date || new Date().toISOString().slice(0, 10),
+                            12
+                          ),
+                        }))}
+                      >
+                        +1Y
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
               <label className="form-check-label small fw-semibold">
                 <input
@@ -224,13 +430,13 @@ export default function ManagerDashboardPage() {
                   checked={closeForm.mark_fully_closed}
                   onChange={(e) => setCloseForm({ ...closeForm, mark_fully_closed: e.target.checked })}
                 />
-                Mark Deal Money Fully Closed &amp; Project Completed
+                Mark Deal Money Fully Closed &amp; Publish to Existing Clients &amp; Projects
               </label>
               <div className="d-flex gap-2">
                 <button type="button" className="btn btn-outline-secondary" onClick={() => setClosingTarget(null)}>Cancel</button>
                 <button type="submit" className="btn btn-success fw-semibold" disabled={saving}>
                   <i className="bi bi-check-circle-fill me-1" />
-                  {saving ? 'Closing Deal...' : 'Record Payment & Close Deal'}
+                  {saving ? 'Closing & Syncing...' : 'Close Money & Sync to Maintenance'}
                 </button>
               </div>
             </div>
@@ -283,8 +489,10 @@ export default function ManagerDashboardPage() {
                 {submitted.map((p) => {
                   const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
                   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.submitted_delivered;
+                  const expBadge = getMaintenanceExpiryBadge(p);
                   const liveUrl = p.latest_deliverable_url || p.live_url;
                   const isPaid = p.payment_status === 'paid';
+                  const isSyncedToExisting = ['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status) || Boolean(p.submitted_at);
                   return (
                     <tr key={p.id} className={!isPaid ? 'table-warning bg-opacity-10' : ''}>
                       <td>
@@ -343,20 +551,38 @@ export default function ManagerDashboardPage() {
                             {isPaid ? 'DEAL MONEY CLOSED' : String(p.payment_status || 'unpaid').toUpperCase()}
                           </span>
                         </div>
-                        <div className="mt-1">
+                        <div className="mt-1 d-flex flex-wrap gap-1">
                           <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
+                          {p.maintenance_plan && p.maintenance_plan !== 'none' && (
+                            <span className={`badge ${expBadge.cls}`}>
+                              AMC: {expBadge.label}
+                            </span>
+                          )}
                         </div>
+                        {p.maintenance_renewal_date && (
+                          <div className="text-secondary mt-1" style={{ fontSize: '.72rem' }}>
+                            Valid Till: {formatDateShort(p.maintenance_renewal_date)}
+                            {p.maintenance_amount ? ` · ${formatInr(p.maintenance_amount)}` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="text-end">
-                        {isPaid ? (
-                          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openCloseModal(p, 'it')}>
-                            Add Payment
-                          </button>
-                        ) : (
-                          <button type="button" className="btn btn-sm btn-success fw-semibold" onClick={() => openCloseModal(p, 'it')}>
-                            <i className="bi bi-cash-coin me-1" /> Close Deal Money
-                          </button>
-                        )}
+                        <div className="d-flex flex-column align-items-end gap-1">
+                          {isPaid ? (
+                            <button type="button" className="btn btn-sm btn-outline-success" onClick={() => openCloseModal(p, 'it', 'maintenance')}>
+                              <i className="bi bi-shield-plus me-1" /> Collect AMC / Renew
+                            </button>
+                          ) : (
+                            <button type="button" className="btn btn-sm btn-success fw-semibold" onClick={() => openCloseModal(p, 'it', 'deal')}>
+                              <i className="bi bi-cash-coin me-1" /> Close Deal Money
+                            </button>
+                          )}
+                          {isSyncedToExisting && (
+                            <Link to={`/existing-clients/${p.id}`} className="btn btn-sm btn-outline-primary">
+                              <i className="bi bi-box-arrow-up-right me-1" /> Maintenance Details
+                            </Link>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -379,12 +605,17 @@ export default function ManagerDashboardPage() {
                 const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
                 const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
                 return (
-                  <div key={p.id} className="d-flex justify-content-between align-items-center border-bottom py-2 small">
+                  <div key={p.id} className="d-flex justify-content-between align-items-center border-bottom py-2 small gap-2">
                     <div>
                       <div className="fw-semibold">{p.business_name} — {p.project_title}</div>
                       <div className="text-secondary">{p.project_code} · {tm.shortLabel} · Dev: {p.developer_name || 'Queue'}</div>
                     </div>
-                    <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
+                    <div className="d-flex align-items-center gap-2">
+                      <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
+                      <button type="button" className="btn btn-sm btn-outline-success" onClick={() => openCloseModal(p, 'it', 'deal')}>
+                        Close / Sync
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -411,8 +642,8 @@ export default function ManagerDashboardPage() {
                     {isPaid ? (
                       <span className="badge bg-success">Closed</span>
                     ) : (
-                      <button type="button" className="btn btn-sm btn-outline-success" onClick={() => openCloseModal(p, 'non_it')}>
-                        Close Deal
+                      <button type="button" className="btn btn-sm btn-success" onClick={() => openCloseModal(p, 'non_it', 'deal')}>
+                        Close &amp; Sync
                       </button>
                     )}
                   </div>

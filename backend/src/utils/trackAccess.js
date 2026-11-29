@@ -54,6 +54,14 @@ export function normalizeDateStr(val) {
   return match ? match[1] : null;
 }
 
+export function addMonthsIso(baseDateStr, months) {
+  const clean = normalizeDateStr(baseDateStr);
+  const start = clean ? new Date(`${clean}T00:00:00Z`) : new Date();
+  const d = Number.isNaN(start.getTime()) ? new Date() : start;
+  d.setUTCMonth(d.getUTCMonth() + Number(months || 0));
+  return d.toISOString().slice(0, 10);
+}
+
 export function parseNullableNumber(val) {
   if (val === undefined || val === null || val === '') return null;
   const num = Number(val);

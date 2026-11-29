@@ -434,7 +434,16 @@ export default function ProjectsPage() {
                       </td>
                       <td>
                         <div className="fw-bold text-success">{formatInr(p.confirmed_amount)}</div>
-                        <span className="badge bg-info-subtle text-info">{String(p.advance_payment_status).toUpperCase()}</span>
+                        <span className={`badge ${p.advance_payment_status === 'paid' ? 'bg-success' : 'bg-info-subtle text-info'}`}>
+                          {p.advance_payment_status === 'paid' ? 'DEAL CLOSED · PAID' : String(p.advance_payment_status).toUpperCase()}
+                        </span>
+                        {p.it_maintenance_status === 'active' && (
+                          <div className="mt-1">
+                            <span className="badge bg-warning text-dark">
+                              AMC ACTIVE{p.it_maintenance_renewal_date ? ` · Till ${String(p.it_maintenance_renewal_date).slice(0, 10)}` : ''}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td>
                         {tm ? (
