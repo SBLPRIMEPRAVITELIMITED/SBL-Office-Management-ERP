@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { logLeadActivity, notifyUser } from '../services/auditLogger.js';
+import { logLeadActivity, notifyRole, notifyUser } from '../services/auditLogger.js';
 
 const router = Router();
 
@@ -97,8 +97,10 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
                 u.name AS developer_name,
                 u.email AS developer_email,
                 sp.project_code AS sales_project_code,
+                sp.advance_payment_status AS sales_payment_status,
                 COALESCE(p.confirmed_amount, sp.confirmed_amount) AS resolved_confirmed_amount,
                 COALESCE(p.confirmed_at, sp.confirmed_at, p.created_at) AS resolved_confirmed_at,
+                COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.project_id = sp.id AND pay.status = 'verified'), 0) AS paid_amount,
                 COALESCE(cu.name, su.name, c.name) AS confirmed_by_name,
                 (SELECT COUNT(*) FROM it_project_deliverables d WHERE d.it_project_id = p.id) AS deliverables_count,
                 (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = p.id AND m.status IN ('open', 'in_progress')) AS open_tickets_count,
@@ -471,52 +473,146 @@ router.post('/projects/:id/start', ...IT_DEV_GUARD, async (req, res, next) => {
   }
 });
 
+async function submitDeliverableAndSyncManager(db, project, user, body) {
+  const {
+    title,
+    deliverable_type: deliverableType = 'deployment',
+    artifact_url: artifactUrl = null,
+    repository_url: repositoryUrl = null,
+    notes = null,
+    mark_submitted: markSubmitted = false,
+    new_delivery_status: newDeliveryStatus = null,
+  } = body;
+
+  const now = nowSql();
+  const resDeliv = await db.execute(
+    `INSERT INTO it_project_deliverables (it_project_id, title, deliverable_type, artifact_url, notes, submitted_by_user_id, submitted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [project.id, title.trim(), deliverableType, artifactUrl || null, notes || null, user.id, now]
+  );
+
+  const nextStatus =
+    newDeliveryStatus && VALID_DELIVERY_STATUSES.includes(newDeliveryStatus)
+      ? newDeliveryStatus
+      : markSubmitted
+        ? 'submitted_delivered'
+        : project.delivery_status;
+
+  const isSubmitted = Boolean(markSubmitted) || ['submitted_delivered', 'maintenance_active', 'completed'].includes(nextStatus);
+  const nextSubmittedAt = isSubmitted ? (project.submitted_at || now) : project.submitted_at;
+
+  await db.execute(
+    `UPDATE it_projects
+     SET delivery_status = ?,
+         submitted_at = ?,
+         submission_notes = COALESCE(NULLIF(?, ''), submission_notes),
+         live_url = COALESCE(NULLIF(?, ''), live_url),
+         repository_url = COALESCE(NULLIF(?, ''), repository_url),
+         updated_at = ?
+     WHERE id = ?`,
+    [
+      nextStatus,
+      nextSubmittedAt,
+      notes || '',
+      artifactUrl || '',
+      repositoryUrl || '',
+      now,
+      project.id,
+    ]
+  );
+
+  if (isSubmitted) {
+    const notifiedUsers = new Set();
+    if (project.linked_project_id) {
+      await db.execute(
+        `UPDATE projects
+         SET handover_status = 'completed', handed_over_at = COALESCE(handed_over_at, ?)
+         WHERE id = ?`,
+        [now, project.linked_project_id]
+      );
+      const sp = await db.queryOne(
+        'SELECT id, lead_id, sales_executive_id, project_code FROM projects WHERE id = ?',
+        [project.linked_project_id]
+      );
+      if (sp?.lead_id) {
+        await logLeadActivity(
+          {
+            leadId: sp.lead_id,
+            actorUserId: user.id,
+            type: 'developer_project_submitted',
+            title: `Developer submitted completed project: ${project.project_code}`,
+            description: `${title.trim()} submitted by ${user.name} for Manager deal closure.`,
+            metadata: { it_project_id: project.id, deliverable_id: resDeliv.insertId },
+          },
+          db
+        );
+      }
+      if (sp?.sales_executive_id) {
+        notifiedUsers.add(sp.sales_executive_id);
+      }
+    }
+
+    const alertPayload = {
+      category: 'project_submitted_for_closure',
+      title: `Project Submitted by Developer: ${project.business_name}`,
+      message: `${user.name} submitted ${project.project_title} (${project.project_code}) — ready on Manager Dashboard to close deal money.`,
+      actionUrl: '/manager',
+      meta: { it_project_id: project.id, deliverable_id: resDeliv.insertId },
+    };
+
+    await notifyRole('sales_manager', alertPayload, db);
+    await notifyRole('ceo', alertPayload, db);
+    await notifyRole('finance_employee', alertPayload, db);
+    for (const uid of notifiedUsers) {
+      await notifyUser({ userId: uid, ...alertPayload }, db);
+    }
+
+    await db.execute(
+      `INSERT INTO audit_logs (user_id, action, auditable_type, auditable_id, new_values_json)
+       VALUES (?, 'it_project.submitted_to_manager', 'it_project', ?, ?)`,
+      [user.id, project.id, JSON.stringify({ project_code: project.project_code, title: title.trim() })]
+    );
+  }
+
+  const [deliverable, updatedProject] = await Promise.all([
+    db.queryOne('SELECT * FROM it_project_deliverables WHERE id = ?', [resDeliv.insertId]),
+    db.queryOne('SELECT * FROM it_projects WHERE id = ?', [project.id]),
+  ]);
+
+  return { deliverable, project: updatedProject };
+}
+
+router.post('/submit-project', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const { it_project_id: projectId, title } = req.body || {};
+    if (!projectId) return res.status(400).json({ error: 'Please select the completed client project.' });
+    if (!title?.trim()) return res.status(400).json({ error: 'Submission title is required.' });
+
+    const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [Number(projectId)]);
+    if (!project) return res.status(404).json({ error: 'IT Project not found.' });
+
+    const out = await submitDeliverableAndSyncManager(db, project, req.user, {
+      ...req.body,
+      mark_submitted: true,
+    });
+    res.status(201).json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/projects/:id/deliverables', ...IT_DEV_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
 
-    const {
-      title,
-      deliverable_type: deliverableType = 'deployment',
-      artifact_url: artifactUrl = null,
-      notes = null,
-      mark_submitted: markSubmitted = false,
-      new_delivery_status: newDeliveryStatus = null,
-    } = req.body;
+    const body = req.body || {};
+    if (!body.title?.trim()) return res.status(400).json({ error: 'Deliverable title is required.' });
 
-    if (!title?.trim()) return res.status(400).json({ error: 'Deliverable title is required.' });
-
-    const now = nowSql();
-    const resDeliv = await db.execute(
-      `INSERT INTO it_project_deliverables (it_project_id, title, deliverable_type, artifact_url, notes, submitted_by_user_id, submitted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [project.id, title.trim(), deliverableType, artifactUrl || null, notes || null, req.user.id, now]
-    );
-
-    const nextStatus =
-      newDeliveryStatus && VALID_DELIVERY_STATUSES.includes(newDeliveryStatus)
-        ? newDeliveryStatus
-        : markSubmitted
-          ? 'submitted_delivered'
-          : project.delivery_status;
-
-    const shouldSetSubmitted =
-      (markSubmitted || ['submitted_delivered', 'maintenance_active', 'completed'].includes(nextStatus)) &&
-      !project.submitted_at;
-
-    await db.execute(
-      'UPDATE it_projects SET delivery_status = ?, submitted_at = ?, updated_at = ? WHERE id = ?',
-      [nextStatus, shouldSetSubmitted ? now : project.submitted_at, now, project.id]
-    );
-
-    const [deliverable, updatedProject] = await Promise.all([
-      db.queryOne('SELECT * FROM it_project_deliverables WHERE id = ?', [resDeliv.insertId]),
-      db.queryOne('SELECT * FROM it_projects WHERE id = ?', [project.id]),
-    ]);
-
-    res.status(201).json({ deliverable, project: updatedProject });
+    const out = await submitDeliverableAndSyncManager(db, project, req.user, body);
+    res.status(201).json(out);
   } catch (err) {
     next(err);
   }

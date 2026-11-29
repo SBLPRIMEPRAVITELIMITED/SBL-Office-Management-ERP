@@ -13,6 +13,7 @@ import homeRoutes from './routes/home.js';
 import integrationRoutes from './routes/integrations.js';
 import itDevelopersRoutes from './routes/itDevelopers.js';
 import leadsRoutes from './routes/leads.js';
+import managerRoutes from './routes/manager.js';
 import marketingRoutes from './routes/marketing.js';
 import salesRoutes from './routes/sales.js';
 import telecallerRoutes from './routes/telecaller.js';
@@ -46,6 +47,7 @@ export function createApp() {
   app.use('/api/v1/telecaller', telecallerRoutes);
   app.use('/api/v1/developer', developerRoutes);
   app.use('/api/v1/sales', salesRoutes);
+  app.use('/api/v1/manager', managerRoutes);
   app.use('/api/v1/ceo', ceoRoutes);
   app.use('/api/v1/finance', financeRoutes);
   app.use('/api/v1/integrations', integrationRoutes);

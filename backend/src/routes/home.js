@@ -34,6 +34,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       itPendingStart,
       itInDev,
       itOpenMaint,
+      submittedPendingClosure,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -50,6 +51,13 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE delivery_status IN ('confirmed_pending_start', 'intake')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE delivery_status IN ('in_development', 'testing_qa', 'client_review')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
+      db.queryOne(
+        `SELECT COUNT(*) AS cnt
+         FROM it_projects ip
+         LEFT JOIN projects p ON p.id = ip.linked_project_id
+         WHERE (ip.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR ip.submitted_at IS NOT NULL)
+           AND COALESCE(p.advance_payment_status, 'unpaid') != 'paid'`
+      ),
     ]);
 
     res.json({
@@ -61,6 +69,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
         interested_leads: Number(interestedLeads.cnt),
         confirmed_clients: Number(activeProjects.cnt),
         active_projects: Number(activeProjects.cnt),
+        submitted_pending_closure: Number(submittedPendingClosure.cnt),
         active_campaigns: Number(activeCampaigns.cnt),
         divisions_count: Number(divisionsCount.cnt),
         it_developers: {
@@ -91,6 +100,7 @@ router.get('/leads-sales/overview', authenticate, requireRole(...LEADS_SALES_ROL
       step5SalesInterested,
       confirmedClientsToDev,
       finalProjectsWon,
+      submittedPendingClosure,
       recentLeads,
     ] = await Promise.all([
       db.queryOne("SELECT COUNT(*) AS cnt FROM campaigns WHERE status = 'active'"),
@@ -101,6 +111,13 @@ router.get('/leads-sales/overview', authenticate, requireRole(...LEADS_SALES_ROL
       db.queryOne("SELECT COUNT(*) AS cnt FROM leads WHERE lead_status IN ('interested', 'highly_interested', 'proposal_sent', 'negotiation')"),
       db.queryOne('SELECT COUNT(*) AS cnt FROM it_projects WHERE linked_project_id IS NOT NULL'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM projects'),
+      db.queryOne(
+        `SELECT COUNT(*) AS cnt
+         FROM it_projects ip
+         LEFT JOIN projects p ON p.id = ip.linked_project_id
+         WHERE (ip.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR ip.submitted_at IS NOT NULL)
+           AND COALESCE(p.advance_payment_status, 'unpaid') != 'paid'`
+      ),
       db.query(
         `SELECT l.*, d.name AS division_name, m.name AS model_name, s.name AS source_name, c.name AS campaign_name,
                 p.project_code AS confirmed_project_code, p.service_track AS confirmed_service_track,
@@ -126,6 +143,7 @@ router.get('/leads-sales/overview', authenticate, requireRole(...LEADS_SALES_ROL
         step5_sales_interested: Number(step5SalesInterested.cnt),
         confirmed_clients_to_dev: Number(confirmedClientsToDev.cnt),
         final_projects_won: Number(finalProjectsWon.cnt),
+        submitted_pending_closure: Number(submittedPendingClosure.cnt),
       },
       recent_leads: recentLeads,
     });

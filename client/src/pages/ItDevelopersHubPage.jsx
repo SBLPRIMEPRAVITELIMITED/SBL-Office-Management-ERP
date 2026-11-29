@@ -31,8 +31,10 @@ const EMPTY_FORM = {
 export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const navigate = useNavigate();
   const [data, setData] = useState({ stats: {}, projects: [], won_import_candidates: [], developers: [] });
+  const [allProjectsForSubmit, setAllProjectsForSubmit] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showSubmitForm, setShowSubmitForm] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [maintFilter, setMaintFilter] = useState('');
@@ -46,6 +48,15 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
     service_track: initialTrack,
     tech_stack: TRACK_META[initialTrack]?.defaultTech || '',
   });
+  const [submitForm, setSubmitForm] = useState({
+    service_track: initialTrack,
+    it_project_id: '',
+    title: 'Final Production Delivery & Handover',
+    deliverable_type: 'deployment',
+    artifact_url: '',
+    repository_url: '',
+    notes: '',
+  });
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -55,8 +66,14 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       if (statusFilter) qs.set('status', statusFilter);
       if (maintFilter) qs.set('maintenance_status', maintFilter);
       if (search.trim()) qs.set('search', search.trim());
-      const res = await apiFetch(`/it-developers/dashboard?${qs.toString()}`);
+      const [res, allRes] = await Promise.all([
+        apiFetch(`/it-developers/dashboard?${qs.toString()}`),
+        activeTrack === 'all' && !statusFilter && !maintFilter && !search.trim()
+          ? Promise.resolve(null)
+          : apiFetch('/it-developers/dashboard'),
+      ]);
       setData(res);
+      setAllProjectsForSubmit(allRes ? allRes.projects || [] : res.projects || []);
     } catch (err) {
       setFeedback({ type: 'danger', text: err.message });
     } finally {
@@ -73,6 +90,9 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
           ? TRACK_META[activeTrack].defaultTech
           : prev.tech_stack,
     }));
+    if (activeTrack !== 'all') {
+      setSubmitForm((prev) => ({ ...prev, service_track: activeTrack, it_project_id: '' }));
+    }
     loadDashboard();
   }, [activeTrack, statusFilter, maintFilter]);
 
@@ -82,6 +102,87 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       service_track: nextTrack,
       tech_stack: TRACK_META[nextTrack]?.defaultTech || prev.tech_stack,
     }));
+  };
+
+  const getTrackCandidates = (track) => {
+    const pool = (allProjectsForSubmit.length ? allProjectsForSubmit : data.projects || [])
+      .filter((p) => p.service_track === track);
+    return pool.sort((a, b) => {
+      const aDone = ['submitted_delivered', 'maintenance_active', 'completed'].includes(a.delivery_status) ? 1 : 0;
+      const bDone = ['submitted_delivered', 'maintenance_active', 'completed'].includes(b.delivery_status) ? 1 : 0;
+      return aDone - bDone;
+    });
+  };
+
+  const openSubmitProjectForm = (proj = null) => {
+    const targetTrack = proj?.service_track || (activeTrack !== 'all' ? activeTrack : submitForm.service_track || 'web_developer');
+    const candidates = getTrackCandidates(targetTrack);
+    const picked = proj || candidates.find((p) => !['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status)) || candidates[0] || null;
+    setShowCreateForm(false);
+    setShowSubmitForm(true);
+    setSubmitForm({
+      service_track: targetTrack,
+      it_project_id: picked ? String(picked.id) : '',
+      title: picked ? `${picked.project_title} — Final Delivery` : 'Final Production Delivery & Handover',
+      deliverable_type: targetTrack === 'ai_agent_developer' ? 'handover' : 'deployment',
+      artifact_url: picked?.live_url || '',
+      repository_url: picked?.repository_url || '',
+      notes: '',
+    });
+    if (proj) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleSubmitRoleChange = (nextTrack) => {
+    const candidates = getTrackCandidates(nextTrack);
+    const picked = candidates.find((p) => !['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status)) || candidates[0] || null;
+    setSubmitForm((prev) => ({
+      ...prev,
+      service_track: nextTrack,
+      it_project_id: picked ? String(picked.id) : '',
+      title: picked ? `${picked.project_title} — Final Delivery` : 'Final Production Delivery & Handover',
+      artifact_url: picked?.live_url || '',
+      repository_url: picked?.repository_url || '',
+    }));
+  };
+
+  const handleSubmitSelectProject = (projectId) => {
+    const pool = allProjectsForSubmit.length ? allProjectsForSubmit : data.projects || [];
+    const picked = pool.find((p) => String(p.id) === String(projectId));
+    setSubmitForm((prev) => ({
+      ...prev,
+      it_project_id: projectId,
+      title: picked ? `${picked.project_title} — Final Delivery` : prev.title,
+      artifact_url: picked?.live_url || '',
+      repository_url: picked?.repository_url || '',
+    }));
+  };
+
+  const handleSubmitClientProject = async (e) => {
+    e.preventDefault();
+    if (!submitForm.it_project_id) {
+      setFeedback({ type: 'danger', text: 'Please select a completed client project to submit.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await apiFetch('/it-developers/submit-project', {
+        method: 'POST',
+        body: submitForm,
+      });
+      setShowSubmitForm(false);
+      setFeedback({
+        type: 'success',
+        text: `Submitted ${res.project.project_code} (${res.project.business_name}) to Manager Dashboard — ready for Manager to close deal money!`,
+      });
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleStartProject = async (proj) => {
@@ -171,11 +272,22 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               : 'Main Clients Success dashboard for Web Developer, App Developer & AI Agent Automation teams — view confirmed clients, review requirements, start projects & manage maintenance.'}
           </p>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn btn-success fw-semibold"
+            onClick={() => (showSubmitForm ? setShowSubmitForm(false) : openSubmitProjectForm())}
+          >
+            <i className={`bi ${showSubmitForm ? 'bi-x-lg' : 'bi-cloud-upload-fill'} me-1`} />
+            {showSubmitForm ? 'Close Submit Form' : 'Submit Client Project'}
+          </button>
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => setShowCreateForm((v) => !v)}
+            onClick={() => {
+              setShowSubmitForm(false);
+              setShowCreateForm((v) => !v);
+            }}
           >
             <i className={`bi ${showCreateForm ? 'bi-x-lg' : 'bi-plus-circle-fill'} me-1`} />
             {showCreateForm ? 'Close Intake Form' : 'New Client Project'}
@@ -187,6 +299,118 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         <div className={`alert alert-${feedback.type || 'info'} alert-dismissible`}>
           {feedback.text}
           <button type="button" className="btn-close" onClick={() => setFeedback({ type: '', text: '' })} />
+        </div>
+      )}
+
+      {/* Top Submit Client Project Form (Automatically Syncs to Manager Dashboard) */}
+      {showSubmitForm && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-success border-2">
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h5 className="fw-bold text-success mb-0">
+                <i className="bi bi-cloud-check-fill me-2" />
+                Submit Completed Client Project to Manager Dashboard
+              </h5>
+              <div className="small text-secondary">
+                Select your developer role and the completed client project — submitting sends it directly to the Manager Dashboard to close deal money.
+              </div>
+            </div>
+          </div>
+          <form onSubmit={handleSubmitClientProject} className="row g-3">
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Developer Role / Track *</label>
+              <select
+                className="form-select fw-semibold"
+                value={submitForm.service_track}
+                onChange={(e) => handleSubmitRoleChange(e.target.value)}
+                required
+              >
+                {TRACK_LIST.map((t) => (
+                  <option key={t.key} value={t.key}>{t.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-8">
+              <label className="form-label small fw-semibold">Select Completed Client Project *</label>
+              <select
+                className="form-select"
+                value={submitForm.it_project_id}
+                onChange={(e) => handleSubmitSelectProject(e.target.value)}
+                required
+              >
+                <option value="">-- Choose completed project in this developer role --</option>
+                {getTrackCandidates(submitForm.service_track).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.business_name} — {p.project_title} ({p.project_code}) [{DELIVERY_BADGE[p.delivery_status]?.label || p.delivery_status}]
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-5">
+              <label className="form-label small fw-semibold">Deliverable / Completion Title *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g., Final Production Build v1.0"
+                value={submitForm.title}
+                onChange={(e) => setSubmitForm({ ...submitForm, title: e.target.value })}
+                required
+              />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label small fw-semibold">Deliverable Type</label>
+              <select
+                className="form-select"
+                value={submitForm.deliverable_type}
+                onChange={(e) => setSubmitForm({ ...submitForm, deliverable_type: e.target.value })}
+              >
+                <option value="deployment">Live Deployment</option>
+                <option value="code">Source Code / Repo</option>
+                <option value="handover">Client Sign-Off / AI Agent</option>
+                <option value="documentation">Docs / API Guide</option>
+                <option value="credentials">Credentials Handover</option>
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Live / Production / App URL</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="https://..."
+                value={submitForm.artifact_url}
+                onChange={(e) => setSubmitForm({ ...submitForm, artifact_url: e.target.value })}
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Repository / Workflow Link</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="https://github.com/..."
+                value={submitForm.repository_url}
+                onChange={(e) => setSubmitForm({ ...submitForm, repository_url: e.target.value })}
+              />
+            </div>
+            <div className="col-md-8">
+              <label className="form-label small fw-semibold">Completion & Handover Notes for Manager</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Completed all client requirements, QA verified, ready for Manager payment closure..."
+                value={submitForm.notes}
+                onChange={(e) => setSubmitForm({ ...submitForm, notes: e.target.value })}
+              />
+            </div>
+            <div className="col-12 d-flex justify-content-end gap-2">
+              <button type="button" className="btn btn-outline-secondary" onClick={() => setShowSubmitForm(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-success fw-semibold" disabled={saving}>
+                <i className="bi bi-send-check-fill me-1" />
+                {saving ? 'Submitting...' : 'Submit Client Project to Manager'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -555,6 +779,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                   const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
                   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
                   const isReadyToStart = ['confirmed_pending_start', 'intake'].includes(p.delivery_status);
+                  const isSubmitted = ['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status);
                   return (
                     <tr key={p.id} className={isReadyToStart ? 'table-info bg-opacity-10' : ''}>
                       <td>
@@ -603,6 +828,15 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                       <td className="small">{p.developer_name || 'Track Queue'}</td>
                       <td>
                         <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
+                        {isSubmitted && (
+                          <div className="mt-1">
+                            {p.sales_payment_status === 'paid' ? (
+                              <span className="badge bg-success">Manager Deal Closed</span>
+                            ) : (
+                              <span className="badge bg-warning text-dark">Sent to Manager · Deal Open</span>
+                            )}
+                          </div>
+                        )}
                         {p.deliverables_count > 0 && (
                           <div className="text-secondary" style={{ fontSize: '.75rem' }}>
                             {p.deliverables_count} deliverable(s)
@@ -628,6 +862,16 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                             >
                               <i className="bi bi-play-fill me-1" />
                               {startingId === p.id ? 'Starting...' : 'Start Project'}
+                            </button>
+                          )}
+                          {!isSubmitted && !isReadyToStart && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-success fw-semibold"
+                              onClick={() => openSubmitProjectForm(p)}
+                            >
+                              <i className="bi bi-cloud-upload me-1" />
+                              Submit
                             </button>
                           )}
                           <Link to={`/it-developers/projects/${p.id}`} className="btn btn-sm btn-outline-primary">

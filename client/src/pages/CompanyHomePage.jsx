@@ -95,7 +95,7 @@ export default function CompanyHomePage() {
                   <h4 className="fw-bold mb-2">Leads & Sales Management</h4>
                   <p className="text-secondary mb-3">
                     Digital Marketing, WhatsApp AI Automation, 10-Min Telecalling, Sales Executive,
-                    Confirm Clients Handover, Finance & CEO Control.
+                    Confirm Clients, Manager Deal Closure, Finance & CEO Control.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
@@ -127,9 +127,14 @@ export default function CompanyHomePage() {
                     <span className="text-primary fw-semibold">
                       Open Leads & Sales Management <i className="bi bi-arrow-right" />
                     </span>
-                    {summary.overdue_calls > 0 && (
-                      <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
-                    )}
+                    <div className="d-flex gap-1">
+                      {summary.submitted_pending_closure > 0 && (
+                        <span className="badge bg-success">{summary.submitted_pending_closure} Ready to Close</span>
+                      )}
+                      {summary.overdue_calls > 0 && (
+                        <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </Link>

@@ -13,6 +13,7 @@ import LeadDetailPage from './pages/LeadDetailPage.jsx';
 import LeadsHubPage from './pages/LeadsHubPage.jsx';
 import LeadsListPage from './pages/LeadsListPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import ManagerDashboardPage from './pages/ManagerDashboardPage.jsx';
 import MarketingDashboardPage from './pages/MarketingDashboardPage.jsx';
 import ProjectsPage from './pages/ProjectsPage.jsx';
 import SalesDashboardPage from './pages/SalesDashboardPage.jsx';
@@ -129,6 +130,7 @@ export default function App() {
       <Route path="/sales/leads/:id" element={<Protected roles={['sales_manager', 'sales_executive']}><SalesLeadPage /></Protected>} />
       <Route path="/sales/confirm-clients" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
       <Route path="/sales/projects" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
+      <Route path="/manager" element={<Protected roles={['sales_manager', 'finance_employee']}><ManagerDashboardPage /></Protected>} />
       <Route path="/finance" element={<Protected roles={['finance_employee']}><FinanceDashboardPage /></Protected>} />
       <Route path="/integrations" element={<Protected roles={['digital_marketing_manager']}><IntegrationsPage /></Protected>} />
 

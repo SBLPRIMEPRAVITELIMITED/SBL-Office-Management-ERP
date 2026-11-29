@@ -79,16 +79,18 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     const blocked = await req('/api/v1/ceo/dashboard', { cookie: telCookie });
     assert.equal(blocked.status, 403);
 
-    // Developer roles cannot access Leads & Sales Management endpoints
+    // Developer roles cannot access Leads & Sales Management or Manager endpoints
     const webCookie = await loginAs('web.dev@zippyenterprises.in');
     assert.equal((await req('/api/v1/leads', { cookie: webCookie })).status, 403);
     assert.equal((await req('/api/v1/leads-sales/overview', { cookie: webCookie })).status, 403);
     assert.equal((await req('/api/v1/sales/confirm-clients', { cookie: webCookie })).status, 403);
+    assert.equal((await req('/api/v1/manager/dashboard', { cookie: webCookie })).status, 403);
     assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: webCookie })).status, 200);
 
-    // Sales Manager uses Confirm Clients in Leads & Sales, not Developers workspace
+    // Sales Manager uses Confirm Clients & Manager Dashboard, not Developers workspace
     const salesMgrCookie = await loginAs('sales.manager@zippyenterprises.in');
     assert.equal((await req('/api/v1/sales/confirm-clients', { cookie: salesMgrCookie })).status, 200);
+    assert.equal((await req('/api/v1/manager/dashboard', { cookie: salesMgrCookie })).status, 200);
     assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: salesMgrCookie })).status, 403);
     assert.equal((await req('/api/v1/developer/assignments', { cookie: salesMgrCookie })).status, 403);
 
@@ -102,6 +104,7 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
       '/api/v1/sales/dashboard',
       '/api/v1/sales/confirm-clients',
       '/api/v1/sales/projects',
+      '/api/v1/manager/dashboard',
       '/api/v1/it-developers/dashboard',
       '/api/v1/finance/dashboard',
       '/api/v1/integrations',
@@ -318,9 +321,60 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     const updatedSalesProj = await db.queryOne('SELECT * FROM projects WHERE id = ?', [project.id]);
     assert.equal(updatedSalesProj.handover_status, 'in_delivery');
 
+    // Developer submits completed project via top Submit Client Project endpoint -> auto-appears in Manager Dashboard
+    const itProjectId = webDash.json.projects[0].id;
+    const submittedRes = await req('/api/v1/it-developers/submit-project', {
+      method: 'POST',
+      cookie: webCookie,
+      body: {
+        it_project_id: itProjectId,
+        title: 'Srinivas B2B Enterprise Portal — Production v1.0',
+        deliverable_type: 'deployment',
+        artifact_url: 'https://srinivas-b2b.example.com',
+        repository_url: 'https://github.com/zippytechsystems/srinivas-b2b',
+        notes: 'Completed with AI agents and QA verified.',
+      },
+    });
+    assert.equal(submittedRes.status, 201);
+    assert.equal(submittedRes.json.project.delivery_status, 'submitted_delivered');
+
+    // Manager automatically sees the submitted client project with remaining deal balance (230000 - 75000 = 155000)
+    const mgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    const mgrMe = await req('/api/v1/auth/me', { cookie: mgrCookie });
+    assert.ok(mgrMe.json.notifications.some((n) => n.category === 'project_submitted_for_closure'));
+
+    const mgrDash = await req('/api/v1/manager/dashboard', { cookie: mgrCookie });
+    assert.equal(mgrDash.status, 200);
+    assert.equal(mgrDash.json.stats.submitted_pending_close, 1);
+    assert.equal(mgrDash.json.submitted_projects.length, 1);
+    assert.equal(mgrDash.json.submitted_projects[0].business_name, 'Srinivas B2B Enterprises');
+    assert.equal(mgrDash.json.submitted_projects[0].balance_amount, 155000);
+
+    // Manager records balance payment and closes the deal money
+    const closedDeal = await req(`/api/v1/manager/projects/${itProjectId}/close-deal`, {
+      method: 'POST',
+      cookie: mgrCookie,
+      body: {
+        payment_amount: 155000,
+        payment_method: 'UPI / NEFT',
+        reference_number: 'UTR-FINAL-9901',
+        notes: 'Final balance settled with client.',
+        mark_fully_closed: true,
+      },
+    });
+    assert.equal(closedDeal.status, 200);
+    assert.equal(closedDeal.json.advance_payment_status, 'paid');
+    assert.equal(closedDeal.json.total_paid, 230000);
+    assert.equal(closedDeal.json.it_project.delivery_status, 'maintenance_active');
+
+    const mgrDashAfter = await req('/api/v1/manager/dashboard', { cookie: mgrCookie });
+    assert.equal(mgrDashAfter.json.stats.submitted_pending_close, 0);
+    assert.equal(mgrDashAfter.json.stats.closed_deals_count, 1);
+
     const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
     const meCeo = await req('/api/v1/auth/me', { cookie: ceoCookie });
     assert.ok(meCeo.json.notifications.some((n) => n.category === 'project_won'));
+    assert.ok(meCeo.json.notifications.some((n) => n.category === 'deal_closed'));
   });
 
   it('supports direct Confirm Clients creation and Send-to-Developer handover across all 3 developer tracks', async () => {

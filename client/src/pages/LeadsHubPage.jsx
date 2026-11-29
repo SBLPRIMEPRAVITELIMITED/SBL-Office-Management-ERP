@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const TRACK_LABEL = {
   web_developer: 'Web Dev',
@@ -10,6 +11,7 @@ const TRACK_LABEL = {
 };
 
 export default function LeadsHubPage() {
+  const { hasAnyRole } = useAuth();
   const [data, setData] = useState({ pipeline: {}, recent_leads: [] });
 
   useEffect(() => {
@@ -27,10 +29,20 @@ export default function LeadsHubPage() {
             Centralized pipeline from Digital Marketing click to 10-Min Calling, Sales Requirements & Confirm Clients handover to Developers.
           </p>
         </div>
-        <div className="d-flex gap-2">
-          <Link to="/sales/confirm-clients" className="btn btn-success">
-            <i className="bi bi-person-check-fill me-1" /> Confirm Clients
-          </Link>
+        <div className="d-flex flex-wrap gap-2">
+          {hasAnyRole(['sales_manager', 'finance_employee']) && (
+            <Link to="/manager" className="btn btn-outline-success">
+              <i className="bi bi-cash-coin me-1" /> Manager Dashboard
+              {(p.submitted_pending_closure || 0) > 0 && (
+                <span className="badge bg-success ms-1">{p.submitted_pending_closure}</span>
+              )}
+            </Link>
+          )}
+          {hasAnyRole(['sales_manager', 'sales_executive']) && (
+            <Link to="/sales/confirm-clients" className="btn btn-success">
+              <i className="bi bi-person-check-fill me-1" /> Confirm Clients
+            </Link>
+          )}
           <Link to="/leads" className="btn btn-primary">
             <i className="bi bi-plus-circle me-1" /> Open All Leads / Add Lead
           </Link>

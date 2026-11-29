@@ -104,6 +104,11 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                       </NavLink>
                     </>
                   )}
+                  {hasAnyRole(['sales_manager', 'finance_employee']) && (
+                    <NavLink to="/manager" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-cash-coin" /> Manager Dashboard
+                    </NavLink>
+                  )}
                   {hasAnyRole(['finance_employee']) && (
                     <NavLink to="/finance" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
                       <i className="bi bi-currency-rupee" /> Finance & Payments
