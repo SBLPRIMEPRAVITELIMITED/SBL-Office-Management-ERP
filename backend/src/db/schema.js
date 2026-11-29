@@ -165,6 +165,7 @@ const TABLES_DDL = [
     marketing_account_id BIGINT UNSIGNED NULL,
     business_division_id BIGINT UNSIGNED NULL,
     assigned_employee_id BIGINT UNSIGNED NULL,
+    service_track VARCHAR(40) NULL,
     platform VARCHAR(40) NOT NULL,
     external_campaign_id VARCHAR(120) NULL,
     name VARCHAR(200) NOT NULL,
@@ -246,6 +247,7 @@ const TABLES_DDL = [
     service_id BIGINT UNSIGNED NULL,
     lead_source_id BIGINT UNSIGNED NOT NULL,
     campaign_id BIGINT UNSIGNED NULL,
+    service_track VARCHAR(40) NULL,
     external_lead_id VARCHAR(160) NULL,
     gclid VARCHAR(180) NULL,
     requirements_summary TEXT NULL,
@@ -669,4 +671,6 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'it_projects', 'confirmed_at', 'DATETIME NULL', 'TEXT NULL');
   await ensureColumn(db, 'it_projects', 'started_at', 'DATETIME NULL', 'TEXT NULL');
   await ensureColumn(db, 'it_projects', 'maintenance_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
+  await ensureColumn(db, 'campaigns', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'leads', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
 }

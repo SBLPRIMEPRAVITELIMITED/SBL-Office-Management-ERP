@@ -39,6 +39,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       submittedTotal,
       closedDealsCount,
       existingClientsAll,
+      allLeadsForTrackSummary,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -72,6 +73,12 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
         `SELECT id, service_track, maintenance_status, maintenance_renewal_date
          FROM it_projects
          WHERE delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR submitted_at IS NOT NULL`
+      ),
+      db.query(
+        `SELECT l.id, l.service_track, l.lead_status, ls.code AS source_code, p.service_track AS project_track
+         FROM leads l
+         LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
+         LEFT JOIN projects p ON p.lead_id = l.id`
       ),
     ]);
 
@@ -117,6 +124,21 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           active_maintenance: existingActiveMaint,
           expiring_soon: existingExpiringSoon,
           expired: existingExpired,
+        },
+        marketing: {
+          campaigns: Number(activeCampaigns.cnt),
+          total_ad_leads: allLeadsForTrackSummary.filter((l) =>
+            ['facebook_lead_ad', 'instagram_lead_ad', 'google_ads', 'website_form', 'whatsapp'].includes(l.source_code)
+          ).length,
+          web_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'web_developer').length,
+          app_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'app_developer').length,
+          ai_agent_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length,
+        },
+        sales: {
+          pipeline_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status)).length,
+          web_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'web_developer').length,
+          app_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'app_developer').length,
+          ai_agent_leads: allLeadsForTrackSummary.filter((l) => !['not_interested', 'do_not_contact'].includes(l.lead_status) && (l.project_track || l.service_track) === 'ai_agent_developer').length,
         },
       },
     });

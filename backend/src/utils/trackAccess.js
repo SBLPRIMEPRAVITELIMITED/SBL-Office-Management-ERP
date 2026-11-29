@@ -109,6 +109,37 @@ export function sanitizeProjectForViewer(project, allowPricing) {
 }
 
 /**
+ * Infers the IT service project role (web_developer, app_developer, ai_agent_developer)
+ * from explicit selection, linked campaign role, business model code, or requirements keywords.
+ */
+export function inferLeadServiceTrack({
+  explicitTrack = null,
+  campaignTrack = null,
+  modelCode = null,
+  requirementsSummary = null,
+} = {}) {
+  if (explicitTrack && VALID_TRACKS.includes(explicitTrack)) return explicitTrack;
+  if (campaignTrack && VALID_TRACKS.includes(campaignTrack)) return campaignTrack;
+
+  const model = String(modelCode || '').toUpperCase();
+  if (model === 'WEB_DEV') return 'web_developer';
+  if (model === 'APP_DEV') return 'app_developer';
+  if (model === 'AI_AGENT') return 'ai_agent_developer';
+
+  const text = String(requirementsSummary || '').toLowerCase();
+  if (/(ai agent|automation|chatbot|whatsapp bot|llm|workflow|voice bot|bot )/.test(text)) {
+    return 'ai_agent_developer';
+  }
+  if (/(mobile app|android|ios|flutter|react native|play store|app store|\bapp\b)/.test(text)) {
+    return 'app_developer';
+  }
+  if (/(website|web app|ecommerce|e-commerce|web portal|landing page|\bweb\b)/.test(text)) {
+    return 'web_developer';
+  }
+  return null;
+}
+
+/**
  * Returns null when the user may access all 3 tracks (CEO or an unrestricted role),
  * otherwise returns the subset of VALID_TRACKS granted to the user.
  */

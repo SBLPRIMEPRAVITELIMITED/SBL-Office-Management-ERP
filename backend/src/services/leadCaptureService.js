@@ -1,6 +1,13 @@
 import { withTransaction } from '../db/client.js';
 import { nowSql } from '../utils/crypto.js';
-import { logLeadActivity } from './auditLogger.js';
+import { inferLeadServiceTrack } from '../utils/trackAccess.js';
+import { logLeadActivity, notifyRole } from './auditLogger.js';
+
+const TRACK_LABELS = {
+  web_developer: 'Web Developer',
+  app_developer: 'App Developer',
+  ai_agent_developer: 'AI Agent Automation',
+};
 
 export function normalizePhone(rawPhone) {
   const trimmed = String(rawPhone || '').trim();
@@ -36,6 +43,21 @@ export async function captureLead(data, externalTx = null) {
     } else if (data.external_campaign_id) {
       campaign = await tx.queryOne('SELECT * FROM campaigns WHERE external_campaign_id = ?', [data.external_campaign_id]);
     }
+
+    if (!divisionId && campaign?.business_division_id) {
+      divisionId = campaign.business_division_id;
+    }
+
+    const modelRow = data.business_model_id
+      ? await tx.queryOne('SELECT code FROM business_models WHERE id = ?', [data.business_model_id])
+      : null;
+
+    const serviceTrack = inferLeadServiceTrack({
+      explicitTrack: data.service_track,
+      campaignTrack: campaign?.service_track,
+      modelCode: modelRow?.code,
+      requirementsSummary: data.requirements_summary || campaign?.name || null,
+    });
 
     // 1. Deduplicate by exact external_lead_id
     if (data.external_lead_id) {
@@ -77,10 +99,11 @@ export async function captureLead(data, externalTx = null) {
         `UPDATE leads SET
            business_division_id = COALESCE(business_division_id, ?),
            campaign_id = COALESCE(campaign_id, ?),
+           service_track = COALESCE(service_track, ?),
            requirements_summary = COALESCE(NULLIF(requirements_summary, ''), ?),
            updated_at = ?
          WHERE id = ?`,
-        [divisionId, campaign?.id || null, data.requirements_summary || null, nowSql(), existing.id]
+        [divisionId, campaign?.id || null, serviceTrack, data.requirements_summary || null, nowSql(), existing.id]
       );
 
       await logLeadActivity(
@@ -105,10 +128,10 @@ export async function captureLead(data, externalTx = null) {
     const insertRes = await tx.execute(
       `INSERT INTO leads
        (lead_code, customer_name, phone_raw, phone_e164, email, preferred_language,
-        business_division_id, business_model_id, service_id, lead_source_id, campaign_id,
+        business_division_id, business_model_id, service_id, lead_source_id, campaign_id, service_track,
         external_lead_id, gclid, requirements_summary, expected_budget_range, expected_budget_amount,
         preferred_contact_time, qualification_status, lead_status, consent_status, enquired_at, qualified_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         leadCode,
         data.customer_name || 'WhatsApp Customer',
@@ -121,6 +144,7 @@ export async function captureLead(data, externalTx = null) {
         data.service_id || null,
         source.id,
         campaign?.id || null,
+        serviceTrack,
         data.external_lead_id || null,
         data.gclid || null,
         data.requirements_summary || null,
@@ -162,12 +186,24 @@ export async function captureLead(data, externalTx = null) {
       {
         leadId,
         type: 'lead_created',
-        title: `Lead captured via ${source.name}`,
+        title: `Lead captured via ${source.name}${serviceTrack ? ` (${TRACK_LABELS[serviceTrack]})` : ''}`,
         description: campaign ? `Attributed to campaign: ${campaign.name}` : null,
-        metadata: { source_code: sourceCode },
+        metadata: { source_code: sourceCode, service_track: serviceTrack },
       },
       tx
     );
+
+    if (serviceTrack && data.lead_status !== 'project_won') {
+      const routePayload = {
+        category: 'ad_lead_routed_to_sales',
+        title: `New ${TRACK_LABELS[serviceTrack]} Lead (${source.name})`,
+        message: `${data.customer_name || phoneE164} (${leadCode}) routed to Sales Dashboard under ${TRACK_LABELS[serviceTrack]}.`,
+        actionUrl: `/sales?track=${serviceTrack}`,
+        meta: { lead_id: leadId, service_track: serviceTrack, campaign_id: campaign?.id || null },
+      };
+      await notifyRole('sales_executive', routePayload, tx);
+      await notifyRole('sales_manager', routePayload, tx);
+    }
 
     const lead = await tx.queryOne('SELECT * FROM leads WHERE id = ?', [leadId]);
     return { lead, created: true };

@@ -59,6 +59,7 @@ export default function SalesLeadPage() {
       || '';
     const defaultTrack = itProj?.service_track
       || proj?.service_track
+      || lead.service_track
       || inferTrackFromLead(lead.model_code, lead.division_code);
 
     setForm((prev) => ({
@@ -175,7 +176,11 @@ export default function SalesLeadPage() {
         <div className="col-lg-5">
           <div className="zippy-card bg-body p-4 mb-4">
             <h4 className="fw-bold mb-1">{lead.customer_name}</h4>
-            <div className="text-secondary mb-3">{lead.phone_e164} · {lead.division_name} / {lead.model_name || '-'}</div>
+            <div className="text-secondary mb-3">
+              {lead.phone_e164} · {lead.division_name} / {lead.model_name || '-'}
+              {lead.source_name && ` · Source: ${lead.source_name}`}
+              {lead.campaign_name && ` (${lead.campaign_name})`}
+            </div>
 
             {itProject && trackBadge && (
               <div className="alert alert-success py-2 small mb-3">

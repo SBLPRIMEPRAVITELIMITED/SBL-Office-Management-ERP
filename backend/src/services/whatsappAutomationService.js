@@ -4,6 +4,7 @@ import { logLeadActivity } from './auditLogger.js';
 import { createTenMinuteTask } from './callingSlaService.js';
 import { sendWhatsAppButtons, sendWhatsAppList, sendWhatsAppText } from './integrations/whatsappCloudClient.js';
 import { captureLead, normalizePhone } from './leadCaptureService.js';
+import { inferLeadServiceTrack } from '../utils/trackAccess.js';
 
 const DICT = {
   en: {
@@ -209,7 +210,11 @@ export async function handleInboundWhatsAppMessage(incoming) {
     if (!model) {
       if (division) await sendModels(division);
     } else {
-      await db.execute('UPDATE leads SET business_model_id = ?, updated_at = ? WHERE id = ?', [model.id, now, lead.id]);
+      const modelTrack = inferLeadServiceTrack({ modelCode: model.code });
+      await db.execute(
+        'UPDATE leads SET business_model_id = ?, service_track = COALESCE(service_track, ?), updated_at = ? WHERE id = ?',
+        [model.id, modelTrack, now, lead.id]
+      );
       await sendWhatsAppText(conv, lead, t(lang, 'ask_requirements'));
       nextState = 'awaiting_requirements';
       await db.execute('UPDATE whatsapp_conversations SET bot_state = ? WHERE id = ?', [nextState, conv.id]);

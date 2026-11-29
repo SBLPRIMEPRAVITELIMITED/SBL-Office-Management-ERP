@@ -1,18 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 
 export default function SalesDashboardPage() {
-  const [data, setData] = useState({ pipeline_leads: [], overdue_escalations: [], projects: [] });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTrack = searchParams.get('track') || '';
+
+  const [data, setData] = useState({
+    pipeline_leads: [],
+    role_counts: { all: 0, web_developer: 0, app_developer: 0, ai_agent_developer: 0, unassigned: 0 },
+    overdue_escalations: [],
+    projects: [],
+  });
+  const [trackFilter, setTrackFilter] = useState(initialTrack);
 
   useEffect(() => {
-    apiFetch('/sales/dashboard').then(setData).catch(() => {});
-  }, []);
+    const paramTrack = searchParams.get('track') || '';
+    if (paramTrack !== trackFilter) setTrackFilter(paramTrack);
+  }, [searchParams]);
+
+  useEffect(() => {
+    const qs = trackFilter ? `?track=${encodeURIComponent(trackFilter)}` : '';
+    apiFetch(`/sales/dashboard${qs}`).then(setData).catch(() => {});
+  }, [trackFilter]);
+
+  const selectTrack = (nextTrack) => {
+    setTrackFilter(nextTrack);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTrack) nextParams.set('track', nextTrack);
+    else nextParams.delete('track');
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const rc = data.role_counts || {};
 
   return (
-    <Layout title="STEP 05 — Sales Executive & Client Conversion Dashboard">
+    <Layout title="Sales Role Dashboard — Ad Leads by Project Role & Conversion">
       {data.overdue_escalations.length > 0 && (
         <div className="alert alert-danger d-flex justify-content-between align-items-center">
           <div><strong><i className="bi bi-bell-fill me-1" /> {data.overdue_escalations.length} Escalated Overdue Calling Task(s)</strong> require attention.</div>
@@ -20,11 +45,53 @@ export default function SalesDashboardPage() {
         </div>
       )}
 
+      {/* Role-Based Ad Lead Tabs */}
+      <div className="row g-3 mb-4">
+        <div className="col-6 col-lg-3">
+          <button
+            type="button"
+            onClick={() => selectTrack('')}
+            className={`w-100 text-start zippy-card bg-body p-3 border-2 ${trackFilter === '' ? 'border-dark shadow-sm' : ''}`}
+          >
+            <div className="d-flex justify-content-between align-items-center mb-1">
+              <span className="badge bg-dark-subtle text-dark">ALL SALES LEADS</span>
+              {trackFilter === '' && <i className="bi bi-check-circle-fill text-dark" />}
+            </div>
+            <div className="fs-4 fw-bold text-body">{rc.all || 0}</div>
+            <div className="text-secondary" style={{ fontSize: '.74rem' }}>All Incoming &amp; Active Leads</div>
+          </button>
+        </div>
+        {TRACK_LIST.map((t) => {
+          const isSelected = trackFilter === t.key;
+          return (
+            <div className="col-6 col-lg-3" key={t.key}>
+              <button
+                type="button"
+                onClick={() => selectTrack(t.key)}
+                className={`w-100 text-start zippy-card bg-body p-3 border-2 ${isSelected ? `border-${t.color} shadow-sm` : ''}`}
+              >
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <span className={`badge bg-${t.color}-subtle text-${t.color}`}>
+                    <i className={`bi ${t.icon} me-1`} />
+                    {t.shortLabel}
+                  </span>
+                  {isSelected && <i className={`bi bi-check-circle-fill text-${t.color}`} />}
+                </div>
+                <div className={`fs-4 fw-bold text-${t.color}`}>{rc[t.key] || 0}</div>
+                <div className="text-secondary text-truncate" style={{ fontSize: '.74rem' }}>Ad Leads for {t.shortLabel}</div>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
       <div className="zippy-card bg-body p-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
           <div>
-            <h5 className="fw-bold mb-0">Sales Pipeline (Interest, Pricing, Requirements & Confirm Clients)</h5>
-            <div className="small text-secondary">Convert interested leads, capture full client requirements, and confirm clients directly to Developers.</div>
+            <h5 className="fw-bold mb-0">Sales Pipeline (Auto-Saved Digital Marketing Leads, Pricing &amp; Confirm Clients)</h5>
+            <div className="small text-secondary">
+              Customer leads from Digital Marketing ads enter here automatically under their target Project Role so Sales can close price, requirements &amp; maintenance.
+            </div>
           </div>
           <Link to="/sales/confirm-clients" className="btn btn-sm btn-success fw-semibold">
             <i className="bi bi-person-check-fill me-1" /> Confirm Clients ({data.projects.length})
@@ -34,9 +101,10 @@ export default function SalesDashboardPage() {
           <table className="table table-hover align-middle mb-0">
             <thead>
               <tr>
-                <th>Lead</th>
+                <th>Lead &amp; Ad Source</th>
                 <th>Customer</th>
-                <th>Division / Project</th>
+                <th>Project Role</th>
+                <th>Division / Model</th>
                 <th>Expected / Quote Price</th>
                 <th>Confirm Clients Status</th>
                 <th>Lead Status</th>
@@ -45,20 +113,39 @@ export default function SalesDashboardPage() {
             </thead>
             <tbody>
               {data.pipeline_leads.length === 0 ? (
-                <tr><td colSpan={7} className="text-center text-secondary py-4">No interested leads in the sales pipeline yet.</td></tr>
+                <tr><td colSpan={8} className="text-center text-secondary py-4">No leads match the selected project role yet.</td></tr>
               ) : (
                 data.pipeline_leads.map((l) => {
                   const tm = l.confirmed_service_track ? TRACK_META[l.confirmed_service_track] : null;
+                  const roleMeta = l.resolved_service_track ? TRACK_META[l.resolved_service_track] : null;
                   const dbadge = l.it_delivery_status ? DELIVERY_BADGE[l.it_delivery_status] : null;
                   return (
                     <tr key={l.id}>
-                      <td className="fw-semibold">{l.lead_code}</td>
+                      <td>
+                        <div className="fw-semibold">{l.lead_code}</div>
+                        <span className="badge bg-light text-dark border" style={{ fontSize: '.7rem' }}>
+                          {l.source_name || 'Direct'}
+                        </span>
+                        {l.campaign_name && (
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>{l.campaign_name}</div>
+                        )}
+                      </td>
                       <td>
                         <div className="fw-semibold">{l.customer_name}</div>
                         <div className="small text-secondary">{l.phone_e164}</div>
                       </td>
                       <td>
-                        <div>{l.division_name}</div>
+                        {roleMeta ? (
+                          <span className={`badge bg-${roleMeta.color}-subtle text-${roleMeta.color}`}>
+                            <i className={`bi ${roleMeta.icon} me-1`} />
+                            {roleMeta.shortLabel}
+                          </span>
+                        ) : (
+                          <span className="badge bg-secondary-subtle text-secondary">General</span>
+                        )}
+                      </td>
+                      <td>
+                        <div>{l.division_name || '-'}</div>
                         <div className="small text-secondary">{l.model_name || '-'}</div>
                       </td>
                       <td>

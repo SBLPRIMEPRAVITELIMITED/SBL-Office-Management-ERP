@@ -2,28 +2,129 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
+import { TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function MarketingDashboardPage() {
   const { hasAnyRole } = useAuth();
-  const [data, setData] = useState({ campaigns: [], accounts: [], divisions: [], employees: [], stats: {} });
-  const [form, setForm] = useState({ name: '', platform: 'facebook', business_division_id: '', assigned_employee_id: '', utm_campaign: '', external_campaign_id: '', budget: 10000 });
+  const [data, setData] = useState({ campaigns: [], accounts: [], divisions: [], employees: [], stats: {}, ad_leads: [] });
+  const [trackFilter, setTrackFilter] = useState('');
+  const [form, setForm] = useState({
+    name: '',
+    platform: 'facebook',
+    business_division_id: '',
+    service_track: 'web_developer',
+    assigned_employee_id: '',
+    utm_campaign: '',
+    external_campaign_id: '',
+    budget: 10000,
+  });
+  const [leadForm, setLeadForm] = useState({
+    customer_name: '',
+    phone: '',
+    email: '',
+    campaign_id: '',
+    platform: 'facebook',
+    business_division_id: '',
+    service_track: 'web_developer',
+    expected_budget_amount: '',
+    requirements_summary: '',
+    trigger_10min_sla: true,
+  });
+  const [showLeadDrawer, setShowLeadDrawer] = useState(false);
+  const [savingLead, setSavingLead] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
-  const load = () => apiFetch('/marketing/dashboard').then(setData).catch((e) => setErr(e.message));
-  useEffect(() => { load(); }, []);
+  const load = async (activeTrack = trackFilter) => {
+    try {
+      const qs = activeTrack ? `?track=${encodeURIComponent(activeTrack)}` : '';
+      const res = await apiFetch(`/marketing/dashboard${qs}`);
+      setData(res);
+      const defDivId = res.divisions?.[0]?.id ? String(res.divisions[0].id) : '';
+      if (defDivId) {
+        setForm((prev) => ({ ...prev, business_division_id: prev.business_division_id || defDivId }));
+        setLeadForm((prev) => ({ ...prev, business_division_id: prev.business_division_id || defDivId }));
+      }
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
+  useEffect(() => {
+    load(trackFilter);
+  }, [trackFilter]);
 
   const createCampaign = async (e) => {
     e.preventDefault();
     setMsg(''); setErr('');
     try {
-      await apiFetch('/marketing/campaigns', { method: 'POST', body: form });
-      setMsg('Campaign created.');
-      setForm({ name: '', platform: 'facebook', business_division_id: '', assigned_employee_id: '', utm_campaign: '', external_campaign_id: '', budget: 10000 });
-      await load();
+      await apiFetch('/marketing/campaigns', {
+        method: 'POST',
+        body: {
+          ...form,
+          service_track: form.service_track === 'none' ? null : form.service_track,
+        },
+      });
+      setMsg('Campaign created with Project Role auto-routing for incoming ad leads.');
+      setForm({
+        name: '',
+        platform: 'facebook',
+        business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
+        service_track: 'web_developer',
+        assigned_employee_id: '',
+        utm_campaign: '',
+        external_campaign_id: '',
+        budget: 10000,
+      });
+      await load(trackFilter);
     } catch (e2) {
       setErr(e2.message);
+    }
+  };
+
+  const handleCampaignPickForLead = (campaignId) => {
+    const camp = (data.campaigns || []).find((c) => String(c.id) === String(campaignId));
+    setLeadForm((prev) => ({
+      ...prev,
+      campaign_id: campaignId,
+      platform: camp?.platform || prev.platform,
+      business_division_id: camp?.business_division_id ? String(camp.business_division_id) : prev.business_division_id,
+      service_track: camp?.service_track || prev.service_track,
+    }));
+  };
+
+  const captureAdLead = async (e) => {
+    e.preventDefault();
+    setSavingLead(true);
+    setMsg(''); setErr('');
+    try {
+      const res = await apiFetch('/marketing/leads', {
+        method: 'POST',
+        body: {
+          ...leadForm,
+          service_track: leadForm.service_track === 'none' ? null : leadForm.service_track,
+        },
+      });
+      setMsg(res.message);
+      setShowLeadDrawer(false);
+      setLeadForm({
+        customer_name: '',
+        phone: '',
+        email: '',
+        campaign_id: '',
+        platform: 'facebook',
+        business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
+        service_track: trackFilter || 'web_developer',
+        expected_budget_amount: '',
+        requirements_summary: '',
+        trigger_10min_sla: true,
+      });
+      await load(trackFilter);
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setSavingLead(false);
     }
   };
 
@@ -32,27 +133,41 @@ export default function MarketingDashboardPage() {
     try {
       const res = await apiFetch(`/marketing/accounts/${id}/sync`, { method: 'POST' });
       setMsg(res.message);
-      await load();
+      await load(trackFilter);
     } catch (e2) {
       setErr(e2.message);
     }
   };
 
   const s = data.stats || {};
+  const roleLeadCounts = {
+    web_developer: s.web_leads || 0,
+    app_developer: s.app_leads || 0,
+    ai_agent_developer: s.ai_agent_leads || 0,
+  };
 
   return (
-    <Layout title="STEP 01 — Digital Marketing Dashboard">
+    <Layout title="Digital Marketing & Ad Leads Dashboard">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h4 className="fw-bold mb-1">Campaigns & Multi-Channel Lead Attribution</h4>
-          <p className="text-secondary mb-0">Facebook Ads, Instagram Reels, Google Ads & Company Website Performance.</p>
+          <span className="badge bg-primary-subtle text-primary mb-1">DIGITAL MARKETING &amp; AD LEADS</span>
+          <h4 className="fw-bold mb-1">Ad Campaigns, Customer Leads &amp; Auto-Routing to Sales Roles</h4>
+          <p className="text-secondary small mb-0">
+            Capture &amp; track Meta, Instagram, Google Ads &amp; Website customer leads — each lead saves in Digital Marketing and automatically enters Sales Dashboard under its exact Project Role.
+          </p>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           {hasAnyRole(['digital_marketing_manager']) && (
-            <Link to="/integrations" className="btn btn-outline-primary"><i className="bi bi-plug-fill me-1" /> Connect Meta / Google APIs</Link>
+            <Link to="/integrations" className="btn btn-outline-primary">
+              <i className="bi bi-plug-fill me-1" /> API Integrations
+            </Link>
           )}
+          <button type="button" className="btn btn-success fw-semibold" onClick={() => setShowLeadDrawer((v) => !v)}>
+            <i className={`bi ${showLeadDrawer ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
+            {showLeadDrawer ? 'Close Lead Form' : 'Add Ad Customer Lead'}
+          </button>
           <button className="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newCampModal">
-            <i className="bi bi-plus-lg me-1" /> Create Campaign
+            <i className="bi bi-megaphone-fill me-1" /> Create Campaign
           </button>
         </div>
       </div>
@@ -60,11 +175,191 @@ export default function MarketingDashboardPage() {
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
+      {/* Capture Ad Customer Lead Drawer */}
+      {showLeadDrawer && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-success border-2">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <h5 className="fw-bold text-success mb-0">
+                <i className="bi bi-funnel-fill me-2" />
+                Capture Ad Customer Lead &amp; Auto-Route to Sales Role
+              </h5>
+              <div className="small text-secondary">
+                Customer details are saved under Digital Marketing Leads AND automatically appear in Sales Dashboard under the chosen Project Role.
+              </div>
+            </div>
+            <button type="button" className="btn-close" onClick={() => setShowLeadDrawer(false)} />
+          </div>
+          <form onSubmit={captureAdLead} className="row g-3">
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Ad Campaign</label>
+              <select
+                className="form-select"
+                value={leadForm.campaign_id}
+                onChange={(e) => handleCampaignPickForLead(e.target.value)}
+              >
+                <option value="">Direct / Unassigned Campaign</option>
+                {(data.campaigns || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({String(c.platform).toUpperCase()})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Ad Platform / Source *</label>
+              <select
+                className="form-select"
+                value={leadForm.platform}
+                onChange={(e) => setLeadForm({ ...leadForm, platform: e.target.value })}
+              >
+                <option value="facebook">Facebook Ads</option>
+                <option value="instagram">Instagram Ads / Reels</option>
+                <option value="google_ads">Google Ads</option>
+                <option value="website">Company Website Form</option>
+                <option value="whatsapp">WhatsApp Click-to-Chat</option>
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Target Sales Project Role *</label>
+              <select
+                className="form-select fw-semibold"
+                value={leadForm.service_track}
+                onChange={(e) => setLeadForm({ ...leadForm, service_track: e.target.value })}
+              >
+                {TRACK_LIST.map((t) => (
+                  <option key={t.key} value={t.key}>{t.label} (Auto-Route to Sales)</option>
+                ))}
+                <option value="none">General / Non-IT Lead</option>
+              </select>
+            </div>
+
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Customer Name *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Customer Full Name"
+                value={leadForm.customer_name}
+                onChange={(e) => setLeadForm({ ...leadForm, customer_name: e.target.value })}
+                required
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">WhatsApp / Phone Number *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="+919876543210"
+                value={leadForm.phone}
+                onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })}
+                required
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Customer Email</label>
+              <input
+                type="email"
+                className="form-control"
+                placeholder="customer@company.com"
+                value={leadForm.email}
+                onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })}
+              />
+            </div>
+
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Business Division</label>
+              <select
+                className="form-select"
+                value={leadForm.business_division_id}
+                onChange={(e) => setLeadForm({ ...leadForm, business_division_id: e.target.value })}
+              >
+                {(data.divisions || []).map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Expected Budget (INR)</label>
+              <input
+                type="number"
+                className="form-control"
+                placeholder="e.g. 50000"
+                value={leadForm.expected_budget_amount}
+                onChange={(e) => setLeadForm({ ...leadForm, expected_budget_amount: e.target.value })}
+              />
+            </div>
+            <div className="col-md-4 d-flex align-items-end">
+              <div className="form-check mb-2">
+                <input
+                  id="mktSlaCheck"
+                  type="checkbox"
+                  className="form-check-input"
+                  checked={leadForm.trigger_10min_sla}
+                  onChange={(e) => setLeadForm({ ...leadForm, trigger_10min_sla: e.target.checked })}
+                />
+                <label className="form-check-label small fw-semibold" htmlFor="mktSlaCheck">
+                  Start 10-Min Calling SLA &amp; Alert Sales
+                </label>
+              </div>
+            </div>
+
+            <div className="col-12">
+              <label className="form-label small fw-semibold">Ad Inquiry / Customer Requirements</label>
+              <textarea
+                rows={2}
+                className="form-control"
+                placeholder="Website, mobile app, or AI automation request captured from the ad..."
+                value={leadForm.requirements_summary}
+                onChange={(e) => setLeadForm({ ...leadForm, requirements_summary: e.target.value })}
+              />
+            </div>
+            <div className="col-12 d-flex justify-content-end gap-2">
+              <button type="button" className="btn btn-outline-secondary" onClick={() => setShowLeadDrawer(false)}>Cancel</button>
+              <button type="submit" className="btn btn-success fw-semibold" disabled={savingLead}>
+                {savingLead ? 'Saving & Routing...' : 'Save Ad Lead & Send to Sales Role'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Ad Metrics KPI Row */}
       <div className="row g-3 mb-4">
         <div className="col-6 col-lg-3"><div className="zippy-card bg-body p-3"><div className="text-secondary small">Total Ad Spend</div><div className="fs-4 fw-bold">{formatInr(s.total_spend)}</div></div></div>
         <div className="col-6 col-lg-3"><div className="zippy-card bg-body p-3"><div className="text-secondary small">Impressions / Clicks</div><div className="fs-4 fw-bold">{Number(s.total_impressions || 0).toLocaleString()} / {Number(s.total_clicks || 0).toLocaleString()}</div></div></div>
         <div className="col-6 col-lg-3"><div className="zippy-card bg-body p-3"><div className="text-secondary small">Meta + Google Leads</div><div className="fs-4 fw-bold text-primary">{s.meta_leads || 0} Meta · {s.google_leads || 0} Google</div></div></div>
-        <div className="col-6 col-lg-3"><div className="zippy-card bg-body p-3"><div className="text-secondary small">WhatsApp & Website Leads</div><div className="fs-4 fw-bold text-success">{s.whatsapp_leads || 0} WA · {s.website_leads || 0} Web</div></div></div>
+        <div className="col-6 col-lg-3"><div className="zippy-card bg-body p-3"><div className="text-secondary small">WhatsApp &amp; Website Leads</div><div className="fs-4 fw-bold text-success">{s.whatsapp_leads || 0} WA · {s.website_leads || 0} Web</div></div></div>
+      </div>
+
+      {/* Role-Routed Ad Leads Filter Cards */}
+      <div className="row g-3 mb-4">
+        <div className="col-6 col-lg-3">
+          <button
+            type="button"
+            onClick={() => setTrackFilter('')}
+            className={`w-100 text-start zippy-card bg-body p-3 border-2 ${trackFilter === '' ? 'border-dark shadow-sm' : ''}`}
+          >
+            <div className="small text-secondary">All Ad Customer Leads</div>
+            <div className="fs-4 fw-bold text-body">{s.total_leads || 0}</div>
+            <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to view all leads</div>
+          </button>
+        </div>
+        {TRACK_LIST.map((t) => (
+          <div className="col-6 col-lg-3" key={t.key}>
+            <button
+              type="button"
+              onClick={() => setTrackFilter(trackFilter === t.key ? '' : t.key)}
+              className={`w-100 text-start zippy-card bg-body p-3 border-2 ${trackFilter === t.key ? `border-${t.color} shadow-sm` : ''}`}
+            >
+              <div className={`small text-${t.color} fw-semibold`}>
+                <i className={`bi ${t.icon} me-1`} />{t.shortLabel} Ad Leads
+              </div>
+              <div className={`fs-4 fw-bold text-${t.color}`}>{roleLeadCounts[t.key] || 0}</div>
+              <div className="text-secondary" style={{ fontSize: '.72rem' }}>Auto-synced to {t.shortLabel} in Sales</div>
+            </button>
+          </div>
+        ))}
       </div>
 
       {data.accounts.length > 0 && (
@@ -84,23 +379,104 @@ export default function MarketingDashboardPage() {
         </div>
       )}
 
+      {/* Ad Customer Leads Table (Visible right inside Digital Marketing Role + Auto-Saved to Sales) */}
+      <div className="zippy-card bg-body p-4 mb-4">
+        <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+          <div>
+            <h5 className="fw-bold mb-0">
+              <i className="bi bi-people-fill text-success me-2" />
+              Ad Customer Leads ({(data.ad_leads || []).length})
+            </h5>
+            <div className="small text-secondary">Every lead captured below automatically saves inside Sales Dashboard under its matching Project Role.</div>
+          </div>
+          <Link to="/leads" className="btn btn-sm btn-outline-primary">Open Full CRM Leads</Link>
+        </div>
+        <div className="table-responsive">
+          <table className="table table-hover align-middle mb-0">
+            <thead className="table-light">
+              <tr>
+                <th>Lead</th>
+                <th>Customer</th>
+                <th>Ad Platform / Campaign</th>
+                <th>Auto-Routed Sales Role</th>
+                <th>Requirements</th>
+                <th>Status</th>
+                <th className="text-end">Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.ad_leads || []).length === 0 ? (
+                <tr><td colSpan={7} className="text-center text-secondary py-4">No ad customer leads yet. Click "Add Ad Customer Lead" or connect Meta/Google webhooks.</td></tr>
+              ) : (
+                (data.ad_leads || []).map((l) => {
+                  const tm = l.service_track ? TRACK_META[l.service_track] : null;
+                  return (
+                    <tr key={l.id}>
+                      <td className="fw-semibold">{l.lead_code}</td>
+                      <td>
+                        <div className="fw-semibold">{l.customer_name}</div>
+                        <div className="small text-secondary">{l.phone_e164}</div>
+                      </td>
+                      <td className="small">
+                        <span className="badge bg-light text-dark border">{l.source_name || 'Campaign'}</span>
+                        <div className="text-secondary">{l.campaign_name || l.division_name || 'Direct Ad'}</div>
+                      </td>
+                      <td>
+                        {tm ? (
+                          <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>
+                            <i className={`bi ${tm.icon} me-1`} />
+                            {tm.label}
+                          </span>
+                        ) : (
+                          <span className="badge bg-secondary-subtle text-secondary">General Sales</span>
+                        )}
+                      </td>
+                      <td className="small text-secondary text-truncate" style={{ maxWidth: '240px' }} title={l.requirements_summary || ''}>
+                        {l.requirements_summary || '-'}
+                      </td>
+                      <td>
+                        <span className="badge bg-primary-subtle text-primary">
+                          {String(l.lead_status).replace(/_/g, ' ').toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="text-end">
+                        <Link to={`/leads/${l.id}`} className="btn btn-sm btn-outline-secondary">View</Link>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Campaigns Table */}
       <div className="zippy-card bg-body p-3">
-        <h5 className="fw-bold mb-3">Campaign Performance & Employee Assignment</h5>
+        <h5 className="fw-bold mb-3">Campaign Performance &amp; Target Project Role</h5>
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0">
             <thead>
-              <tr><th>Campaign</th><th>Platform</th><th>Division</th><th>Assigned To</th><th>Budget / Spend</th><th>Impr / Clicks</th><th>Leads / Conv %</th><th>Status</th></tr>
+              <tr><th>Campaign</th><th>Platform</th><th>Target Sales Role</th><th>Division</th><th>Assigned To</th><th>Budget / Spend</th><th>Impr / Clicks</th><th>Leads / Conv %</th><th>Status</th></tr>
             </thead>
             <tbody>
               {data.campaigns.length === 0 ? (
-                <tr><td colSpan={8} className="text-center text-secondary py-4">No campaigns yet.</td></tr>
+                <tr><td colSpan={9} className="text-center text-secondary py-4">No campaigns yet.</td></tr>
               ) : (
                 data.campaigns.map((c) => {
                   const convRate = c.leads_count > 0 ? ((c.conversions_count / c.leads_count) * 100).toFixed(2) : '0.00';
+                  const tm = c.service_track ? TRACK_META[c.service_track] : null;
                   return (
                     <tr key={c.id}>
                       <td><div className="fw-semibold">{c.name}</div><div className="small text-secondary">UTM: {c.utm_campaign || '-'}</div></td>
                       <td><span className="badge bg-info-subtle text-info">{String(c.platform).toUpperCase()}</span></td>
+                      <td>
+                        {tm ? (
+                          <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>{tm.shortLabel}</span>
+                        ) : (
+                          <span className="text-secondary small">General</span>
+                        )}
+                      </td>
                       <td>{c.division_name || 'All'}</td>
                       <td>{c.assigned_employee_name || 'Unassigned'}</td>
                       <td>{formatInr(c.budget)} / <strong>{formatInr(c.spend)}</strong></td>
@@ -119,7 +495,7 @@ export default function MarketingDashboardPage() {
       <div className="modal fade" id="newCampModal" tabIndex="-1">
         <div className="modal-dialog">
           <form onSubmit={createCampaign} className="modal-content">
-            <div className="modal-header"><h5 className="modal-title fw-bold">Create Campaign</h5><button type="button" className="btn-close" data-bs-dismiss="modal" /></div>
+            <div className="modal-header"><h5 className="modal-title fw-bold">Create Ad Campaign</h5><button type="button" className="btn-close" data-bs-dismiss="modal" /></div>
             <div className="modal-body row g-3">
               <div className="col-12"><label className="form-label">Campaign Name *</label><input className="form-control" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
               <div className="col-md-6">
@@ -130,6 +506,15 @@ export default function MarketingDashboardPage() {
                   <option value="google_ads">Google Ads</option>
                   <option value="website">Company Website</option>
                   <option value="whatsapp">WhatsApp Click-to-Chat</option>
+                </select>
+              </div>
+              <div className="col-md-6">
+                <label className="form-label">Target Project Role (Auto-Route to Sales) *</label>
+                <select className="form-select fw-semibold" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
+                  {TRACK_LIST.map((t) => (
+                    <option key={t.key} value={t.key}>{t.label}</option>
+                  ))}
+                  <option value="none">General / Non-IT Division</option>
                 </select>
               </div>
               <div className="col-md-6">
@@ -148,7 +533,7 @@ export default function MarketingDashboardPage() {
               </div>
               <div className="col-md-6"><label className="form-label">Budget (INR)</label><input type="number" className="form-control" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></div>
               <div className="col-md-6"><label className="form-label">UTM Campaign</label><input className="form-control" value={form.utm_campaign} onChange={(e) => setForm({ ...form, utm_campaign: e.target.value })} /></div>
-              <div className="col-md-6"><label className="form-label">External Campaign ID</label><input className="form-control" value={form.external_campaign_id} onChange={(e) => setForm({ ...form, external_campaign_id: e.target.value })} /></div>
+              <div className="col-12"><label className="form-label">External Campaign ID</label><input className="form-control" value={form.external_campaign_id} onChange={(e) => setForm({ ...form, external_campaign_id: e.target.value })} /></div>
             </div>
             <div className="modal-footer">
               <button type="button" className="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>

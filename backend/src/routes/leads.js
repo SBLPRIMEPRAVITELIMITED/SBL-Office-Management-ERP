@@ -44,12 +44,18 @@ router.get('/leads', ...LEADS_GUARD, async (req, res, next) => {
     if (req.query.dev_only === '1' || req.query.dev_only === 'true') {
       conditions.push('l.developer_discussion_required = 1');
     }
+    if (req.query.track) {
+      conditions.push('COALESCE(p.service_track, ip.service_track, l.service_track) = ?');
+      params.push(String(req.query.track));
+    }
 
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const leads = await db.query(
-      `SELECT l.*, d.name AS division_name, m.name AS model_name, s.name AS source_name, c.name AS campaign_name,
+      `SELECT l.*, d.name AS division_name, m.name AS model_name, s.name AS source_name, s.code AS source_code,
+              c.name AS campaign_name, c.platform AS campaign_platform,
               tu.name AS telecaller_name, su.name AS sales_exec_name, du.name AS developer_name,
               p.project_code AS confirmed_project_code, p.service_track AS confirmed_service_track,
+              COALESCE(p.service_track, ip.service_track, l.service_track) AS resolved_service_track,
               ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status
        FROM leads l
        LEFT JOIN business_divisions d ON d.id = l.business_division_id

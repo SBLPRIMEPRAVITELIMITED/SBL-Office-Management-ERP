@@ -49,13 +49,16 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
   const inDevelopersArea = pathname.startsWith('/it-developers');
   const inManagerArea = pathname.startsWith('/manager');
   const inExistingClientsArea = pathname.startsWith('/existing-clients');
-  const inLeadsSalesArea = !inDevelopersArea && !inManagerArea && !inExistingClientsArea;
+  const inSalesArea = pathname.startsWith('/sales') || pathname.startsWith('/telecaller');
+  const inAdminArea = pathname.startsWith('/ceo') || pathname.startsWith('/finance');
+  const inMarketingArea = !inDevelopersArea && !inManagerArea && !inExistingClientsArea && !inSalesArea && !inAdminArea;
 
-  const canLeadsSales = inLeadsSalesArea && hasAnyRole(LEADS_SALES_ROLES);
+  const canMarketing = inMarketingArea && hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']);
+  const canSales = inSalesArea && hasAnyRole(['sales_manager', 'sales_executive', 'sales_telecaller']);
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
-  const canAdmin = inLeadsSalesArea && hasAnyRole(['digital_marketing_manager']);
+  const canAdmin = inAdminArea && (Boolean(user?.isCeo) || hasAnyRole(['finance_employee']));
   const canAllDevTracks = hasAnyRole(['developer']);
   const roleSlugs = (user?.roles || []).map((r) => r.slug);
   const canAllExistingTracks =
@@ -82,17 +85,73 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               <NavLink to="/home" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
                 <i className="bi bi-grid-1x2-fill" /> Company Home
               </NavLink>
-              {canLeadsSales && (
-                <>
-                  <NavLink to="/leads-sales" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-diagram-3-fill" /> Leads & Sales Hub
+            </nav>
+
+            {canMarketing && (
+              <>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Digital Marketing &amp; Leads</div>
+                <nav className="d-flex flex-column gap-1 mb-3">
+                  <NavLink to="/marketing" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-megaphone-fill" /> Ad Campaigns &amp; Leads
                   </NavLink>
                   <NavLink to="/leads" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-people-fill" /> Centralized CRM
+                    <i className="bi bi-people-fill" /> All Captured Ad Leads
                   </NavLink>
-                </>
-              )}
-            </nav>
+                  <NavLink to="/leads-sales" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                    <i className="bi bi-diagram-3-fill" /> Leads Funnel Overview
+                  </NavLink>
+                  {hasAnyRole(['digital_marketing_manager']) && (
+                    <NavLink to="/integrations" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-plug-fill" /> API Integrations
+                    </NavLink>
+                  )}
+                </nav>
+              </>
+            )}
+
+            {canSales && (
+              <>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Sales Role Workspace</div>
+                <nav className="d-flex flex-column gap-1 mb-3">
+                  {hasAnyRole(['sales_manager', 'sales_executive']) && (
+                    <>
+                      <Link
+                        to="/sales"
+                        className={`zippy-nav-link ${pathname === '/sales' && !activeExistingTrack ? 'active' : ''}`}
+                      >
+                        <i className="bi bi-briefcase-fill" /> All Sales Leads
+                      </Link>
+                      <Link
+                        to="/sales?track=web_developer"
+                        className={`zippy-nav-link ${activeExistingTrack === 'web_developer' ? 'active' : ''}`}
+                      >
+                        <i className="bi bi-globe2" /> Web Dev Ad Leads
+                      </Link>
+                      <Link
+                        to="/sales?track=app_developer"
+                        className={`zippy-nav-link ${activeExistingTrack === 'app_developer' ? 'active' : ''}`}
+                      >
+                        <i className="bi bi-phone-fill" /> App Dev Ad Leads
+                      </Link>
+                      <Link
+                        to="/sales?track=ai_agent_developer"
+                        className={`zippy-nav-link ${activeExistingTrack === 'ai_agent_developer' ? 'active' : ''}`}
+                      >
+                        <i className="bi bi-robot" /> AI Agent Ad Leads
+                      </Link>
+                      <NavLink to="/sales/confirm-clients" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                        <i className="bi bi-person-check-fill" /> Confirm Clients
+                      </NavLink>
+                    </>
+                  )}
+                  {hasAnyRole(['sales_manager', 'sales_telecaller']) && (
+                    <NavLink to="/telecaller" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-telephone-outbound-fill" /> 10-Min Calling SLA
+                    </NavLink>
+                  )}
+                </nav>
+              </>
+            )}
 
             {canDevelopers && (
               <>
@@ -194,42 +253,9 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
               </>
             )}
 
-            {canLeadsSales && (
-              <>
-                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Leads & Sales Dashboards</div>
-                <nav className="d-flex flex-column gap-1 mb-3">
-                  {hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']) && (
-                    <NavLink to="/marketing" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                      <i className="bi bi-megaphone-fill" /> Digital Marketing
-                    </NavLink>
-                  )}
-                  {hasAnyRole(['sales_manager', 'sales_telecaller']) && (
-                    <NavLink to="/telecaller" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                      <i className="bi bi-telephone-outbound-fill" /> 10-Min Telecaller
-                    </NavLink>
-                  )}
-                  {hasAnyRole(['sales_manager', 'sales_executive']) && (
-                    <>
-                      <NavLink to="/sales" end className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                        <i className="bi bi-briefcase-fill" /> Sales Executive
-                      </NavLink>
-                      <NavLink to="/sales/confirm-clients" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                        <i className="bi bi-person-check-fill" /> Confirm Clients
-                      </NavLink>
-                    </>
-                  )}
-                  {hasAnyRole(['finance_employee']) && (
-                    <NavLink to="/finance" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                      <i className="bi bi-currency-rupee" /> Finance & Payments
-                    </NavLink>
-                  )}
-                </nav>
-              </>
-            )}
-
             {canAdmin && (
               <>
-                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Administration</div>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Administration &amp; Finance</div>
                 <nav className="d-flex flex-column gap-1">
                   {user.isCeo && (
                     <>
@@ -244,9 +270,11 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                       </NavLink>
                     </>
                   )}
-                  <NavLink to="/integrations" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
-                    <i className="bi bi-plug-fill" /> API Integrations
-                  </NavLink>
+                  {hasAnyRole(['finance_employee']) && (
+                    <NavLink to="/finance" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
+                      <i className="bi bi-currency-rupee" /> Finance &amp; Payments
+                    </NavLink>
+                  )}
                 </nav>
               </>
             )}

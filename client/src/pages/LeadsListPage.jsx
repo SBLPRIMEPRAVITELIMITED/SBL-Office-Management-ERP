@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
+import { TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 
 export default function LeadsListPage() {
   const [data, setData] = useState({ leads: [], divisions: [], models: [], sources: [], campaigns: [] });
-  const [filters, setFilters] = useState({ q: '', division_id: '', source_id: '', status: '' });
+  const [filters, setFilters] = useState({ q: '', division_id: '', source_id: '', status: '', track: '' });
   const [form, setForm] = useState({
     customer_name: '',
     phone: '',
@@ -13,6 +14,7 @@ export default function LeadsListPage() {
     preferred_language: 'en',
     business_division_id: '',
     business_model_id: '',
+    service_track: 'web_developer',
     source_code: 'manual',
     campaign_id: '',
     expected_budget_amount: '',
@@ -37,7 +39,13 @@ export default function LeadsListPage() {
     e.preventDefault();
     setMsg(''); setErr('');
     try {
-      const res = await apiFetch('/leads', { method: 'POST', body: form });
+      const res = await apiFetch('/leads', {
+        method: 'POST',
+        body: {
+          ...form,
+          service_track: form.service_track === 'none' ? null : form.service_track,
+        },
+      });
       setMsg(res.message);
       setForm((prev) => ({ ...prev, customer_name: '', phone: '', email: '', requirements_summary: '' }));
       await load();
@@ -89,7 +97,7 @@ export default function LeadsListPage() {
           </div>
           <div className="col-md-2 d-flex gap-2">
             <button className="btn btn-dark w-100" onClick={() => load(filters)}>Filter</button>
-            <button className="btn btn-outline-secondary" onClick={() => { const empty = { q: '', division_id: '', source_id: '', status: '' }; setFilters(empty); load(empty); }}>Reset</button>
+            <button className="btn btn-outline-secondary" onClick={() => { const empty = { q: '', division_id: '', source_id: '', status: '', track: '' }; setFilters(empty); load(empty); }}>Reset</button>
           </div>
         </div>
       </div>
@@ -98,18 +106,27 @@ export default function LeadsListPage() {
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0">
             <thead>
-              <tr><th>Lead ID</th><th>Customer</th><th>Division & Model</th><th>Source / Campaign</th><th>Status</th><th>Assigned Team</th><th /></tr>
+              <tr><th>Lead ID</th><th>Customer</th><th>Target Sales Role</th><th>Division &amp; Model</th><th>Source / Campaign</th><th>Status</th><th>Assigned Team</th><th /></tr>
             </thead>
             <tbody>
               {data.leads.length === 0 ? (
-                <tr><td colSpan={7} className="text-center text-secondary py-4">No matching leads found.</td></tr>
+                <tr><td colSpan={8} className="text-center text-secondary py-4">No matching leads found.</td></tr>
               ) : (
-                data.leads.map((l) => (
+                data.leads.map((l) => {
+                  const tm = (l.resolved_service_track || l.service_track) ? TRACK_META[l.resolved_service_track || l.service_track] : null;
+                  return (
                   <tr key={l.id}>
                     <td className="fw-semibold">{l.lead_code}</td>
                     <td>
                       <div className="fw-semibold">{l.customer_name}</div>
                       <div className="small text-secondary">{l.phone_e164} · {String(l.preferred_language || 'en').toUpperCase()}</div>
+                    </td>
+                    <td>
+                      {tm ? (
+                        <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>{tm.shortLabel}</span>
+                      ) : (
+                        <span className="text-secondary small">General</span>
+                      )}
                     </td>
                     <td>
                       <div>{l.division_name || 'Unassigned'}</div>
@@ -133,7 +150,8 @@ export default function LeadsListPage() {
                     </td>
                     <td className="text-end"><Link to={`/leads/${l.id}`} className="btn btn-sm btn-outline-primary">Timeline</Link></td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -174,13 +192,33 @@ export default function LeadsListPage() {
                   {data.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </div>
-              <div className="col-md-6">
+              <div className="col-md-4">
                 <label className="form-label">Project Category / Model</label>
                 <select className="form-select" value={form.business_model_id} onChange={(e) => setForm({ ...form, business_model_id: e.target.value })}>
                   <option value="">Select Category</option>
                   {data.models.filter((m) => String(m.business_division_id) === String(form.business_division_id)).map((m) => (
                     <option key={m.id} value={m.id}>{m.name}</option>
                   ))}
+                </select>
+              </div>
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">Target Sales Project Role</label>
+                <select className="form-select" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
+                  {TRACK_LIST.map((t) => (
+                    <option key={t.key} value={t.key}>{t.label}</option>
+                  ))}
+                  <option value="none">General / Non-IT</option>
+                </select>
+              </div>
+              <div className="col-md-4">
+                <label className="form-label">Source / Channel</label>
+                <select className="form-select" value={form.source_code} onChange={(e) => setForm({ ...form, source_code: e.target.value })}>
+                  <option value="manual">Manual CRM</option>
+                  <option value="facebook_lead_ad">Facebook Lead Ad</option>
+                  <option value="instagram_lead_ad">Instagram Lead Ad</option>
+                  <option value="google_ads">Google Ads</option>
+                  <option value="website_form">Website Form</option>
+                  <option value="whatsapp">WhatsApp</option>
                 </select>
               </div>
               <div className="col-md-6">

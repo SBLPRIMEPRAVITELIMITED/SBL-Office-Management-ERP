@@ -7,6 +7,7 @@ import {
   listTrackDevelopers,
   sendProjectToDeveloper,
 } from '../services/salesFinalizationService.js';
+import { VALID_TRACKS } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('sales_executive', 'sales_manager'));
@@ -45,19 +46,25 @@ const CONFIRMED_PROJECTS_SQL = `
 router.get('/dashboard', async (req, res, next) => {
   try {
     const db = await getDb();
-    const [pipelineLeads, overdueEscalations, projects, developers] = await Promise.all([
+    const trackFilter = req.query.track ? String(req.query.track) : '';
+    const [allPipelineLeads, overdueEscalations, projects, developers] = await Promise.all([
       db.query(
         `SELECT l.*, d.name AS division_name, d.code AS division_code, m.name AS model_name, m.code AS model_code,
+                ls.code AS source_code, ls.name AS source_name,
+                c.name AS campaign_name, c.platform AS campaign_platform,
                 p.project_code AS confirmed_project_code, p.service_track AS confirmed_service_track,
+                COALESCE(p.service_track, ip.service_track, l.service_track) AS resolved_service_track,
                 ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status,
                 (SELECT q.final_amount FROM quotations q WHERE q.lead_id = l.id ORDER BY q.id DESC LIMIT 1) AS latest_quote_amount
          FROM leads l
          LEFT JOIN business_divisions d ON d.id = l.business_division_id
          LEFT JOIN business_models m ON m.id = l.business_model_id
+         LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
+         LEFT JOIN campaigns c ON c.id = l.campaign_id
          LEFT JOIN projects p ON p.lead_id = l.id
          LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
-         WHERE l.lead_status IN ('interested','highly_interested','developer_discussion_requested','developer_assigned','proposal_sent','negotiation','project_won','project_lost')
-         ORDER BY l.updated_at DESC`
+         WHERE l.lead_status NOT IN ('not_interested', 'do_not_contact')
+         ORDER BY l.updated_at DESC, l.id DESC`
       ),
       db.query(
         `SELECT ct.*, l.lead_code, l.customer_name, u.name AS telecaller_name
@@ -70,7 +77,27 @@ router.get('/dashboard', async (req, res, next) => {
       listTrackDevelopers(db),
     ]);
 
-    res.json({ pipeline_leads: pipelineLeads, overdue_escalations: overdueEscalations, projects, developers });
+    const roleCounts = {
+      all: allPipelineLeads.length,
+      web_developer: allPipelineLeads.filter((l) => l.resolved_service_track === 'web_developer').length,
+      app_developer: allPipelineLeads.filter((l) => l.resolved_service_track === 'app_developer').length,
+      ai_agent_developer: allPipelineLeads.filter((l) => l.resolved_service_track === 'ai_agent_developer').length,
+      unassigned: allPipelineLeads.filter((l) => !l.resolved_service_track).length,
+    };
+
+    const filteredLeads = VALID_TRACKS.includes(trackFilter)
+      ? allPipelineLeads.filter((l) => l.resolved_service_track === trackFilter)
+      : trackFilter === 'unassigned'
+        ? allPipelineLeads.filter((l) => !l.resolved_service_track)
+        : allPipelineLeads;
+
+    res.json({
+      pipeline_leads: filteredLeads,
+      role_counts: roleCounts,
+      overdue_escalations: overdueEscalations,
+      projects,
+      developers,
+    });
   } catch (err) {
     next(err);
   }
@@ -80,10 +107,13 @@ router.get('/leads/:id', async (req, res, next) => {
   try {
     const db = await getDb();
     const lead = await db.queryOne(
-      `SELECT l.*, d.name AS division_name, d.code AS division_code, m.name AS model_name, m.code AS model_code
+      `SELECT l.*, d.name AS division_name, d.code AS division_code, m.name AS model_name, m.code AS model_code,
+              ls.name AS source_name, ls.code AS source_code, c.name AS campaign_name, c.platform AS campaign_platform
        FROM leads l
        LEFT JOIN business_divisions d ON d.id = l.business_division_id
        LEFT JOIN business_models m ON m.id = l.business_model_id
+       LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
+       LEFT JOIN campaigns c ON c.id = l.campaign_id
        WHERE l.id = ?`,
       [req.params.id]
     );

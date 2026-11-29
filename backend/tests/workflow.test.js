@@ -967,4 +967,89 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(Number(appsMaint.json.projects[0].maintenance_amount), 22000);
     assert.equal(appsMaint.json.projects[0].maintenance_expiry_state, 'active');
   });
+
+  it('captures Ad Leads in Digital Marketing and auto-routes them into Sales Dashboard under matching Project Role', async () => {
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+
+    // Create AI Agent Automation campaign in Digital Marketing
+    const aiCamp = await req('/api/v1/marketing/campaigns', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        name: 'Instagram AI Bot Automation Campaign',
+        platform: 'instagram',
+        service_track: 'ai_agent_developer',
+        utm_campaign: 'ig_ai_bot_nov',
+        budget: 25000,
+      },
+    });
+    assert.equal(aiCamp.status, 201);
+    assert.equal(aiCamp.json.campaign.service_track, 'ai_agent_developer');
+
+    // Capture an Instagram ad customer lead tied to that campaign (inherits ai_agent_developer automatically)
+    const adLead1 = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Deepak Varma',
+        phone: '+919949001122',
+        campaign_id: aiCamp.json.campaign.id,
+        requirements_summary: 'Saw your IG ad, need WhatsApp AI agent bot for clinic bookings',
+        expected_budget_amount: 60000,
+      },
+    });
+    assert.equal(adLead1.status, 201);
+    assert.equal(adLead1.json.service_track, 'ai_agent_developer');
+
+    // Capture a direct Google Ads Website lead
+    const adLead2 = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Lakshmi Builders',
+        phone: '+919949003344',
+        platform: 'google_ads',
+        service_track: 'web_developer',
+        requirements_summary: 'Corporate real estate website with property listings',
+        expected_budget_amount: 45000,
+      },
+    });
+    assert.equal(adLead2.status, 201);
+    assert.equal(adLead2.json.service_track, 'web_developer');
+
+    // Digital Marketing Dashboard itself shows Ad Leads and role counts
+    const mktDash = await req('/api/v1/marketing/dashboard', { cookie: mktCookie });
+    assert.equal(mktDash.status, 200);
+    assert.ok(mktDash.json.ad_leads.some((l) => l.customer_name === 'Deepak Varma' && l.service_track === 'ai_agent_developer'));
+    assert.ok(mktDash.json.ad_leads.some((l) => l.customer_name === 'Lakshmi Builders' && l.service_track === 'web_developer'));
+    assert.ok(mktDash.json.stats.ai_agent_leads >= 1);
+    assert.ok(mktDash.json.stats.web_leads >= 1);
+
+    // Sales Dashboard AUTOMATICALLY displays both leads saved under their exact Project Role
+    const salesAi = await req('/api/v1/sales/dashboard?track=ai_agent_developer', { cookie: salesExecCookie });
+    assert.equal(salesAi.status, 200);
+    assert.ok(salesAi.json.pipeline_leads.some((l) => l.customer_name === 'Deepak Varma' && l.resolved_service_track === 'ai_agent_developer'));
+    assert.ok(salesAi.json.role_counts.ai_agent_developer >= 1);
+    assert.ok(salesAi.json.role_counts.web_developer >= 1);
+
+    const salesWeb = await req('/api/v1/sales/dashboard?track=web_developer', { cookie: salesExecCookie });
+    assert.equal(salesWeb.status, 200);
+    assert.ok(salesWeb.json.pipeline_leads.some((l) => l.customer_name === 'Lakshmi Builders' && l.resolved_service_track === 'web_developer'));
+
+    // Sales Executive received ad_lead_routed_to_sales notification
+    const salesMe = await req('/api/v1/auth/me', { cookie: salesExecCookie });
+    assert.ok(salesMe.json.notifications.some((n) => n.category === 'ad_lead_routed_to_sales'));
+
+    // Sales opening lead detail has project role pre-selected automatically
+    const leadDetail = await req(`/api/v1/sales/leads/${adLead1.json.lead.id}`, { cookie: salesExecCookie });
+    assert.equal(leadDetail.status, 200);
+    assert.equal(leadDetail.json.lead.service_track, 'ai_agent_developer');
+
+    // Home summary exposes separate marketing and sales metrics
+    const homeRes = await req('/api/v1/home/summary', { cookie: salesExecCookie });
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.json.summary.marketing.ai_agent_leads >= 1);
+    assert.ok(homeRes.json.summary.sales.web_leads >= 1);
+  });
 });
