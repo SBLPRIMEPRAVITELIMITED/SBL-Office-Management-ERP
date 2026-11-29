@@ -1,0 +1,58 @@
+export const TRACK_META = {
+  web_developer: {
+    key: 'web_developer',
+    label: 'Web Developer',
+    shortLabel: 'Web Dev',
+    route: '/it-developers/web',
+    icon: 'bi-globe2',
+    color: 'primary',
+    subtitle: 'Websites, SaaS Portals, Admin Dashboards & E-Commerce',
+    defaultTech: 'React.js + Node.js + MySQL 8',
+  },
+  app_developer: {
+    key: 'app_developer',
+    label: 'App Developer',
+    shortLabel: 'App Dev',
+    route: '/it-developers/app',
+    icon: 'bi-phone-fill',
+    color: 'success',
+    subtitle: 'Android, iOS, Flutter / React Native Mobile Apps',
+    defaultTech: 'Flutter / React Native + REST API',
+  },
+  ai_agent_developer: {
+    key: 'ai_agent_developer',
+    label: 'AI Agent Automation Developer',
+    shortLabel: 'AI Agent Dev',
+    route: '/it-developers/ai-agent',
+    icon: 'bi-robot',
+    color: 'warning',
+    subtitle: 'Autonomous AI Agents, WhatsApp Bots & Business Automation',
+    defaultTech: 'Gemini / LLM Agents + Node.js / Python + Webhooks',
+  },
+};
+
+export const TRACK_LIST = Object.values(TRACK_META);
+
+export const DELIVERY_BADGE = {
+  confirmed_pending_start: { label: 'Confirmed — Ready to Start', cls: 'bg-info-subtle text-info border border-info-subtle' },
+  intake: { label: 'Confirmed — Ready to Start', cls: 'bg-info-subtle text-info border border-info-subtle' },
+  in_development: { label: 'In Development', cls: 'bg-primary-subtle text-primary' },
+  testing_qa: { label: 'Testing & QA', cls: 'bg-info-subtle text-info' },
+  client_review: { label: 'Client Review', cls: 'bg-warning-subtle text-warning' },
+  submitted_delivered: { label: 'Submitted & Delivered', cls: 'bg-success-subtle text-success' },
+  maintenance_active: { label: 'Active Maintenance', cls: 'bg-success text-white' },
+  on_hold: { label: 'On Hold', cls: 'bg-danger-subtle text-danger' },
+  completed: { label: 'Completed', cls: 'bg-dark text-white' },
+};
+
+export function inferTrackFromLead(modelCode, divisionCode) {
+  const model = String(modelCode || '').toUpperCase();
+  const div = String(divisionCode || '').toUpperCase();
+  if (div === 'DSA_LOAN' || div === 'RICE_EXPORTER') return 'none';
+  if (model.includes('APP')) return 'app_developer';
+  if (model.includes('AI')) return 'ai_agent_developer';
+  if (model.includes('WEB') || div === 'IT_SERVICES' || div === 'INNOVATION_HUB' || div === 'SOFTWARE_PRODUCTS') {
+    return 'web_developer';
+  }
+  return 'web_developer';
+}

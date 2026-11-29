@@ -1,7 +1,6 @@
 import { getDb, withTransaction } from '../db/client.js';
 import { addHoursSql, addMinutesSql, nowSql } from '../utils/crypto.js';
 import { logLeadActivity, notifyUser } from './auditLogger.js';
-import { requestDeveloperDiscussion } from './developerWorkflowService.js';
 
 export async function createTenMinuteTask(lead) {
   return withTransaction(async (tx) => {
@@ -111,7 +110,7 @@ export async function completeCallTask(taskId, actor, data) {
     const startMs = new Date(`${startedAt.replace(' ', 'T')}Z`).getTime();
     const endMs = new Date(`${endedAt.replace(' ', 'T')}Z`).getTime();
     const duration = Math.max(1, Math.round((endMs - startMs) / 1000));
-    const devRequired = Boolean(Number(data.developer_discussion_required) || data.developer_discussion_required === true);
+    const devRequired = false;
 
     await tx.execute(
       "UPDATE calling_tasks SET call_started_at = ?, call_completed_at = ?, status = 'completed' WHERE id = ?",
@@ -179,7 +178,7 @@ export async function completeCallTask(taskId, actor, data) {
             userId: exec.id,
             category: 'sales_lead_ready',
             title: `Interested Lead: ${lead.customer_name}`,
-            message: `${lead.lead_code} marked ${data.outcome} by ${actor.name}. Developer discussion: ${devRequired ? 'YES' : 'NO'}.`,
+            message: `${lead.lead_code} marked ${data.outcome} by ${actor.name}. Ready for Sales quotation, requirements & client confirmation.`,
             actionUrl: `/sales/leads/${lead.id}`,
             meta: { lead_id: lead.id },
           },
@@ -188,16 +187,24 @@ export async function completeCallTask(taskId, actor, data) {
       }
     }
 
+    const extraReq = String(data.additional_requirements || '').trim();
+    const updatedSummary = extraReq
+      ? (lead.requirements_summary
+          ? `${lead.requirements_summary}\n\n[Telecaller Notes]: ${extraReq}`
+          : extraReq)
+      : lead.requirements_summary;
+
     await tx.execute(
       `UPDATE leads SET
          expected_budget_amount = COALESCE(?, expected_budget_amount),
-         developer_discussion_required = ?,
+         requirements_summary = ?,
+         developer_discussion_required = 0,
          lead_status = ?,
          consent_status = ?,
          assigned_sales_exec_id = ?,
          updated_at = ?
        WHERE id = ?`,
-      [data.expected_budget || null, devRequired ? 1 : 0, nextLeadStatus, consentStatus, salesExecId, endedAt, lead.id]
+      [data.expected_budget || null, updatedSummary || null, nextLeadStatus, consentStatus, salesExecId, endedAt, lead.id]
     );
 
     await logLeadActivity(
@@ -206,16 +213,11 @@ export async function completeCallTask(taskId, actor, data) {
         actorUserId: actor.id,
         type: 'call_completed',
         title: `Call completed: ${data.outcome}`,
-        description: `${data.notes || ''}${devRequired ? ' [Developer Discussion Requested]' : ''}`.trim(),
-        metadata: { call_log_id: logRes.insertId, developer_discussion_required: devRequired },
+        description: String(data.notes || '').trim(),
+        metadata: { call_log_id: logRes.insertId },
       },
       tx
     );
-
-    if (devRequired) {
-      const updatedLead = await tx.queryOne('SELECT * FROM leads WHERE id = ?', [lead.id]);
-      await requestDeveloperDiscussion(updatedLead, actor, tx);
-    }
 
     return tx.queryOne('SELECT * FROM call_logs WHERE id = ?', [logRes.insertId]);
   });

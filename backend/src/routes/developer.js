@@ -16,7 +16,7 @@ fs.mkdirSync(uploadDir, { recursive: true });
 const upload = multer({ dest: uploadDir, limits: { fileSize: 10 * 1024 * 1024 } });
 
 const router = Router();
-router.use(authenticate, requireRole('developer', 'sales_manager'));
+router.use(authenticate, requireRole('developer'));
 
 router.get('/assignments', async (req, res, next) => {
   try {

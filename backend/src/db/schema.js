@@ -502,7 +502,9 @@ const TABLES_DDL = [
     quotation_id BIGINT UNSIGNED NULL,
     sales_executive_id BIGINT UNSIGNED NOT NULL,
     developer_id BIGINT UNSIGNED NULL,
+    service_track VARCHAR(40) NULL,
     project_name VARCHAR(200) NOT NULL,
+    requirements_summary TEXT NULL,
     confirmed_amount DECIMAL(14,2) NOT NULL,
     advance_payment_status VARCHAR(30) NOT NULL DEFAULT 'unpaid',
     handover_status VARCHAR(40) NOT NULL DEFAULT 'pending_handover',
@@ -548,10 +550,15 @@ const TABLES_DDL = [
     project_title VARCHAR(220) NOT NULL,
     total_requirements TEXT NOT NULL,
     tech_stack VARCHAR(255) NULL,
+    delivery_timeline VARCHAR(120) NULL,
     repository_url VARCHAR(500) NULL,
     live_url VARCHAR(500) NULL,
     assigned_developer_id BIGINT UNSIGNED NULL,
-    delivery_status VARCHAR(40) NOT NULL DEFAULT 'intake',
+    delivery_status VARCHAR(40) NOT NULL DEFAULT 'confirmed_pending_start',
+    confirmed_amount DECIMAL(14,2) NULL,
+    confirmed_by_user_id BIGINT UNSIGNED NULL,
+    confirmed_at DATETIME NULL,
+    started_at DATETIME NULL,
     submitted_at DATETIME NULL,
     submission_notes TEXT NULL,
     maintenance_plan VARCHAR(40) NOT NULL DEFAULT 'none',
@@ -564,6 +571,7 @@ const TABLES_DDL = [
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (linked_project_id) REFERENCES projects(id) ON DELETE SET NULL,
     FOREIGN KEY (assigned_developer_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (confirmed_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (created_by_user_id) REFERENCES users(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
@@ -624,10 +632,39 @@ const TABLES_DDL = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
+async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef = mysqlColDef) {
+  if (db.dialect === 'sqlite') {
+    const cols = await db.query(`PRAGMA table_info(${tableName})`);
+    if (!cols.some((c) => c.name === columnName)) {
+      await db.execRaw(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${sqliteColDef}`);
+    }
+    return;
+  }
+
+  const row = await db.queryOne(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [tableName, columnName]
+  );
+  if (!row) {
+    await db.execRaw(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${mysqlColDef}`);
+  }
+}
+
 export async function runSchemaMigrations() {
   const db = await getDb();
   for (const ddl of TABLES_DDL) {
     const sql = db.dialect === 'sqlite' ? adaptSqlForSqlite(ddl) : ddl;
     await db.execRaw(sql);
   }
+
+  // Idempotent additive columns for existing MySQL / SQLite deployments
+  await ensureColumn(db, 'projects', 'service_track', 'VARCHAR(40) NULL');
+  await ensureColumn(db, 'projects', 'requirements_summary', 'TEXT NULL');
+
+  await ensureColumn(db, 'it_projects', 'delivery_timeline', 'VARCHAR(120) NULL');
+  await ensureColumn(db, 'it_projects', 'confirmed_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
+  await ensureColumn(db, 'it_projects', 'confirmed_by_user_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'it_projects', 'confirmed_at', 'DATETIME NULL', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'started_at', 'DATETIME NULL', 'TEXT NULL');
 }

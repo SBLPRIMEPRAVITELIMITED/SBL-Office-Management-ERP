@@ -1,13 +1,24 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 import { createTenMinuteTask } from '../services/callingSlaService.js';
 import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
 
 const router = Router();
+const LEADS_GUARD = [
+  authenticate,
+  requireRole(
+    'digital_marketing_manager',
+    'digital_marketing_employee',
+    'sales_manager',
+    'sales_telecaller',
+    'sales_executive',
+    'finance_employee'
+  ),
+];
 
-router.get('/leads', authenticate, async (req, res, next) => {
+router.get('/leads', ...LEADS_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
     const conditions = [];
@@ -37,7 +48,9 @@ router.get('/leads', authenticate, async (req, res, next) => {
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const leads = await db.query(
       `SELECT l.*, d.name AS division_name, m.name AS model_name, s.name AS source_name, c.name AS campaign_name,
-              tu.name AS telecaller_name, su.name AS sales_exec_name, du.name AS developer_name
+              tu.name AS telecaller_name, su.name AS sales_exec_name, du.name AS developer_name,
+              p.project_code AS confirmed_project_code, p.service_track AS confirmed_service_track,
+              ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status
        FROM leads l
        LEFT JOIN business_divisions d ON d.id = l.business_division_id
        LEFT JOIN business_models m ON m.id = l.business_model_id
@@ -46,6 +59,8 @@ router.get('/leads', authenticate, async (req, res, next) => {
        LEFT JOIN users tu ON tu.id = l.assigned_telecaller_id
        LEFT JOIN users su ON su.id = l.assigned_sales_exec_id
        LEFT JOIN users du ON du.id = l.assigned_developer_id
+       LEFT JOIN projects p ON p.lead_id = l.id
+       LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
        ${whereClause}
        ORDER BY l.enquired_at DESC LIMIT 100`,
       params
@@ -64,7 +79,7 @@ router.get('/leads', authenticate, async (req, res, next) => {
   }
 });
 
-router.post('/leads', authenticate, async (req, res, next) => {
+router.post('/leads', ...LEADS_GUARD, async (req, res, next) => {
   try {
     const body = req.body || {};
     if (!body.customer_name || !body.phone || !body.business_division_id) {
@@ -96,7 +111,7 @@ router.post('/leads', authenticate, async (req, res, next) => {
   }
 });
 
-router.get('/leads/:id', authenticate, async (req, res, next) => {
+router.get('/leads/:id', ...LEADS_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
     const lead = await db.queryOne(
@@ -138,7 +153,16 @@ router.get('/leads/:id', authenticate, async (req, res, next) => {
          WHERE q.lead_id = ? ORDER BY q.id DESC`,
         [lead.id]
       ),
-      db.queryOne('SELECT * FROM projects WHERE lead_id = ?', [lead.id]),
+      db.queryOne(
+        `SELECT p.*, ip.id AS it_project_id, ip.project_code AS it_project_code,
+                ip.service_track AS it_service_track, ip.delivery_status AS it_delivery_status,
+                du.name AS assigned_dev_name
+         FROM projects p
+         LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
+         LEFT JOIN users du ON du.id = COALESCE(ip.assigned_developer_id, p.developer_id)
+         WHERE p.lead_id = ?`,
+        [lead.id]
+      ),
     ]);
 
     let devDetails = null;

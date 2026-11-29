@@ -13,8 +13,8 @@ export function normalizePhone(rawPhone) {
   return `+${digits}`;
 }
 
-export async function captureLead(data) {
-  return withTransaction(async (tx) => {
+export async function captureLead(data, externalTx = null) {
+  const runner = async (tx) => {
     const phoneE164 = normalizePhone(data.phone);
     const sourceCode = data.source_code || 'website_form';
     const source = await tx.queryOne('SELECT * FROM lead_sources WHERE code = ?', [sourceCode]);
@@ -171,5 +171,6 @@ export async function captureLead(data) {
 
     const lead = await tx.queryOne('SELECT * FROM leads WHERE id = ?', [leadId]);
     return { lead, created: true };
-  });
+  };
+  return externalTx ? runner(externalTx) : withTransaction(runner);
 }

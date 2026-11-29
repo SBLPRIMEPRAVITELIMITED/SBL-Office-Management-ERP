@@ -93,7 +93,7 @@ export default function TelecallerDashboardPage() {
       <div className="row g-4">
         <div className="col-lg-6">
           <div className="zippy-card bg-body p-4 h-100">
-            <h6 className="fw-bold mb-3">Interested & Developer-Requested Leads</h6>
+            <h6 className="fw-bold mb-3">Interested Leads Ready for Sales</h6>
             {data.interested_leads.length === 0 ? (
               <div className="text-secondary small">No interested leads yet.</div>
             ) : (

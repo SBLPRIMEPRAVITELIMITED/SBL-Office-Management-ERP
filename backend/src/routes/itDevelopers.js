@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
+import { logLeadActivity, notifyUser } from '../services/auditLogger.js';
 
 const router = Router();
 
@@ -11,6 +12,7 @@ const TRACK_PREFIX = {
   ai_agent_developer: 'AI',
 };
 const VALID_DELIVERY_STATUSES = [
+  'confirmed_pending_start',
   'intake',
   'in_development',
   'testing_qa',
@@ -38,7 +40,7 @@ const VALID_ENV_TYPES = [
 
 const IT_DEV_GUARD = [
   authenticate,
-  requireRole('developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager'),
+  requireRole('developer', 'web_developer', 'app_developer', 'ai_agent_developer'),
 ];
 
 function nowSql() {
@@ -94,21 +96,30 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
         `SELECT p.*,
                 u.name AS developer_name,
                 u.email AS developer_email,
+                sp.project_code AS sales_project_code,
+                COALESCE(p.confirmed_amount, sp.confirmed_amount) AS resolved_confirmed_amount,
+                COALESCE(p.confirmed_at, sp.confirmed_at, p.created_at) AS resolved_confirmed_at,
+                COALESCE(cu.name, su.name, c.name) AS confirmed_by_name,
                 (SELECT COUNT(*) FROM it_project_deliverables d WHERE d.it_project_id = p.id) AS deliverables_count,
                 (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = p.id AND m.status IN ('open', 'in_progress')) AS open_tickets_count,
                 (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = p.id) AS milestones_total,
                 (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = p.id AND ms.status = 'done') AS milestones_done
          FROM it_projects p
          LEFT JOIN users u ON u.id = p.assigned_developer_id
+         LEFT JOIN projects sp ON sp.id = p.linked_project_id
+         LEFT JOIN users cu ON cu.id = p.confirmed_by_user_id
+         LEFT JOIN users su ON su.id = sp.sales_executive_id
+         LEFT JOIN users c ON c.id = p.created_by_user_id
          WHERE ${where.join(' AND ')}
-         ORDER BY p.updated_at DESC, p.id DESC`,
+         ORDER BY CASE WHEN p.delivery_status IN ('confirmed_pending_start', 'intake') THEN 0 ELSE 1 END ASC,
+                  p.updated_at DESC, p.id DESC`,
         params
       ),
       db.query('SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date FROM it_projects'),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
       db.query(
         `SELECT p.id, p.project_code, p.project_name, p.confirmed_at,
-                l.customer_name, l.phone_e164, l.email, l.requirements_summary AS requirement_summary,
+                l.customer_name, l.phone_e164, l.email, COALESCE(p.requirements_summary, l.requirements_summary) AS requirement_summary,
                 m.code AS model_code, m.name AS model_name
          FROM projects p
          JOIN leads l ON l.id = p.lead_id
@@ -130,7 +141,8 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       web_developer: allStatsRows.filter((r) => r.service_track === 'web_developer').length,
       app_developer: allStatsRows.filter((r) => r.service_track === 'app_developer').length,
       ai_agent_developer: allStatsRows.filter((r) => r.service_track === 'ai_agent_developer').length,
-      in_progress: allStatsRows.filter((r) => ['intake', 'in_development', 'testing_qa', 'client_review'].includes(r.delivery_status)).length,
+      confirmed_pending_start: allStatsRows.filter((r) => ['confirmed_pending_start', 'intake'].includes(r.delivery_status)).length,
+      in_progress: allStatsRows.filter((r) => ['in_development', 'testing_qa', 'client_review'].includes(r.delivery_status)).length,
       submitted: allStatsRows.filter((r) => ['submitted_delivered', 'maintenance_active', 'completed'].includes(r.delivery_status)).length,
       active_maintenance: allStatsRows.filter((r) => r.maintenance_status === 'active').length,
       open_tickets: Number(openTicketsRow?.cnt || 0),
@@ -164,10 +176,11 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
       project_title: projectTitle,
       total_requirements: totalRequirements,
       tech_stack: techStack = null,
+      delivery_timeline: deliveryTimeline = null,
       repository_url: repositoryUrl = null,
       live_url: liveUrl = null,
       assigned_developer_id: assignedDeveloperId = null,
-      delivery_status: deliveryStatus = 'intake',
+      delivery_status: deliveryStatus = 'confirmed_pending_start',
       submission_notes: submissionNotes = null,
       maintenance_plan: maintenancePlan = 'none',
       maintenance_status: maintenanceStatus = null,
@@ -184,7 +197,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
       return res.status(400).json({ error: 'business_name, client_name, project_title, and total_requirements are required.' });
     }
 
-    const safeDelivery = VALID_DELIVERY_STATUSES.includes(deliveryStatus) ? deliveryStatus : 'intake';
+    const safeDelivery = VALID_DELIVERY_STATUSES.includes(deliveryStatus) ? deliveryStatus : 'confirmed_pending_start';
     const safePlan = VALID_MAINTENANCE_PLANS.includes(maintenancePlan) ? maintenancePlan : 'none';
     const derivedMaintenanceStatus = VALID_MAINTENANCE_STATUSES.includes(maintenanceStatus)
       ? maintenanceStatus
@@ -194,16 +207,17 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
 
     const code = await generateProjectCode(db, serviceTrack);
     const now = nowSql();
+    const startedAt = ['in_development', 'testing_qa', 'client_review', 'submitted_delivered', 'maintenance_active', 'completed'].includes(safeDelivery) ? now : null;
     const submittedAt = ['submitted_delivered', 'maintenance_active', 'completed'].includes(safeDelivery) ? now : null;
     const assignee = assignedDeveloperId ? Number(assignedDeveloperId) : req.user.id;
 
     const result = await db.execute(
       `INSERT INTO it_projects (
         project_code, linked_project_id, service_track, business_name, client_name, client_phone, client_email,
-        project_title, total_requirements, tech_stack, repository_url, live_url, assigned_developer_id,
-        delivery_status, submitted_at, submission_notes, maintenance_plan, maintenance_status,
+        project_title, total_requirements, tech_stack, delivery_timeline, repository_url, live_url, assigned_developer_id,
+        delivery_status, confirmed_at, started_at, submitted_at, submission_notes, maintenance_plan, maintenance_status,
         maintenance_start_date, maintenance_renewal_date, maintenance_notes, created_by_user_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         code,
         linkedProjectId ? Number(linkedProjectId) : null,
@@ -215,10 +229,13 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
         projectTitle.trim(),
         totalRequirements.trim(),
         techStack || null,
+        deliveryTimeline || null,
         repositoryUrl || null,
         liveUrl || null,
         assignee,
         safeDelivery,
+        now,
+        startedAt,
         submittedAt,
         submissionNotes || null,
         safePlan,
@@ -267,11 +284,16 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
               u.name AS developer_name,
               u.email AS developer_email,
               c.name AS created_by_name,
-              sp.project_code AS sales_project_code
+              sp.project_code AS sales_project_code,
+              COALESCE(p.confirmed_amount, sp.confirmed_amount) AS resolved_confirmed_amount,
+              COALESCE(p.confirmed_at, sp.confirmed_at, p.created_at) AS resolved_confirmed_at,
+              COALESCE(cu.name, su.name, c.name) AS confirmed_by_name
        FROM it_projects p
        LEFT JOIN users u ON u.id = p.assigned_developer_id
        LEFT JOIN users c ON c.id = p.created_by_user_id
        LEFT JOIN projects sp ON sp.id = p.linked_project_id
+       LEFT JOIN users cu ON cu.id = p.confirmed_by_user_id
+       LEFT JOIN users su ON su.id = sp.sales_executive_id
        WHERE p.id = ?`,
       [req.params.id]
     );
@@ -364,6 +386,82 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
         now,
         existing.id,
       ]
+    );
+
+    const updated = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [existing.id]);
+    res.json({ project: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/projects/:id/start', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const existing = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: 'IT Project not found.' });
+
+    const now = nowSql();
+    const assigneeId = existing.assigned_developer_id || req.user.id;
+    const nextStatus = ['confirmed_pending_start', 'intake', 'on_hold'].includes(existing.delivery_status)
+      ? 'in_development'
+      : existing.delivery_status;
+
+    await db.execute(
+      `UPDATE it_projects
+       SET delivery_status = ?, started_at = COALESCE(started_at, ?),
+           assigned_developer_id = COALESCE(assigned_developer_id, ?), updated_at = ?
+       WHERE id = ?`,
+      [nextStatus, now, assigneeId, now, existing.id]
+    );
+
+    if (existing.linked_project_id) {
+      await db.execute(
+        `UPDATE projects
+         SET handover_status = 'in_delivery', developer_id = COALESCE(developer_id, ?)
+         WHERE id = ?`,
+        [assigneeId, existing.linked_project_id]
+      );
+
+      const sp = await db.queryOne(
+        'SELECT id, lead_id, sales_executive_id, project_code FROM projects WHERE id = ?',
+        [existing.linked_project_id]
+      );
+      if (sp) {
+        const notifyTarget = sp.sales_executive_id || existing.confirmed_by_user_id;
+        if (notifyTarget) {
+          await notifyUser(
+            {
+              userId: notifyTarget,
+              category: 'project_started',
+              title: `Project Started: ${existing.business_name}`,
+              message: `${req.user.name} started ${existing.project_title} (${existing.project_code}).`,
+              actionUrl: '/sales/confirm-clients',
+              meta: { it_project_id: existing.id, project_id: sp.id },
+            },
+            db
+          );
+        }
+        if (sp.lead_id) {
+          await logLeadActivity(
+            {
+              leadId: sp.lead_id,
+              actorUserId: req.user.id,
+              type: 'developer_project_started',
+              title: `Developer started project: ${existing.project_code}`,
+              description: `${req.user.name} began development for ${existing.business_name}.`,
+              metadata: { it_project_id: existing.id },
+            },
+            db
+          );
+        }
+      }
+    }
+
+    await db.execute(
+      `INSERT INTO audit_logs (user_id, action, auditable_type, auditable_id, new_values_json)
+       VALUES (?, 'it_project.started', 'it_project', ?, ?)`,
+      [req.user.id, existing.id, JSON.stringify({ project_code: existing.project_code, delivery_status: nextStatus })]
     );
 
     const updated = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [existing.id]);

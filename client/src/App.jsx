@@ -5,8 +5,6 @@ import CeoAuditLogsPage from './pages/CeoAuditLogsPage.jsx';
 import CeoDashboardPage from './pages/CeoDashboardPage.jsx';
 import CeoEmployeesPage from './pages/CeoEmployeesPage.jsx';
 import CompanyHomePage from './pages/CompanyHomePage.jsx';
-import DeveloperAssignmentPage from './pages/DeveloperAssignmentPage.jsx';
-import DeveloperDashboardPage from './pages/DeveloperDashboardPage.jsx';
 import FinanceDashboardPage from './pages/FinanceDashboardPage.jsx';
 import IntegrationsPage from './pages/IntegrationsPage.jsx';
 import ItDeveloperProjectPage from './pages/ItDeveloperProjectPage.jsx';
@@ -21,6 +19,22 @@ import SalesDashboardPage from './pages/SalesDashboardPage.jsx';
 import SalesLeadPage from './pages/SalesLeadPage.jsx';
 import TelecallerDashboardPage from './pages/TelecallerDashboardPage.jsx';
 import TelecallerLeadPage from './pages/TelecallerLeadPage.jsx';
+
+const LEADS_SALES_ROLES = [
+  'digital_marketing_manager',
+  'digital_marketing_employee',
+  'sales_manager',
+  'sales_telecaller',
+  'sales_executive',
+  'finance_employee',
+];
+
+const DEVELOPER_ROLES = [
+  'developer',
+  'web_developer',
+  'app_developer',
+  'ai_agent_developer',
+];
 
 function Protected({ roles = null, children }) {
   const { user, loading, hasAnyRole } = useAuth();
@@ -41,7 +55,7 @@ export default function App() {
       <Route
         path="/leads-sales"
         element={
-          <Protected roles={['digital_marketing_manager', 'digital_marketing_employee', 'sales_manager', 'sales_telecaller', 'sales_executive', 'developer', 'finance_employee']}>
+          <Protected roles={LEADS_SALES_ROLES}>
             <LeadsHubPage />
           </Protected>
         }
@@ -49,7 +63,7 @@ export default function App() {
       <Route
         path="/leads"
         element={
-          <Protected roles={['digital_marketing_manager', 'digital_marketing_employee', 'sales_manager', 'sales_telecaller', 'sales_executive', 'developer', 'finance_employee']}>
+          <Protected roles={LEADS_SALES_ROLES}>
             <LeadsListPage />
           </Protected>
         }
@@ -57,7 +71,7 @@ export default function App() {
       <Route
         path="/leads/:id"
         element={
-          <Protected roles={['digital_marketing_manager', 'digital_marketing_employee', 'sales_manager', 'sales_telecaller', 'sales_executive', 'developer', 'finance_employee']}>
+          <Protected roles={LEADS_SALES_ROLES}>
             <LeadDetailPage />
           </Protected>
         }
@@ -66,7 +80,7 @@ export default function App() {
       <Route
         path="/it-developers"
         element={
-          <Protected roles={['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager']}>
+          <Protected roles={DEVELOPER_ROLES}>
             <ItDevelopersHubPage activeTrack="all" />
           </Protected>
         }
@@ -74,7 +88,7 @@ export default function App() {
       <Route
         path="/it-developers/web"
         element={
-          <Protected roles={['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager']}>
+          <Protected roles={DEVELOPER_ROLES}>
             <ItDevelopersHubPage activeTrack="web_developer" />
           </Protected>
         }
@@ -82,7 +96,7 @@ export default function App() {
       <Route
         path="/it-developers/app"
         element={
-          <Protected roles={['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager']}>
+          <Protected roles={DEVELOPER_ROLES}>
             <ItDevelopersHubPage activeTrack="app_developer" />
           </Protected>
         }
@@ -90,7 +104,7 @@ export default function App() {
       <Route
         path="/it-developers/ai-agent"
         element={
-          <Protected roles={['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager']}>
+          <Protected roles={DEVELOPER_ROLES}>
             <ItDevelopersHubPage activeTrack="ai_agent_developer" />
           </Protected>
         }
@@ -98,19 +112,22 @@ export default function App() {
       <Route
         path="/it-developers/projects/:id"
         element={
-          <Protected roles={['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'sales_manager']}>
+          <Protected roles={DEVELOPER_ROLES}>
             <ItDeveloperProjectPage />
           </Protected>
         }
       />
 
+      {/* Legacy /developer path shifted to Developers Dashboard */}
+      <Route path="/developer" element={<Protected roles={DEVELOPER_ROLES}><Navigate to="/it-developers" replace /></Protected>} />
+      <Route path="/developer/assignments/:id" element={<Protected roles={DEVELOPER_ROLES}><Navigate to="/it-developers" replace /></Protected>} />
+
       <Route path="/marketing" element={<Protected roles={['digital_marketing_manager', 'digital_marketing_employee']}><MarketingDashboardPage /></Protected>} />
       <Route path="/telecaller" element={<Protected roles={['sales_manager', 'sales_telecaller']}><TelecallerDashboardPage /></Protected>} />
       <Route path="/telecaller/leads/:id" element={<Protected roles={['sales_manager', 'sales_telecaller']}><TelecallerLeadPage /></Protected>} />
-      <Route path="/developer" element={<Protected roles={['sales_manager', 'developer']}><DeveloperDashboardPage /></Protected>} />
-      <Route path="/developer/assignments/:id" element={<Protected roles={['sales_manager', 'developer']}><DeveloperAssignmentPage /></Protected>} />
       <Route path="/sales" element={<Protected roles={['sales_manager', 'sales_executive']}><SalesDashboardPage /></Protected>} />
       <Route path="/sales/leads/:id" element={<Protected roles={['sales_manager', 'sales_executive']}><SalesLeadPage /></Protected>} />
+      <Route path="/sales/confirm-clients" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
       <Route path="/sales/projects" element={<Protected roles={['sales_manager', 'sales_executive']}><ProjectsPage /></Protected>} />
       <Route path="/finance" element={<Protected roles={['finance_employee']}><FinanceDashboardPage /></Protected>} />
       <Route path="/integrations" element={<Protected roles={['digital_marketing_manager']}><IntegrationsPage /></Protected>} />

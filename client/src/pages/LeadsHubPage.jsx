@@ -3,6 +3,12 @@ import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 
+const TRACK_LABEL = {
+  web_developer: 'Web Dev',
+  app_developer: 'App Dev',
+  ai_agent_developer: 'AI Agent Dev',
+};
+
 export default function LeadsHubPage() {
   const [data, setData] = useState({ pipeline: {}, recent_leads: [] });
 
@@ -16,12 +22,19 @@ export default function LeadsHubPage() {
     <Layout title="Leads & Sales Management — Automation Pipeline">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h3 className="fw-bold mb-1">End-to-End Business Automation Workflow</h3>
-          <p className="text-secondary mb-0">Centralized pipeline from Digital Marketing click to Developer Discussion & Project Confirmation.</p>
+          <h3 className="fw-bold mb-1">End-to-End Leads & Sales Pipeline</h3>
+          <p className="text-secondary mb-0">
+            Centralized pipeline from Digital Marketing click to 10-Min Calling, Sales Requirements & Confirm Clients handover to Developers.
+          </p>
         </div>
-        <Link to="/leads" className="btn btn-primary">
-          <i className="bi bi-plus-circle me-1" /> Open All Leads / Add Lead
-        </Link>
+        <div className="d-flex gap-2">
+          <Link to="/sales/confirm-clients" className="btn btn-success">
+            <i className="bi bi-person-check-fill me-1" /> Confirm Clients
+          </Link>
+          <Link to="/leads" className="btn btn-primary">
+            <i className="bi bi-plus-circle me-1" /> Open All Leads / Add Lead
+          </Link>
+        </div>
       </div>
 
       <div className="row g-3 mb-4">
@@ -72,38 +85,38 @@ export default function LeadsHubPage() {
             </div>
           </div>
         </div>
-        <div className="col-md-4">
+        <div className="col-md-6">
           <div className="zippy-card bg-body p-3 h-100">
             <div className="d-flex justify-content-between align-items-center mb-2">
               <span className="badge bg-secondary">STEP 05</span>
               <i className="bi bi-briefcase text-primary fs-4" />
             </div>
             <h6 className="fw-bold">Sales Executive Dashboard</h6>
-            <div className="small text-secondary mb-2">Interest, Price, Requirements & Dev Status</div>
+            <div className="small text-secondary mb-2">Interest, Pricing, Full Client Requirements & Client Conversion</div>
             <div className="fs-4 fw-bold">{p.step5_sales_interested || 0} <span className="fs-6 fw-normal text-secondary">Active Pipeline</span></div>
           </div>
         </div>
-        <div className="col-md-4">
-          <div className="zippy-card bg-body p-3 h-100">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <span className="badge bg-dark">STEP 06</span>
-              <i className="bi bi-code-slash text-primary fs-4" />
+        <div className="col-md-6">
+          <Link to="/sales/confirm-clients" className="text-decoration-none text-body">
+            <div className="zippy-card bg-body p-3 h-100 border-success">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="badge bg-success">FINAL · CONFIRM CLIENTS</span>
+                <i className="bi bi-person-check-fill text-success fs-4" />
+              </div>
+              <h6 className="fw-bold">Confirm Clients & Direct Developer Handover</h6>
+              <div className="small text-secondary mb-2">
+                Client Converted &rarr; Requirements Captured &rarr; Sent Directly to Web / App / AI Agent Developer Dashboard
+              </div>
+              <div className="d-flex align-items-baseline justify-content-between">
+                <div className="fs-4 fw-bold text-success">
+                  {p.final_projects_won || 0} <span className="fs-6 fw-normal text-secondary">Confirmed Clients</span>
+                </div>
+                <span className="badge bg-info-subtle text-info">
+                  {p.confirmed_clients_to_dev || 0} Assigned to Developers
+                </span>
+              </div>
             </div>
-            <h6 className="fw-bold">Developer Dashboard</h6>
-            <div className="small text-secondary mb-2">Requirements &rarr; Discussion &rarr; Proposal</div>
-            <div className="fs-4 fw-bold">{p.step6_dev_requests || 0} <span className="fs-6 fw-normal text-secondary">Open Discussions</span></div>
-          </div>
-        </div>
-        <div className="col-md-4">
-          <div className="zippy-card bg-body p-3 h-100 border-success">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <span className="badge bg-success">FINAL</span>
-              <i className="bi bi-trophy text-success fs-4" />
-            </div>
-            <h6 className="fw-bold">Project Confirmation & Handover</h6>
-            <div className="small text-secondary mb-2">Customer Confirmed &rarr; Project Won</div>
-            <div className="fs-4 fw-bold text-success">{p.final_projects_won || 0} <span className="fs-6 fw-normal text-secondary">Won Projects</span></div>
-          </div>
+          </Link>
         </div>
       </div>
 
@@ -116,7 +129,7 @@ export default function LeadsHubPage() {
           <table className="table table-hover align-middle mb-0">
             <thead>
               <tr>
-                <th>Lead ID</th><th>Customer</th><th>Division / Model</th><th>Source</th><th>Budget</th><th>Status</th><th>Dev Discussion</th><th />
+                <th>Lead ID</th><th>Customer</th><th>Division / Model</th><th>Source</th><th>Budget</th><th>Status</th><th>Client Confirmation</th><th />
               </tr>
             </thead>
             <tbody>
@@ -137,7 +150,17 @@ export default function LeadsHubPage() {
                     <td><span className="badge bg-light text-dark border">{lead.source_name}</span></td>
                     <td>{lead.expected_budget_range || (lead.expected_budget_amount ? formatInr(lead.expected_budget_amount) : '-')}</td>
                     <td><span className="badge bg-primary-subtle text-primary">{String(lead.lead_status).replace(/_/g, ' ').toUpperCase()}</span></td>
-                    <td>{lead.developer_discussion_required ? <span className="badge bg-warning text-dark">YES - Dev Requested</span> : <span className="text-secondary small">No</span>}</td>
+                    <td>
+                      {lead.it_project_code ? (
+                        <span className="badge bg-success-subtle text-success">
+                          {TRACK_LABEL[lead.confirmed_service_track] || 'Developer'} · {lead.it_project_code}
+                        </span>
+                      ) : lead.confirmed_project_code ? (
+                        <span className="badge bg-success-subtle text-success">Confirmed ({lead.confirmed_project_code})</span>
+                      ) : (
+                        <span className="text-secondary small">In Pipeline</span>
+                      )}
+                    </td>
                     <td className="text-end"><Link to={`/leads/${lead.id}`} className="btn btn-sm btn-outline-secondary">Details</Link></td>
                   </tr>
                 ))

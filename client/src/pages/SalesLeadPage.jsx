@@ -1,50 +1,141 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
+import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead } from '../config/developerTracks.js';
 
 export default function SalesLeadPage() {
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [form, setForm] = useState({
-    project_name: '', proposed_amount: '', final_amount: '', negotiation_status: 'initial',
-    customer_approval_status: 'pending', final_sales_status: 'project_pending',
-    advance_payment_status: 'unpaid', advance_amount: '', handover_status: 'pending_handover', notes: '',
+    business_name: '',
+    project_name: '',
+    proposed_amount: '',
+    final_amount: '',
+    negotiation_status: 'initial',
+    customer_approval_status: 'pending',
+    final_sales_status: 'project_pending',
+    advance_payment_status: 'unpaid',
+    advance_amount: '',
+    handover_status: 'pending_handover',
+    service_track: 'web_developer',
+    assigned_developer_id: '',
+    total_requirements: '',
+    tech_stack: '',
+    delivery_timeline: '',
+    maintenance_plan: 'none',
+    notes: '',
   });
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     const res = await apiFetch(`/sales/leads/${id}`);
     setData(res);
-    const req = res.requirement;
     const lead = res.lead;
+    const itProj = res.it_project;
+    const proj = res.project;
+    const latestQuote = (res.quotations || [])[0];
+    const callExtra = (res.call_logs || [])
+      .map((c) => c.additional_requirements)
+      .filter(Boolean)
+      .join('\n');
+    const combinedReqs = itProj?.total_requirements
+      || proj?.requirements_summary
+      || [lead.requirements_summary, callExtra].filter(Boolean).join('\n\n')
+      || '';
+    const defaultTrack = itProj?.service_track
+      || proj?.service_track
+      || inferTrackFromLead(lead.model_code, lead.division_code);
+
     setForm((prev) => ({
       ...prev,
-      project_name: req?.project_name || `${lead.model_name || 'Project'} - ${lead.customer_name}`,
-      proposed_amount: req?.proposed_price || lead.expected_budget_amount || 0,
-      final_amount: req?.proposed_price || lead.expected_budget_amount || 0,
+      business_name: itProj?.business_name || lead.customer_name || '',
+      project_name: itProj?.project_title || proj?.project_name || `${lead.model_name || 'Project'} - ${lead.customer_name}`,
+      proposed_amount: latestQuote?.proposed_amount ?? lead.expected_budget_amount ?? 0,
+      final_amount: proj?.confirmed_amount ?? latestQuote?.final_amount ?? lead.expected_budget_amount ?? 0,
+      negotiation_status: latestQuote?.negotiation_status || (lead.lead_status === 'project_won' ? 'agreed' : 'initial'),
+      customer_approval_status: latestQuote?.customer_approval_status || (lead.lead_status === 'project_won' ? 'approved' : 'pending'),
+      final_sales_status: latestQuote?.final_sales_status || (lead.lead_status === 'project_won' ? 'project_won' : 'project_pending'),
+      advance_payment_status: proj?.advance_payment_status || 'unpaid',
+      handover_status: proj?.handover_status || 'pending_handover',
+      service_track: defaultTrack,
+      assigned_developer_id: itProj?.assigned_developer_id ? String(itProj.assigned_developer_id) : '',
+      total_requirements: combinedReqs,
+      tech_stack: itProj?.tech_stack || TRACK_META[defaultTrack]?.defaultTech || '',
+      delivery_timeline: itProj?.delivery_timeline || '',
+      maintenance_plan: itProj?.maintenance_plan || 'none',
     }));
   };
 
   useEffect(() => { load(); }, [id]);
 
-  if (!data) return <Layout title="Sales Finalization"><div className="text-secondary">Loading...</div></Layout>;
+  if (!data) return <Layout title="Sales Client Conversion"><div className="text-secondary">Loading...</div></Layout>;
 
-  const { lead, developer_assignment: devAssign, requirement: req, quotations } = data;
+  const { lead, call_logs: callLogs = [], quotations = [], project, it_project: itProject, developers = [] } = data;
+  const isConfirmingClient = form.final_sales_status === 'project_won';
+  const sendToDev = isConfirmingClient && form.service_track && form.service_track !== 'none';
+
+  const handleTrackChange = (nextTrack) => {
+    setForm((prev) => ({
+      ...prev,
+      service_track: nextTrack,
+      tech_stack: nextTrack === 'none'
+        ? ''
+        : (!prev.tech_stack || Object.values(TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
+          ? TRACK_META[nextTrack]?.defaultTech || ''
+          : prev.tech_stack,
+      handover_status: nextTrack !== 'none' && prev.final_sales_status === 'project_won' ? 'handed_over' : prev.handover_status,
+    }));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
-    setMsg(''); setErr('');
+    setMsg('');
+    setErr('');
+    if (sendToDev && !form.total_requirements.trim()) {
+      setErr('Please enter Total Client Requirements before sending this project to the Developer Dashboard.');
+      return;
+    }
+    setSaving(true);
     try {
-      const res = await apiFetch(`/sales/leads/${id}/finalize`, { method: 'POST', body: form });
-      setMsg(`Quotation ${res.quotation.quotation_number} saved (${res.quotation.final_sales_status}).`);
+      const payload = {
+        ...form,
+        service_track: form.service_track === 'none' ? null : form.service_track,
+        assigned_developer_id: form.assigned_developer_id || null,
+        handover_status: sendToDev && form.handover_status === 'pending_handover' ? 'handed_over' : form.handover_status,
+      };
+      const res = await apiFetch(`/sales/leads/${id}/finalize`, { method: 'POST', body: payload });
+      if (res.it_project) {
+        setMsg(
+          `Client Confirmed (${res.project.project_code}) & sent directly to ${TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard as ${res.it_project.project_code}!`
+        );
+      } else {
+        setMsg(`Quotation ${res.quotation.quotation_number} saved (${res.quotation.final_sales_status}).`);
+      }
       await load();
-    } catch (e2) { setErr(e2.message); }
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
+  const trackBadge = itProject?.service_track ? TRACK_META[itProject.service_track] : null;
+  const devStatusBadge = itProject?.delivery_status ? DELIVERY_BADGE[itProject.delivery_status] : null;
+
   return (
-    <Layout title={`FINAL — Sales Finalization: ${lead.lead_code}`}>
+    <Layout title={`Sales & Confirm Client: ${lead.lead_code}`}>
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <Link to="/sales" className="btn btn-sm btn-outline-secondary">
+          <i className="bi bi-arrow-left me-1" /> Back to Sales Pipeline
+        </Link>
+        <Link to="/sales/confirm-clients" className="btn btn-sm btn-outline-success">
+          <i className="bi bi-person-check-fill me-1" /> Open Confirm Clients
+        </Link>
+      </div>
+
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
@@ -52,22 +143,44 @@ export default function SalesLeadPage() {
         <div className="col-lg-5">
           <div className="zippy-card bg-body p-4 mb-4">
             <h4 className="fw-bold mb-1">{lead.customer_name}</h4>
-            <div className="text-secondary mb-3">{lead.phone_e164} · {lead.division_name} / {lead.model_name}</div>
-            {lead.developer_discussion_required ? (
-              <div className="alert alert-warning py-2 small">
-                <strong>Developer Discussion Status:</strong> {String(devAssign?.status || 'requested').replace(/_/g, ' ').toUpperCase()}
+            <div className="text-secondary mb-3">{lead.phone_e164} · {lead.division_name} / {lead.model_name || '-'}</div>
+
+            {itProject && trackBadge && (
+              <div className="alert alert-success py-2 small mb-3">
+                <div className="fw-bold">
+                  <i className="bi bi-check-circle-fill me-1" />
+                  Confirmed & Sent to {trackBadge.label}
+                </div>
+                <div>
+                  Project Code: <strong>{itProject.project_code}</strong> ·{' '}
+                  {devStatusBadge && <span className={`badge ${devStatusBadge.cls}`}>{devStatusBadge.label}</span>}
+                </div>
+                {itProject.assigned_dev_name && <div>Assigned Developer: {itProject.assigned_dev_name}</div>}
               </div>
-            ) : null}
-            {req ? (
-              <>
-                <h6 className="fw-bold mt-3">Developer Submitted Scope</h6>
-                <p className="mb-1"><strong>Project:</strong> {req.project_name}</p>
-                <p className="mb-1"><strong>Proposed Price:</strong> {formatInr(req.proposed_price)}</p>
-                <p className="mb-1"><strong>Timeline:</strong> {req.delivery_timeline}</p>
-                <p className="small text-secondary mb-0">{req.project_description}</p>
-              </>
+            )}
+
+            <h6 className="fw-bold">Captured Lead Requirements</h6>
+            <p className="small text-secondary mb-2" style={{ whiteSpace: 'pre-line' }}>
+              {lead.requirements_summary || 'No initial requirements captured yet — collect full requirements on the form.'}
+            </p>
+            <div className="small">
+              <strong>Expected Budget:</strong>{' '}
+              {lead.expected_budget_range || (lead.expected_budget_amount ? formatInr(lead.expected_budget_amount) : '-')}
+            </div>
+          </div>
+
+          <div className="zippy-card bg-body p-4 mb-4">
+            <h6 className="fw-bold mb-3">Telecaller Notes & Call Logs</h6>
+            {callLogs.length === 0 ? (
+              <div className="text-secondary small">No telecaller logs recorded.</div>
             ) : (
-              <p className="small text-secondary mb-0"><strong>Initial Requirements:</strong> {lead.requirements_summary || 'Captured during telecalling.'}</p>
+              callLogs.map((c) => (
+                <div key={c.id} className="border-bottom py-2 small">
+                  <div className="fw-semibold">{String(c.outcome).replace(/_/g, ' ').toUpperCase()} · {c.telecaller_name}</div>
+                  <div className="text-secondary">{c.notes || '-'}</div>
+                  {c.additional_requirements && <div className="mt-1"><strong>Req:</strong> {c.additional_requirements}</div>}
+                </div>
+              ))
             )}
           </div>
 
@@ -87,48 +200,192 @@ export default function SalesLeadPage() {
 
         <div className="col-lg-7">
           <div className="zippy-card bg-body p-4">
-            <h5 className="fw-bold mb-3">Sales Finalization & Project Handover Form</h5>
+            <h5 className="fw-bold mb-3">Client Conversion, Requirements & Confirm Clients Handover</h5>
             <form onSubmit={submit} className="row g-3">
-              <div className="col-12"><label className="form-label small fw-semibold">Project Title</label><input className="form-control" value={form.project_name} onChange={(e) => setForm({ ...form, project_name: e.target.value })} /></div>
-              <div className="col-md-6"><label className="form-label small fw-semibold">Proposed Price (INR)</label><input type="number" className="form-control" value={form.proposed_amount} onChange={(e) => setForm({ ...form, proposed_amount: e.target.value })} /></div>
-              <div className="col-md-6"><label className="form-label small fw-semibold">Final Quotation Amount (INR) *</label><input type="number" className="form-control" value={form.final_amount} onChange={(e) => setForm({ ...form, final_amount: e.target.value })} required /></div>
+              <div className="col-12">
+                <label className="form-label small fw-semibold">Project Title *</label>
+                <input className="form-control" value={form.project_name} onChange={(e) => setForm({ ...form, project_name: e.target.value })} required />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label small fw-semibold">Proposed Price (INR)</label>
+                <input type="number" className="form-control" value={form.proposed_amount} onChange={(e) => setForm({ ...form, proposed_amount: e.target.value })} />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label small fw-semibold">Final Quotation Amount (INR) *</label>
+                <input type="number" className="form-control" value={form.final_amount} onChange={(e) => setForm({ ...form, final_amount: e.target.value })} required />
+              </div>
               <div className="col-md-4">
                 <label className="form-label small fw-semibold">Negotiation Status *</label>
                 <select className="form-select" value={form.negotiation_status} onChange={(e) => setForm({ ...form, negotiation_status: e.target.value })}>
-                  <option value="initial">Initial</option><option value="negotiating">Negotiating</option><option value="agreed">Agreed</option><option value="rejected">Rejected</option>
+                  <option value="initial">Initial</option>
+                  <option value="negotiating">Negotiating</option>
+                  <option value="agreed">Agreed</option>
+                  <option value="rejected">Rejected</option>
                 </select>
               </div>
               <div className="col-md-4">
                 <label className="form-label small fw-semibold">Customer Approval *</label>
                 <select className="form-select" value={form.customer_approval_status} onChange={(e) => setForm({ ...form, customer_approval_status: e.target.value })}>
-                  <option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
                 </select>
               </div>
               <div className="col-md-4">
-                <label className="form-label small fw-semibold">Final Sales Status *</label>
-                <select className="form-select fw-bold" value={form.final_sales_status} onChange={(e) => setForm({ ...form, final_sales_status: e.target.value })}>
+                <label className="form-label small fw-semibold">Client Conversion Status *</label>
+                <select
+                  className="form-select fw-bold"
+                  value={form.final_sales_status}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      final_sales_status: nextStatus,
+                      negotiation_status: nextStatus === 'project_won' ? 'agreed' : prev.negotiation_status,
+                      customer_approval_status: nextStatus === 'project_won' ? 'approved' : prev.customer_approval_status,
+                    }));
+                  }}
+                >
                   <option value="project_pending">Project Pending</option>
                   <option value="price_negotiation">Price Negotiation</option>
                   <option value="followup_required">Follow-up Required</option>
-                  <option value="project_won">Project Won (Create Project + Notify CEO)</option>
+                  <option value="project_won">Client Success — Confirm Client</option>
                   <option value="customer_rejected">Customer Rejected</option>
                 </select>
               </div>
+
+              {isConfirmingClient && (
+                <div className="col-12">
+                  <div className="p-3 rounded-4 border border-success bg-success-subtle row g-3 mx-0">
+                    <div className="col-12 pb-1 border-bottom border-success-subtle">
+                      <h6 className="fw-bold text-success mb-0">
+                        <i className="bi bi-person-check-fill me-1" />
+                        Confirm Clients — Send Client & Requirements Direct to Developer Dashboard
+                      </h6>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold">Business / Company Name *</label>
+                      <input
+                        className="form-control"
+                        value={form.business_name}
+                        onChange={(e) => setForm({ ...form, business_name: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold">Developer Dashboard Track *</label>
+                      <select
+                        className="form-select fw-semibold"
+                        value={form.service_track}
+                        onChange={(e) => handleTrackChange(e.target.value)}
+                      >
+                        {TRACK_LIST.map((t) => (
+                          <option key={t.key} value={t.key}>{t.label}</option>
+                        ))}
+                        <option value="none">No Developer Needed (Non-IT / Loan / Export)</option>
+                      </select>
+                    </div>
+
+                    {form.service_track !== 'none' && (
+                      <>
+                        <div className="col-12">
+                          <label className="form-label small fw-semibold">Total Client Requirements (Visible to Developer) *</label>
+                          <textarea
+                            rows={4}
+                            className="form-control"
+                            placeholder="Enter complete confirmed client requirements, modules, design expectations, integrations, and deliverables..."
+                            value={form.total_requirements}
+                            onChange={(e) => setForm({ ...form, total_requirements: e.target.value })}
+                            required
+                          />
+                        </div>
+                        <div className="col-md-4">
+                          <label className="form-label small fw-semibold">Assign Developer</label>
+                          <select
+                            className="form-select"
+                            value={form.assigned_developer_id}
+                            onChange={(e) => setForm({ ...form, assigned_developer_id: e.target.value })}
+                          >
+                            <option value="">Auto-Assign Track Developer</option>
+                            {developers.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.name} ({d.role_name})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="col-md-4">
+                          <label className="form-label small fw-semibold">Delivery Timeline</label>
+                          <input
+                            className="form-control"
+                            placeholder="e.g., 4 Weeks"
+                            value={form.delivery_timeline}
+                            onChange={(e) => setForm({ ...form, delivery_timeline: e.target.value })}
+                          />
+                        </div>
+                        <div className="col-md-4">
+                          <label className="form-label small fw-semibold">Maintenance Plan</label>
+                          <select
+                            className="form-select"
+                            value={form.maintenance_plan}
+                            onChange={(e) => setForm({ ...form, maintenance_plan: e.target.value })}
+                          >
+                            <option value="none">No Maintenance Plan</option>
+                            <option value="monthly">Monthly AMC</option>
+                            <option value="quarterly">Quarterly AMC</option>
+                            <option value="annual">Annual AMC</option>
+                            <option value="on_demand">On-Demand Support</option>
+                          </select>
+                        </div>
+                        <div className="col-12">
+                          <label className="form-label small fw-semibold">Tech Stack / Notes</label>
+                          <input
+                            className="form-control"
+                            value={form.tech_stack}
+                            onChange={(e) => setForm({ ...form, tech_stack: e.target.value })}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="col-md-4">
                 <label className="form-label small fw-semibold">Advance Payment Status</label>
                 <select className="form-select" value={form.advance_payment_status} onChange={(e) => setForm({ ...form, advance_payment_status: e.target.value })}>
-                  <option value="unpaid">Unpaid</option><option value="partial">Partial Advance</option><option value="paid">Paid</option>
+                  <option value="unpaid">Unpaid</option>
+                  <option value="partial">Partial Advance</option>
+                  <option value="paid">Paid</option>
                 </select>
               </div>
-              <div className="col-md-4"><label className="form-label small fw-semibold">Advance Amount (INR)</label><input type="number" className="form-control" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} /></div>
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Advance Amount (INR)</label>
+                <input type="number" className="form-control" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} />
+              </div>
               <div className="col-md-4">
                 <label className="form-label small fw-semibold">Handover Status</label>
                 <select className="form-select" value={form.handover_status} onChange={(e) => setForm({ ...form, handover_status: e.target.value })}>
-                  <option value="pending_handover">Pending Handover</option><option value="handed_over">Handed Over</option><option value="in_delivery">In Delivery</option><option value="completed">Completed</option>
+                  <option value="pending_handover">Pending Handover</option>
+                  <option value="handed_over">Handed Over</option>
+                  <option value="in_delivery">In Delivery</option>
+                  <option value="completed">Completed</option>
                 </select>
               </div>
-              <div className="col-12"><label className="form-label small fw-semibold">Notes</label><textarea rows={3} className="form-control" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
-              <div className="col-12"><button type="submit" className="btn btn-success btn-lg w-100 fw-semibold"><i className="bi bi-check-all me-1" /> Save Quotation & Update Project Confirmation</button></div>
+              <div className="col-12">
+                <label className="form-label small fw-semibold">Sales Notes</label>
+                <textarea rows={2} className="form-control" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+              </div>
+              <div className="col-12">
+                <button type="submit" disabled={saving} className="btn btn-success btn-lg w-100 fw-semibold">
+                  <i className="bi bi-check-all me-1" />
+                  {saving
+                    ? 'Saving...'
+                    : sendToDev
+                      ? 'Confirm Client & Send to Developer Dashboard'
+                      : 'Save Quotation & Update Status'}
+                </button>
+              </div>
             </form>
           </div>
         </div>

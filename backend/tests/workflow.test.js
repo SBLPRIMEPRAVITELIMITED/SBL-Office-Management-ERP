@@ -71,13 +71,26 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     }
   });
 
-  it('enforces RBAC across roles and exposes all dashboard APIs', async () => {
+  it('enforces RBAC across roles and isolates Leads & Sales from Developers Dashboard', async () => {
     const telCookie = await loginAs('telecaller@zippyenterprises.in');
     const home = await req('/api/v1/home/summary', { cookie: telCookie });
     assert.equal(home.status, 200);
 
     const blocked = await req('/api/v1/ceo/dashboard', { cookie: telCookie });
     assert.equal(blocked.status, 403);
+
+    // Developer roles cannot access Leads & Sales Management endpoints
+    const webCookie = await loginAs('web.dev@zippyenterprises.in');
+    assert.equal((await req('/api/v1/leads', { cookie: webCookie })).status, 403);
+    assert.equal((await req('/api/v1/leads-sales/overview', { cookie: webCookie })).status, 403);
+    assert.equal((await req('/api/v1/sales/confirm-clients', { cookie: webCookie })).status, 403);
+    assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: webCookie })).status, 200);
+
+    // Sales Manager uses Confirm Clients in Leads & Sales, not Developers workspace
+    const salesMgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    assert.equal((await req('/api/v1/sales/confirm-clients', { cookie: salesMgrCookie })).status, 200);
+    assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: salesMgrCookie })).status, 403);
+    assert.equal((await req('/api/v1/developer/assignments', { cookie: salesMgrCookie })).status, 403);
 
     const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
     const endpoints = [
@@ -86,9 +99,10 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
       '/api/v1/leads',
       '/api/v1/marketing/dashboard',
       '/api/v1/telecaller/dashboard',
-      '/api/v1/developer/assignments',
       '/api/v1/sales/dashboard',
+      '/api/v1/sales/confirm-clients',
       '/api/v1/sales/projects',
+      '/api/v1/it-developers/dashboard',
       '/api/v1/finance/dashboard',
       '/api/v1/integrations',
       '/api/v1/ceo/dashboard',
@@ -153,7 +167,7 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(second.json.lead_code, first.json.lead_code);
   });
 
-  it('runs complete WhatsApp -> 10m Telecaller -> Dev Discussion -> Proposal -> Project Won -> CEO Alert flow', async () => {
+  it('runs complete WhatsApp -> 10m Telecaller -> Sales Confirm Client -> Developer Dashboard Start Project -> CEO Alert flow', async () => {
     let outSeq = 0;
     setWhatsAppFetchOverride(async () => {
       outSeq += 1;
@@ -241,66 +255,140 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(complete.status, 200);
 
     const updatedLead = await db.queryOne('SELECT * FROM leads WHERE id = ?', [lead.id]);
-    assert.equal(updatedLead.developer_discussion_required, 1);
-    assert.equal(updatedLead.lead_status, 'developer_discussion_requested');
+    assert.equal(updatedLead.developer_discussion_required, 0);
+    assert.equal(updatedLead.lead_status, 'highly_interested');
+    assert.ok(updatedLead.requirements_summary.includes('Wants React + Node + PWA'));
 
+    // Telecaller does NOT escalate directly to developer_assignments anymore
     const devAssign = await db.queryOne('SELECT * FROM developer_assignments WHERE lead_id = ?', [lead.id]);
-    assert.ok(devAssign);
+    assert.equal(devAssign, null);
 
-    const devCookie = await loginAs('developer@zippyenterprises.in');
-    await req(`/api/v1/developer/assignments/${devAssign.id}/status`, {
-      method: 'POST',
-      cookie: devCookie,
-      body: { status: 'requirement_collection' },
-    });
-    await req(`/api/v1/developer/assignments/${devAssign.id}/discussions`, {
-      method: 'POST',
-      cookie: devCookie,
-      body: { discussion_channel: 'phone', summary: 'Scoped full React + Node.js + MySQL architecture.' },
-    });
-    const reqSubmit = await req(`/api/v1/developer/assignments/${devAssign.id}/requirements`, {
-      method: 'POST',
-      cookie: devCookie,
-      body: {
-        customer_name: lead.customer_name,
-        customer_phone: lead.phone_e164,
-        business_division_name: 'IT Services',
-        project_name: 'Srinivas B2B Enterprise Portal',
-        project_description: 'Full B2B portal with automated WhatsApp CRM.',
-        required_features: 'Auth & RBAC\nWhatsApp Bot\nAdmin Dashboard',
-        technology_preferences: 'React.js + Node.js + MySQL 8',
-        expected_budget: 250000,
-        delivery_timeline: '6 Weeks',
-        proposed_price: 240000,
-      },
-    });
-    assert.equal(reqSubmit.status, 200);
-
+    // Sales Executive converts client, captures requirements, and sends directly to Web Developer via Confirm Clients
     const salesCookie = await loginAs('sales.exec@zippyenterprises.in');
     const fin = await req(`/api/v1/sales/leads/${lead.id}/finalize`, {
       method: 'POST',
       cookie: salesCookie,
       body: {
+        business_name: 'Srinivas B2B Enterprises',
         project_name: 'Srinivas B2B Enterprise Portal',
         proposed_amount: 240000,
         final_amount: 230000,
         negotiation_status: 'agreed',
         customer_approval_status: 'approved',
         final_sales_status: 'project_won',
+        service_track: 'web_developer',
+        total_requirements: 'Auth & RBAC, WhatsApp Bot Integration, Admin Dashboard, PWA',
+        delivery_timeline: '6 Weeks',
+        maintenance_plan: 'monthly',
         advance_payment_status: 'partial',
         handover_status: 'handed_over',
         advance_amount: 75000,
       },
     });
     assert.equal(fin.status, 200);
+    assert.ok(fin.json.it_project);
+    assert.equal(fin.json.it_project.service_track, 'web_developer');
+    assert.equal(fin.json.it_project.delivery_status, 'confirmed_pending_start');
 
     const project = await db.queryOne('SELECT * FROM projects WHERE lead_id = ?', [lead.id]);
     assert.ok(project);
     assert.equal(Number(project.confirmed_amount), 230000);
+    assert.equal(project.service_track, 'web_developer');
+
+    // Web Developer sees the confirmed client on their main Confirmed Clients dashboard and clicks Start Project
+    const webCookie = await loginAs('web.dev@zippyenterprises.in');
+    const webMe = await req('/api/v1/auth/me', { cookie: webCookie });
+    assert.ok(webMe.json.notifications.some((n) => n.category === 'confirmed_client'));
+
+    const webDash = await req('/api/v1/it-developers/dashboard?track=web_developer', { cookie: webCookie });
+    assert.equal(webDash.status, 200);
+    assert.equal(webDash.json.stats.confirmed_pending_start, 1);
+    assert.equal(webDash.json.projects.length, 1);
+    assert.equal(webDash.json.projects[0].business_name, 'Srinivas B2B Enterprises');
+    assert.equal(webDash.json.projects[0].delivery_status, 'confirmed_pending_start');
+
+    const started = await req(`/api/v1/it-developers/projects/${webDash.json.projects[0].id}/start`, {
+      method: 'POST',
+      cookie: webCookie,
+    });
+    assert.equal(started.status, 200);
+    assert.equal(started.json.project.delivery_status, 'in_development');
+    assert.ok(started.json.project.started_at);
+
+    const updatedSalesProj = await db.queryOne('SELECT * FROM projects WHERE id = ?', [project.id]);
+    assert.equal(updatedSalesProj.handover_status, 'in_delivery');
 
     const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
     const meCeo = await req('/api/v1/auth/me', { cookie: ceoCookie });
     assert.ok(meCeo.json.notifications.some((n) => n.category === 'project_won'));
+  });
+
+  it('supports direct Confirm Clients creation and Send-to-Developer handover across all 3 developer tracks', async () => {
+    const salesCookie = await loginAs('sales.exec@zippyenterprises.in');
+
+    // Direct confirmation for App Developer
+    const appConfirm = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesCookie,
+      body: {
+        business_name: 'FastKart Logistics',
+        client_name: 'Kiran Kumar',
+        client_phone: '+919900112233',
+        project_title: 'Fleet & Driver Mobile App',
+        total_requirements: 'Driver GPS tracking, POD photo upload, push alerts',
+        confirmed_amount: 180000,
+        advance_payment_status: 'partial',
+        advance_amount: 50000,
+        service_track: 'app_developer',
+        delivery_timeline: '5 Weeks',
+        maintenance_plan: 'quarterly',
+      },
+    });
+    assert.equal(appConfirm.status, 201);
+    assert.equal(appConfirm.json.it_project.service_track, 'app_developer');
+    assert.equal(appConfirm.json.it_project.delivery_status, 'confirmed_pending_start');
+
+    // Confirm without developer first, then send to AI Agent Developer
+    const pendingConfirm = await req('/api/v1/sales/confirm-clients', {
+      method: 'POST',
+      cookie: salesCookie,
+      body: {
+        business_name: 'MedCare Clinics',
+        client_name: 'Dr. Kavitha',
+        client_phone: '+919900445566',
+        project_title: 'Patient AI Support Bot',
+        total_requirements: 'WhatsApp AI appointment scheduler in English & Telugu',
+        confirmed_amount: 95000,
+        service_track: null,
+      },
+    });
+    assert.equal(pendingConfirm.status, 201);
+    assert.equal(pendingConfirm.json.it_project, null);
+
+    const sendAi = await req(`/api/v1/sales/projects/${pendingConfirm.json.project.id}/send-to-developer`, {
+      method: 'POST',
+      cookie: salesCookie,
+      body: {
+        service_track: 'ai_agent_developer',
+        business_name: 'MedCare Clinics',
+        total_requirements: 'WhatsApp AI appointment scheduler + CRM webhook sync',
+        maintenance_plan: 'monthly',
+      },
+    });
+    assert.equal(sendAi.status, 200);
+    assert.equal(sendAi.json.it_project.service_track, 'ai_agent_developer');
+
+    const appCookie = await loginAs('app.dev@zippyenterprises.in');
+    const appDash = await req('/api/v1/it-developers/dashboard?track=app_developer', { cookie: appCookie });
+    assert.equal(appDash.status, 200);
+    assert.equal(appDash.json.projects.length, 1);
+    assert.equal(appDash.json.projects[0].business_name, 'FastKart Logistics');
+
+    const aiCookie = await loginAs('ai.dev@zippyenterprises.in');
+    const aiDash = await req('/api/v1/it-developers/dashboard?track=ai_agent_developer', { cookie: aiCookie });
+    assert.equal(aiDash.status, 200);
+    assert.equal(aiDash.json.projects.length, 1);
+    assert.equal(aiDash.json.projects[0].business_name, 'MedCare Clinics');
   });
 
   it('escalates overdue 10-minute calling tasks to Sales Manager', async () => {

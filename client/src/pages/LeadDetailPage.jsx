@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
+import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function LeadDetailPage() {
@@ -15,7 +16,9 @@ export default function LeadDetailPage() {
 
   if (!data) return <Layout title="Lead Details"><div className="text-secondary">Loading lead timeline...</div></Layout>;
 
-  const { lead, activities, whatsapp_messages: waMsgs, developer_assignment: devAssign } = data;
+  const { lead, activities, whatsapp_messages: waMsgs, project } = data;
+  const tm = project?.it_service_track ? TRACK_META[project.it_service_track] : null;
+  const dbadge = project?.it_delivery_status ? DELIVERY_BADGE[project.it_delivery_status] : null;
 
   return (
     <Layout title={`Lead Details: ${lead.lead_code}`}>
@@ -29,10 +32,7 @@ export default function LeadDetailPage() {
         </div>
         <div className="d-flex gap-2">
           {hasAnyRole(['sales_manager', 'sales_telecaller']) && <Link to={`/telecaller/leads/${lead.id}`} className="btn btn-outline-warning">Telecaller View</Link>}
-          {hasAnyRole(['sales_manager', 'sales_executive']) && <Link to={`/sales/leads/${lead.id}`} className="btn btn-outline-success">Sales Finalization</Link>}
-          {devAssign && hasAnyRole(['sales_manager', 'developer']) && (
-            <Link to={`/developer/assignments/${devAssign.id}`} className="btn btn-outline-primary">Developer View</Link>
-          )}
+          {hasAnyRole(['sales_manager', 'sales_executive']) && <Link to={`/sales/leads/${lead.id}`} className="btn btn-outline-success">Sales & Confirm Client</Link>}
         </div>
       </div>
 
@@ -47,12 +47,20 @@ export default function LeadDetailPage() {
               <dd className="col-7">{lead.source_name} / {lead.campaign_name || 'Direct'}</dd>
               <dt className="col-5 text-secondary">Expected Budget</dt>
               <dd className="col-7">{lead.expected_budget_range || (lead.expected_budget_amount ? formatInr(lead.expected_budget_amount) : '-')}</dd>
-              <dt className="col-5 text-secondary">Dev Discussion</dt>
-              <dd className="col-7">{lead.developer_discussion_required ? <span className="badge bg-warning text-dark">YES - Requested</span> : 'No'}</dd>
+              <dt className="col-5 text-secondary">Client Confirmation</dt>
+              <dd className="col-7">
+                {project ? (
+                  <span className="badge bg-success-subtle text-success">
+                    Confirmed ({project.project_code}){tm ? ` → ${tm.shortLabel}` : ''}
+                  </span>
+                ) : (
+                  <span className="text-secondary">In Pipeline</span>
+                )}
+              </dd>
               <dt className="col-5 text-secondary">Consent</dt>
               <dd className="col-7"><span className="badge bg-success-subtle text-success">{String(lead.consent_status).toUpperCase()}</span></dd>
               <dt className="col-5 text-secondary">Requirements</dt>
-              <dd className="col-7">{lead.requirements_summary || 'Pending capture'}</dd>
+              <dd className="col-7" style={{ whiteSpace: 'pre-line' }}>{lead.requirements_summary || 'Pending capture'}</dd>
             </dl>
           </div>
 
@@ -92,12 +100,19 @@ export default function LeadDetailPage() {
             </div>
           </div>
 
-          {devAssign?.requirement && (
-            <div className="zippy-card bg-body p-4">
-              <h5 className="fw-bold mb-3">Developer Requirements & Proposal</h5>
-              <p className="mb-1"><strong>Project:</strong> {devAssign.requirement.project_name}</p>
-              <p className="mb-1"><strong>Proposed Price:</strong> {formatInr(devAssign.requirement.proposed_price)} | <strong>Timeline:</strong> {devAssign.requirement.delivery_timeline}</p>
-              <p className="mb-0 text-secondary small">{devAssign.requirement.project_description}</p>
+          {project && (
+            <div className="zippy-card bg-body p-4 border-success">
+              <h5 className="fw-bold mb-3">Confirmed Client & Developer Handover</h5>
+              <p className="mb-1"><strong>Sales Project Code:</strong> {project.project_code} · <strong>Value:</strong> {formatInr(project.confirmed_amount)}</p>
+              {project.it_project_code && (
+                <p className="mb-1">
+                  <strong>Developer Project:</strong> {project.it_project_code}
+                  {tm && <> · <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>{tm.label}</span></>}
+                  {dbadge && <> · <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span></>}
+                </p>
+              )}
+              {project.assigned_dev_name && <p className="mb-1"><strong>Assigned Developer:</strong> {project.assigned_dev_name}</p>}
+              <p className="mb-0 text-secondary small">{project.requirements_summary || lead.requirements_summary || '-'}</p>
             </div>
           )}
         </div>

@@ -14,7 +14,6 @@ export default function TelecallerLeadPage() {
     is_project_interested: '1',
     is_price_acceptable: '1',
     expected_budget: '',
-    developer_discussion_required: '0',
     additional_requirements: '',
     notes: '',
     callback_at: '',
@@ -27,7 +26,6 @@ export default function TelecallerLeadPage() {
     setForm((prev) => ({
       ...prev,
       expected_budget: res.lead?.expected_budget_amount || '',
-      developer_discussion_required: res.lead?.requires_developer_option ? '1' : '0',
     }));
   };
 
@@ -150,15 +148,6 @@ export default function TelecallerLeadPage() {
                     <option value="1">Yes</option>
                     <option value="0">Needs Negotiation / Custom Quote</option>
                   </select>
-                </div>
-                <div className="col-12">
-                  <div className="p-3 rounded-3 border border-warning bg-warning-subtle">
-                    <label className="form-label fw-bold text-dark mb-1">Does the customer want to discuss with our Developer? *</label>
-                    <select className="form-select fw-semibold" value={form.developer_discussion_required} onChange={(e) => setForm({ ...form, developer_discussion_required: e.target.value })}>
-                      <option value="0">NO — Handle directly via Sales Executive</option>
-                      <option value="1">YES — Escalate to Developer Dashboard Now</option>
-                    </select>
-                  </div>
                 </div>
                 <div className="col-12">
                   <label className="form-label fw-semibold">Additional Requirements Mentioned</label>

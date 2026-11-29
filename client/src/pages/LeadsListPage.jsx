@@ -121,12 +121,15 @@ export default function LeadsListPage() {
                     </td>
                     <td>
                       <span className="badge bg-primary-subtle text-primary">{String(l.lead_status).replace(/_/g, ' ').toUpperCase()}</span>
-                      {l.developer_discussion_required ? <div className="mt-1"><span className="badge bg-warning text-dark">Dev Discussion Requested</span></div> : null}
+                      {l.it_project_code ? (
+                        <div className="mt-1"><span className="badge bg-success-subtle text-success">Confirmed · {l.it_project_code}</span></div>
+                      ) : l.confirmed_project_code ? (
+                        <div className="mt-1"><span className="badge bg-success-subtle text-success">Confirmed · {l.confirmed_project_code}</span></div>
+                      ) : null}
                     </td>
                     <td className="small">
                       <div>Tel: {l.telecaller_name || '-'}</div>
                       <div>Sales: {l.sales_exec_name || '-'}</div>
-                      <div>Dev: {l.developer_name || '-'}</div>
                     </td>
                     <td className="text-end"><Link to={`/leads/${l.id}`} className="btn btn-sm btn-outline-primary">Timeline</Link></td>
                   </tr>

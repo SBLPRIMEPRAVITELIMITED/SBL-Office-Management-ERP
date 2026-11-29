@@ -43,7 +43,7 @@ export default function CeoDashboardPage() {
         <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Total Leads</div><div className="fs-4 fw-bold">{s.total_leads || 0}</div></div></div>
         <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Today Leads</div><div className="fs-4 fw-bold text-primary">{s.today_leads || 0}</div></div></div>
         <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Interested Leads</div><div className="fs-4 fw-bold text-info">{s.interested_leads || 0}</div></div></div>
-        <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Dev Discussions</div><div className="fs-4 fw-bold text-warning">{s.dev_discussion_requests || 0}</div></div></div>
+        <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Confirmed to Dev</div><div className="fs-4 fw-bold text-warning">{s.confirmed_to_dev ?? s.dev_discussion_requests ?? 0}</div></div></div>
         <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Won / Lost</div><div className="fs-4 fw-bold"><span className="text-success">{s.projects_won || 0}</span> / <span className="text-danger">{s.projects_lost || 0}</span></div></div></div>
         <div className="col-6 col-md-4 col-xl-2"><div className="zippy-card bg-body p-3"><div className="small text-secondary">Conversion Rate</div><div className="fs-4 fw-bold">{s.conversion_rate || 0}%</div></div></div>
       </div>

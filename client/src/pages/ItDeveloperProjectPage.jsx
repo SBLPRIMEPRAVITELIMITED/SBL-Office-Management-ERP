@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { apiFetch } from '../api/client.js';
+import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from './ItDevelopersHubPage.jsx';
+import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 
 export default function ItDeveloperProjectPage() {
   const { id } = useParams();
@@ -70,6 +70,20 @@ export default function ItDeveloperProjectPage() {
   useEffect(() => {
     loadProject();
   }, [id]);
+
+  const handleStartProject = async () => {
+    setSaving(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      await apiFetch(`/it-developers/projects/${id}/start`, { method: 'POST' });
+      setFeedback({ type: 'success', text: 'Project started! Delivery stage updated to In Development.' });
+      await loadProject();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSaveProject = async (e) => {
     e.preventDefault();
@@ -259,7 +273,8 @@ export default function ItDeveloperProjectPage() {
   }
 
   const tm = TRACK_META[project.service_track] || TRACK_META.web_developer;
-  const dbadge = DELIVERY_BADGE[project.delivery_status] || DELIVERY_BADGE.intake;
+  const dbadge = DELIVERY_BADGE[project.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
+  const isReadyToStart = ['confirmed_pending_start', 'intake'].includes(project.delivery_status);
   const doneCount = milestones.filter((m) => m.status === 'done').length;
   const progressPct = milestones.length > 0 ? Math.round((doneCount / milestones.length) * 100) : 0;
 
@@ -280,15 +295,34 @@ export default function ItDeveloperProjectPage() {
           <h3 className="fw-bold mb-0">{project.project_title}</h3>
           <div className="text-secondary small">
             {project.project_code} · Business: <strong>{project.business_name}</strong> · Client: {project.client_name}
-            {project.sales_project_code ? ` · Linked Sales Project: ${project.sales_project_code}` : ''}
+            {project.sales_project_code ? ` · Confirmed Sales Project: ${project.sales_project_code}` : ''}
+            {project.confirmed_by_name ? ` · Confirmed by: ${project.confirmed_by_name}` : ''}
+            {project.resolved_confirmed_amount ? ` · Value: ${formatInr(project.resolved_confirmed_amount)}` : ''}
           </div>
         </div>
         <div className="d-flex gap-2">
+          {isReadyToStart && (
+            <button type="button" onClick={handleStartProject} disabled={saving} className="btn btn-sm btn-success fw-semibold">
+              <i className="bi bi-play-fill me-1" /> Start Project Now
+            </button>
+          )}
           <button type="button" onClick={() => window.print()} className="btn btn-sm btn-outline-dark">
             <i className="bi bi-printer me-1" /> Print Handover & AMC Sheet
           </button>
         </div>
       </div>
+
+      {isReadyToStart && (
+        <div className="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+          <div>
+            <strong>Confirmed Client Ready to Start!</strong> Review the client requirements below and click{' '}
+            <strong>Start Project Now</strong> to move this project into active development.
+          </div>
+          <button type="button" onClick={handleStartProject} disabled={saving} className="btn btn-sm btn-success fw-semibold">
+            <i className="bi bi-play-fill me-1" /> Start Project
+          </button>
+        </div>
+      )}
 
       {feedback.text && (
         <div className={`alert alert-${feedback.type || 'info'} alert-dismissible`}>
@@ -322,7 +356,7 @@ export default function ItDeveloperProjectPage() {
                 <label className="form-label small fw-semibold">Delivery Stage</label>
                 <select
                   className="form-select"
-                  value={form.delivery_status || 'intake'}
+                  value={form.delivery_status || 'confirmed_pending_start'}
                   onChange={(e) => setForm({ ...form, delivery_status: e.target.value })}
                 >
                   {Object.entries(DELIVERY_BADGE).map(([k, v]) => (

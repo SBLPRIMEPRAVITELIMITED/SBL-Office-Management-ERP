@@ -11,13 +11,16 @@ export default function CompanyHomePage() {
     today_leads: 0,
     calls_due_10m: 0,
     overdue_calls: 0,
-    dev_discussions: 0,
+    interested_leads: 0,
+    confirmed_clients: 0,
     active_projects: 0,
     it_developers: {
       total: 0,
       web: 0,
       app: 0,
       ai_agent: 0,
+      confirmed_pending_start: 0,
+      in_development: 0,
       open_maintenance: 0,
     },
   });
@@ -34,7 +37,6 @@ export default function CompanyHomePage() {
     'sales_manager',
     'sales_telecaller',
     'sales_executive',
-    'developer',
     'finance_employee',
   ]);
   const canAccessItDevelopers = hasAnyRole([
@@ -42,10 +44,25 @@ export default function CompanyHomePage() {
     'web_developer',
     'app_developer',
     'ai_agent_developer',
-    'sales_manager',
   ]);
   const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
-  const itStats = summary.it_developers || { total: 0, web: 0, app: 0, ai_agent: 0, open_maintenance: 0 };
+  const itStats = summary.it_developers || {
+    total: 0,
+    web: 0,
+    app: 0,
+    ai_agent: 0,
+    confirmed_pending_start: 0,
+    in_development: 0,
+    open_maintenance: 0,
+  };
+
+  const roleSlugs = (user?.roles || []).map((r) => r.slug);
+  let developerPath = '/it-developers';
+  if (!user?.isCeo && !roleSlugs.includes('developer')) {
+    if (roleSlugs.includes('web_developer')) developerPath = '/it-developers/web';
+    else if (roleSlugs.includes('app_developer')) developerPath = '/it-developers/app';
+    else if (roleSlugs.includes('ai_agent_developer')) developerPath = '/it-developers/ai-agent';
+  }
 
   return (
     <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
@@ -61,7 +78,7 @@ export default function CompanyHomePage() {
         </div>
 
         <div className="row g-4">
-          {/* Active Box: Leads & Sales Management (Strictly Leads & Sales Roles) */}
+          {/* Active Box: Leads & Sales Management (No Developer Desk inside Leads & Sales) */}
           {canAccessLeadsSales && (
             <div className="col-lg-6">
               <Link to="/leads-sales" className="text-decoration-none text-body">
@@ -77,32 +94,32 @@ export default function CompanyHomePage() {
                   </div>
                   <h4 className="fw-bold mb-2">Leads & Sales Management</h4>
                   <p className="text-secondary mb-3">
-                    Marketing, WhatsApp AI Automation, 10-Min Telecalling, Sales Executive, Developer Desk,
-                    Finance & CEO Control.
+                    Digital Marketing, WhatsApp AI Automation, 10-Min Telecalling, Sales Executive,
+                    Confirm Clients Handover, Finance & CEO Control.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5">{summary.today_leads}</div>
+                        <div className="fw-bold fs-5">{summary.today_leads || 0}</div>
                         <div className="text-secondary" style={{ fontSize: '.72rem' }}>Today Leads</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{summary.calls_due_10m}</div>
+                        <div className="fw-bold fs-5 text-warning">{summary.calls_due_10m || 0}</div>
                         <div className="text-secondary" style={{ fontSize: '.72rem' }}>10m Calls</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{summary.dev_discussions}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Dev Queue</div>
+                        <div className="fw-bold fs-5 text-info">{summary.interested_leads || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Interested</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{summary.active_projects}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Projects Won</div>
+                        <div className="fw-bold fs-5 text-success">{summary.confirmed_clients ?? summary.active_projects ?? 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Confirm Clients</div>
                       </div>
                     </div>
                   </div>
@@ -119,10 +136,10 @@ export default function CompanyHomePage() {
             </div>
           )}
 
-          {/* Active Box: IT Service Developers (Web, App, AI Agent Automation) */}
+          {/* Active Box: Developers Dashboard — Main Clients Success Dashboard for 3 Developer Tracks */}
           {canAccessItDevelopers && (
             <div className="col-lg-6">
-              <Link to="/it-developers" className="text-decoration-none text-body">
+              <Link to={developerPath} className="text-decoration-none text-body">
                 <div className="zippy-module-box bg-body p-4 h-100 position-relative border-info border-2">
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <div
@@ -131,44 +148,49 @@ export default function CompanyHomePage() {
                     >
                       <i className="bi bi-code-square fs-3" />
                     </div>
-                    <span className="badge bg-info-subtle text-info fs-6">3 Developer Tracks</span>
+                    <span className="badge bg-info-subtle text-info fs-6">3 Developers · Clients Success</span>
                   </div>
-                  <h4 className="fw-bold mb-2">IT Service Developers</h4>
+                  <h4 className="fw-bold mb-2">Developers Dashboard</h4>
                   <p className="text-secondary mb-3">
-                    Web Developer, App Developer & AI Agent Automation software workspaces — client project intake,
-                    total requirements, project submission & maintenance services.
+                    Main Confirmed Clients workspace for Web Developer, App Developer & AI Agent Automation —
+                    review sales-confirmed client requirements, start projects, submit deliverables & maintain systems.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{itStats.web}</div>
+                        <div className="fw-bold fs-5 text-info">{itStats.confirmed_pending_start || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ready to Start</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-primary">{itStats.web || 0}</div>
                         <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Dev</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{itStats.app}</div>
+                        <div className="fw-bold fs-5 text-success">{itStats.app || 0}</div>
                         <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Dev</div>
                       </div>
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{itStats.ai_agent}</div>
+                        <div className="fw-bold fs-5 text-warning">{itStats.ai_agent || 0}</div>
                         <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-danger">{itStats.open_maintenance}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Open Tickets</div>
                       </div>
                     </div>
                   </div>
                   <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                     <span className="text-info fw-semibold">
-                      Open IT Service Developers <i className="bi bi-arrow-right" />
+                      Open Developers Dashboard <i className="bi bi-arrow-right" />
                     </span>
-                    <span className="badge bg-body-secondary text-body">{itStats.total} Total Projects</span>
+                    <div className="d-flex gap-2">
+                      {itStats.open_maintenance > 0 && (
+                        <span className="badge bg-warning text-dark">{itStats.open_maintenance} Tickets</span>
+                      )}
+                      <span className="badge bg-body-secondary text-body">{itStats.total || 0} Confirmed Clients</span>
+                    </div>
                   </div>
                 </div>
               </Link>

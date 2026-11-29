@@ -26,7 +26,7 @@ const ROLES = [
   ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers and sales pipeline.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'leads.view', 'leads.create']],
   ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create']],
   ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create']],
-  ['developer', 'Developer', 'Discusses technical scope with customers, documents requirements and submits proposals.', '/developer', ['developer.dashboard', 'it_developers.manage', 'leads.view']],
+  ['developer', 'Developer', 'Reviews sales-confirmed clients, starts assigned projects, submits deliverables and manages maintenance.', '/it-developers', ['developer.dashboard', 'it_developers.manage']],
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage']],
@@ -157,13 +157,18 @@ export async function runSeeders() {
 
   // Roles
   for (const [slug, name, description, dashboardRoute, permSlugs] of ROLES) {
-    let role = await db.queryOne('SELECT id FROM roles WHERE slug = ?', [slug]);
+    let role = await db.queryOne('SELECT id, dashboard_route FROM roles WHERE slug = ?', [slug]);
     if (!role) {
       const res = await db.execute(
         'INSERT INTO roles (slug, name, description, dashboard_route) VALUES (?, ?, ?, ?)',
         [slug, name, description, dashboardRoute]
       );
-      role = { id: res.insertId };
+      role = { id: res.insertId, dashboard_route: dashboardRoute };
+    } else if (slug === 'developer' && role.dashboard_route !== dashboardRoute) {
+      await db.execute(
+        'UPDATE roles SET description = ?, dashboard_route = ? WHERE id = ?',
+        [description, dashboardRoute, role.id]
+      );
     }
     for (const pSlug of permSlugs) {
       const pId = permMap[pSlug];
@@ -172,6 +177,9 @@ export async function runSeeders() {
       if (!mapped) {
         await db.execute('INSERT INTO permission_role (permission_id, role_id) VALUES (?, ?)', [pId, role.id]);
       }
+    }
+    if (slug === 'developer' && permMap['leads.view']) {
+      await db.execute('DELETE FROM permission_role WHERE permission_id = ? AND role_id = ?', [permMap['leads.view'], role.id]);
     }
   }
 

@@ -1,8 +1,17 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+
+const LEADS_SALES_ROLES = [
+  'digital_marketing_manager',
+  'digital_marketing_employee',
+  'sales_manager',
+  'sales_telecaller',
+  'sales_executive',
+  'finance_employee',
+];
 
 router.get('/home/summary', authenticate, async (req, res, next) => {
   try {
@@ -14,7 +23,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       totalLeads,
       callsDue10m,
       overdueCalls,
-      devDiscussions,
+      interestedLeads,
       activeProjects,
       activeCampaigns,
       divisionsCount,
@@ -22,13 +31,15 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       itWeb,
       itApp,
       itAi,
+      itPendingStart,
+      itInDev,
       itOpenMaint,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
       db.queryOne("SELECT COUNT(*) AS cnt FROM calling_tasks WHERE status IN ('pending', 'in_progress')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM calling_tasks WHERE status = 'overdue'"),
-      db.queryOne("SELECT COUNT(*) AS cnt FROM developer_assignments WHERE status NOT IN ('project_won', 'project_lost')"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM leads WHERE lead_status IN ('interested', 'highly_interested', 'proposal_sent', 'negotiation')"),
       db.queryOne('SELECT COUNT(*) AS cnt FROM projects'),
       db.queryOne("SELECT COUNT(*) AS cnt FROM campaigns WHERE status = 'active'"),
       db.queryOne('SELECT COUNT(*) AS cnt FROM business_divisions WHERE is_active = 1'),
@@ -36,6 +47,8 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'web_developer'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'app_developer'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'ai_agent_developer'"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE delivery_status IN ('confirmed_pending_start', 'intake')"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE delivery_status IN ('in_development', 'testing_qa', 'client_review')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
     ]);
 
@@ -45,7 +58,8 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
         total_leads: Number(totalLeads.cnt),
         calls_due_10m: Number(callsDue10m.cnt),
         overdue_calls: Number(overdueCalls.cnt),
-        dev_discussions: Number(devDiscussions.cnt),
+        interested_leads: Number(interestedLeads.cnt),
+        confirmed_clients: Number(activeProjects.cnt),
         active_projects: Number(activeProjects.cnt),
         active_campaigns: Number(activeCampaigns.cnt),
         divisions_count: Number(divisionsCount.cnt),
@@ -54,6 +68,8 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           web: Number(itWeb.cnt),
           app: Number(itApp.cnt),
           ai_agent: Number(itAi.cnt),
+          confirmed_pending_start: Number(itPendingStart.cnt),
+          in_development: Number(itInDev.cnt),
           open_maintenance: Number(itOpenMaint.cnt),
         },
       },
@@ -63,7 +79,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
   }
 });
 
-router.get('/leads-sales/overview', authenticate, async (req, res, next) => {
+router.get('/leads-sales/overview', authenticate, requireRole(...LEADS_SALES_ROLES), async (req, res, next) => {
   try {
     const db = await getDb();
     const [
@@ -73,7 +89,7 @@ router.get('/leads-sales/overview', authenticate, async (req, res, next) => {
       step4CallingPending,
       step4CallingOverdue,
       step5SalesInterested,
-      step6DevRequests,
+      confirmedClientsToDev,
       finalProjectsWon,
       recentLeads,
     ] = await Promise.all([
@@ -83,15 +99,19 @@ router.get('/leads-sales/overview', authenticate, async (req, res, next) => {
       db.queryOne("SELECT COUNT(*) AS cnt FROM calling_tasks WHERE status IN ('pending', 'in_progress', 'overdue')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM calling_tasks WHERE status = 'overdue'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM leads WHERE lead_status IN ('interested', 'highly_interested', 'proposal_sent', 'negotiation')"),
-      db.queryOne("SELECT COUNT(*) AS cnt FROM developer_assignments WHERE status NOT IN ('project_won', 'project_lost')"),
+      db.queryOne('SELECT COUNT(*) AS cnt FROM it_projects WHERE linked_project_id IS NOT NULL'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM projects'),
       db.query(
-        `SELECT l.*, d.name AS division_name, m.name AS model_name, s.name AS source_name, c.name AS campaign_name
+        `SELECT l.*, d.name AS division_name, m.name AS model_name, s.name AS source_name, c.name AS campaign_name,
+                p.project_code AS confirmed_project_code, p.service_track AS confirmed_service_track,
+                ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status
          FROM leads l
          LEFT JOIN business_divisions d ON d.id = l.business_division_id
          LEFT JOIN business_models m ON m.id = l.business_model_id
          LEFT JOIN lead_sources s ON s.id = l.lead_source_id
          LEFT JOIN campaigns c ON c.id = l.campaign_id
+         LEFT JOIN projects p ON p.lead_id = l.id
+         LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
          ORDER BY l.enquired_at DESC LIMIT 12`
       ),
     ]);
@@ -104,7 +124,7 @@ router.get('/leads-sales/overview', authenticate, async (req, res, next) => {
         step4_calling_pending: Number(step4CallingPending.cnt),
         step4_calling_overdue: Number(step4CallingOverdue.cnt),
         step5_sales_interested: Number(step5SalesInterested.cnt),
-        step6_dev_requests: Number(step6DevRequests.cnt),
+        confirmed_clients_to_dev: Number(confirmedClientsToDev.cnt),
         final_projects_won: Number(finalProjectsWon.cnt),
       },
       recent_leads: recentLeads,

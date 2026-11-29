@@ -1,51 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch } from '../api/client.js';
+import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
+import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 
-export const TRACK_META = {
-  web_developer: {
-    key: 'web_developer',
-    label: 'Web Developer',
-    shortLabel: 'Web Dev',
-    route: '/it-developers/web',
-    icon: 'bi-globe2',
-    color: 'primary',
-    subtitle: 'Websites, SaaS Portals, Admin Dashboards & E-Commerce',
-    defaultTech: 'React.js + Node.js + MySQL 8',
-  },
-  app_developer: {
-    key: 'app_developer',
-    label: 'App Developer',
-    shortLabel: 'App Dev',
-    route: '/it-developers/app',
-    icon: 'bi-phone-fill',
-    color: 'success',
-    subtitle: 'Android, iOS, Flutter / React Native Mobile Apps',
-    defaultTech: 'Flutter / React Native + REST API',
-  },
-  ai_agent_developer: {
-    key: 'ai_agent_developer',
-    label: 'AI Agent Automation Developer',
-    shortLabel: 'AI Agent Dev',
-    route: '/it-developers/ai-agent',
-    icon: 'bi-robot',
-    color: 'warning',
-    subtitle: 'Autonomous AI Agents, WhatsApp Bots & Business Automation',
-    defaultTech: 'Gemini / LLM Agents + Node.js / Python + Webhooks',
-  },
-};
-
-export const DELIVERY_BADGE = {
-  intake: { label: 'Requirement Intake', cls: 'bg-secondary-subtle text-secondary' },
-  in_development: { label: 'In Development', cls: 'bg-primary-subtle text-primary' },
-  testing_qa: { label: 'Testing & QA', cls: 'bg-info-subtle text-info' },
-  client_review: { label: 'Client Review', cls: 'bg-warning-subtle text-warning' },
-  submitted_delivered: { label: 'Submitted & Delivered', cls: 'bg-success-subtle text-success' },
-  maintenance_active: { label: 'Active Maintenance', cls: 'bg-success text-white' },
-  on_hold: { label: 'On Hold', cls: 'bg-danger-subtle text-danger' },
-  completed: { label: 'Completed', cls: 'bg-dark text-white' },
-};
+export { DELIVERY_BADGE, TRACK_META };
 
 const EMPTY_FORM = {
   service_track: 'web_developer',
@@ -56,10 +15,11 @@ const EMPTY_FORM = {
   project_title: '',
   total_requirements: '',
   tech_stack: '',
+  delivery_timeline: '',
   repository_url: '',
   live_url: '',
   assigned_developer_id: '',
-  delivery_status: 'intake',
+  delivery_status: 'confirmed_pending_start',
   maintenance_plan: 'monthly',
   maintenance_status: 'active',
   maintenance_start_date: '',
@@ -77,6 +37,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const [statusFilter, setStatusFilter] = useState('');
   const [maintFilter, setMaintFilter] = useState('');
   const [saving, setSaving] = useState(false);
+  const [startingId, setStartingId] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   const initialTrack = activeTrack !== 'all' ? activeTrack : 'web_developer';
@@ -123,6 +84,23 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
     }));
   };
 
+  const handleStartProject = async (proj) => {
+    setStartingId(proj.id);
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await apiFetch(`/it-developers/projects/${proj.id}/start`, { method: 'POST' });
+      setFeedback({
+        type: 'success',
+        text: `Project started for ${res.project.business_name} (${res.project.project_code}) — status moved to In Development.`,
+      });
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.message });
+    } finally {
+      setStartingId(null);
+    }
+  };
+
   const handleImportWonProject = (cand) => {
     const model = (cand.model_code || '').toUpperCase();
     let inferredTrack = activeTrack !== 'all' ? activeTrack : 'web_developer';
@@ -144,7 +122,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       linked_project_id: String(cand.id),
     });
     setShowCreateForm(true);
-    setFeedback({ type: 'info', text: `Loaded won project ${cand.project_code} into form. Review requirements and click Create Client Project.` });
+    setFeedback({ type: 'info', text: `Loaded confirmed sales project ${cand.project_code}. Review details and save.` });
   };
 
   const handleCreateSubmit = async (e) => {
@@ -175,18 +153,22 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
 
   const stats = data.stats || {};
   const activeMeta = activeTrack !== 'all' ? TRACK_META[activeTrack] : null;
-  const pageTitle = activeMeta ? `IT Service Developers — ${activeMeta.label}` : 'IT Service Developers Hub';
+  const pageTitle = activeMeta
+    ? `${activeMeta.label} — Confirmed Clients Dashboard`
+    : 'Developers Dashboard — Confirmed Clients Hub';
 
   return (
     <Layout title={pageTitle}>
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
-          <span className="badge bg-info-subtle text-info mb-1">IT SERVICE DEVELOPERS WORKSPACE</span>
-          <h3 className="fw-bold mb-1">{activeMeta ? activeMeta.label : 'IT Service Developers — Project & Maintenance Hub'}</h3>
+          <span className="badge bg-info-subtle text-info mb-1">DEVELOPERS WORKSPACE · CLIENTS SUCCESS DASHBOARD</span>
+          <h3 className="fw-bold mb-1">
+            {activeMeta ? `${activeMeta.label} — Confirmed Clients` : 'Developers Dashboard — Main Confirmed Clients Hub'}
+          </h3>
           <p className="text-secondary small mb-0">
             {activeMeta
-              ? activeMeta.subtitle
-              : 'Dedicated project intake, client requirements, developer delivery tracking & maintenance management across Web, App, and AI Agent teams.'}
+              ? `${activeMeta.subtitle} · Review confirmed client requirements from Sales and click Start Project.`
+              : 'Main Clients Success dashboard for Web Developer, App Developer & AI Agent Automation teams — view confirmed clients, review requirements, start projects & manage maintenance.'}
           </p>
         </div>
         <div className="d-flex gap-2">
@@ -217,16 +199,16 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
             className={`w-100 text-start zippy-card p-3 bg-body border ${activeTrack === 'all' ? 'border-dark border-2 shadow-sm' : ''}`}
           >
             <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="fw-bold"><i className="bi bi-layers-fill me-2" />All IT Tracks</span>
+              <span className="fw-bold"><i className="bi bi-check2-circle me-2" />All Confirmed Clients</span>
               <span className="badge bg-dark">{stats.total || 0}</span>
             </div>
             <div className="text-secondary small">
-              {stats.in_progress || 0} active · {stats.submitted || 0} delivered · {stats.open_tickets || 0} open tickets
+              {stats.confirmed_pending_start || 0} ready · {stats.in_progress || 0} active · {stats.submitted || 0} delivered
             </div>
           </button>
         </div>
 
-        {Object.values(TRACK_META).map((t) => {
+        {TRACK_LIST.map((t) => {
           const isSelected = activeTrack === t.key;
           return (
             <div className="col-md-3" key={t.key}>
@@ -252,6 +234,12 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       {/* Quick KPI Strip */}
       <div className="row g-3 mb-4">
         <div className="col-6 col-lg-3">
+          <div className="zippy-card bg-body p-3 border-info">
+            <div className="text-secondary small">Confirmed · Ready to Start</div>
+            <div className="fs-4 fw-bold text-info">{stats.confirmed_pending_start || 0}</div>
+          </div>
+        </div>
+        <div className="col-6 col-lg-3">
           <div className="zippy-card bg-body p-3">
             <div className="text-secondary small">In Development / QA</div>
             <div className="fs-4 fw-bold text-primary">{stats.in_progress || 0}</div>
@@ -265,18 +253,19 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         </div>
         <div className="col-6 col-lg-3">
           <div className="zippy-card bg-body p-3">
-            <div className="text-secondary small">Active Maintenance Plans</div>
-            <div className="fs-4 fw-bold text-info">{stats.active_maintenance || 0}</div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="zippy-card bg-body p-3">
-            <div className="text-secondary small">Open Maintenance Tickets</div>
+            <div className="text-secondary small">Maintenance & Open Tickets</div>
             <div className="d-flex align-items-baseline justify-content-between">
-              <div className="fs-4 fw-bold text-warning">{stats.open_tickets || 0}</div>
-              {stats.upcoming_renewals > 0 && (
-                <span className="badge bg-danger-subtle text-danger">{stats.upcoming_renewals} AMC Due &lt;30d</span>
-              )}
+              <div className="fs-4 fw-bold text-warning">
+                {stats.active_maintenance || 0} <span className="fs-6 fw-normal text-secondary">AMC</span>
+              </div>
+              <div className="d-flex gap-1">
+                {stats.open_tickets > 0 && (
+                  <span className="badge bg-warning text-dark">{stats.open_tickets} Open</span>
+                )}
+                {stats.upcoming_renewals > 0 && (
+                  <span className="badge bg-danger-subtle text-danger">{stats.upcoming_renewals} Due &lt;30d</span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -287,7 +276,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         <div className="zippy-card bg-body p-4 mb-4 border border-primary">
           <h5 className="fw-bold mb-3">
             <i className="bi bi-folder-plus text-primary me-2" />
-            Enter New Client Project & Total Requirements
+            Enter Client Project & Total Requirements
           </h5>
           <form onSubmit={handleCreateSubmit} className="row g-3">
             <div className="col-md-4">
@@ -401,7 +390,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                 value={form.delivery_status}
                 onChange={(e) => setForm({ ...form, delivery_status: e.target.value })}
               >
-                <option value="intake">Requirement Intake</option>
+                <option value="confirmed_pending_start">Confirmed — Ready to Start</option>
                 <option value="in_development">In Development</option>
                 <option value="testing_qa">Testing & QA</option>
                 <option value="client_review">Client Review</option>
@@ -476,13 +465,13 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         </div>
       )}
 
-      {/* Importable Won IT Projects from Leads & Sales */}
+      {/* Any legacy won projects awaiting track import */}
       {(data.won_import_candidates || []).length > 0 && (
         <div className="zippy-card bg-body p-3 mb-4 border border-success-subtle">
           <div className="d-flex justify-content-between align-items-center mb-2">
             <span className="fw-semibold small text-success">
               <i className="bi bi-arrow-down-circle-fill me-1" />
-              Confirmed IT Sales Projects Ready for Developer Onboarding ({data.won_import_candidates.length})
+              Confirmed Sales Projects Pending Track Assignment ({data.won_import_candidates.length})
             </span>
           </div>
           <div className="d-flex flex-wrap gap-2">
@@ -500,7 +489,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         </div>
       )}
 
-      {/* Filters + Projects Table */}
+      {/* Filters + Confirmed Clients Table */}
       <div className="zippy-card bg-body p-4">
         <div className="row g-2 mb-3 align-items-center">
           <div className="col-md-5">
@@ -520,7 +509,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
           </div>
           <div className="col-md-3">
             <select className="form-select form-select-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">All Delivery Stages</option>
+              <option value="">All Project Stages</option>
               {Object.entries(DELIVERY_BADGE).map(([k, v]) => (
                 <option key={k} value={k}>{v.label}</option>
               ))}
@@ -538,39 +527,45 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         </div>
 
         {loading ? (
-          <div className="text-center text-secondary py-5">Loading IT Service projects...</div>
+          <div className="text-center text-secondary py-5">Loading Confirmed Clients...</div>
         ) : (data.projects || []).length === 0 ? (
           <div className="text-center text-secondary py-5">
-            <i className="bi bi-code-square fs-1 d-block mb-2" />
-            <div className="fw-semibold mb-1">No projects in this developer workspace yet</div>
-            <div className="small mb-3">Click &ldquo;New Client Project&rdquo; above to enter Business Name, Total Requirements, and Maintenance plan.</div>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreateForm(true)}>
-              + Add First Project
-            </button>
+            <i className="bi bi-check2-circle fs-1 d-block mb-2" />
+            <div className="fw-semibold mb-1">No confirmed clients in this developer dashboard yet</div>
+            <div className="small mb-3">
+              Clients confirmed by the Sales team appear here automatically with full requirements so you can start the project.
+            </div>
           </div>
         ) : (
           <div className="table-responsive">
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr>
-                  <th>Project</th>
+                  <th>Confirmed Client Project</th>
                   <th>Track</th>
-                  <th>Business & Client</th>
+                  <th>Business & Client Requirements</th>
                   <th>Assigned Dev</th>
-                  <th>Delivery Stage</th>
-                  <th>Maintenance & Tickets</th>
+                  <th>Project Stage</th>
+                  <th>Maintenance</th>
                   <th className="text-end">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {data.projects.map((p) => {
                   const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
-                  const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.intake;
+                  const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
+                  const isReadyToStart = ['confirmed_pending_start', 'intake'].includes(p.delivery_status);
                   return (
-                    <tr key={p.id}>
+                    <tr key={p.id} className={isReadyToStart ? 'table-info bg-opacity-10' : ''}>
                       <td>
                         <div className="fw-semibold">{p.project_title}</div>
-                        <div className="text-secondary small">{p.project_code}</div>
+                        <div className="text-secondary small">
+                          {p.project_code}
+                          {p.sales_project_code && <span className="badge bg-success-subtle text-success ms-1">Sales: {p.sales_project_code}</span>}
+                        </div>
+                        {p.resolved_confirmed_amount ? (
+                          <div className="small text-success fw-semibold">{formatInr(p.resolved_confirmed_amount)}</div>
+                        ) : null}
                         {p.milestones_total > 0 && (
                           <div className="mt-1" style={{ maxWidth: '150px' }}>
                             <div className="progress" style={{ height: '5px' }}>
@@ -591,13 +586,21 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                           {tm.shortLabel}
                         </span>
                       </td>
-                      <td>
+                      <td style={{ maxWidth: '280px' }}>
                         <div className="fw-semibold">{p.business_name}</div>
                         <div className="text-secondary small">
                           {p.client_name}{p.client_phone ? ` · ${p.client_phone}` : ''}
                         </div>
+                        <div className="text-secondary small text-truncate" title={p.total_requirements}>
+                          {p.total_requirements}
+                        </div>
+                        {p.confirmed_by_name && (
+                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>
+                            Confirmed by: {p.confirmed_by_name}
+                          </div>
+                        )}
                       </td>
-                      <td className="small">{p.developer_name || 'Unassigned'}</td>
+                      <td className="small">{p.developer_name || 'Track Queue'}</td>
                       <td>
                         <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>
                         {p.deliverables_count > 0 && (
@@ -615,9 +618,22 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                         )}
                       </td>
                       <td className="text-end">
-                        <Link to={`/it-developers/projects/${p.id}`} className="btn btn-sm btn-outline-primary">
-                          Manage <i className="bi bi-arrow-right" />
-                        </Link>
+                        <div className="d-flex justify-content-end gap-1">
+                          {isReadyToStart && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-success fw-semibold"
+                              disabled={startingId === p.id}
+                              onClick={() => handleStartProject(p)}
+                            >
+                              <i className="bi bi-play-fill me-1" />
+                              {startingId === p.id ? 'Starting...' : 'Start Project'}
+                            </button>
+                          )}
+                          <Link to={`/it-developers/projects/${p.id}`} className="btn btn-sm btn-outline-primary">
+                            {isReadyToStart ? 'Details' : 'Manage'} <i className="bi bi-arrow-right" />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );
