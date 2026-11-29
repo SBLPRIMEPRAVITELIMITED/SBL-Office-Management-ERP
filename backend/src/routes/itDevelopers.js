@@ -2,92 +2,33 @@ import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { logLeadActivity, notifyRole, notifyUser } from '../services/auditLogger.js';
+import {
+  TRACK_PREFIX,
+  VALID_DELIVERY_STATUSES,
+  VALID_MAINTENANCE_PLANS,
+  VALID_MAINTENANCE_STATUSES,
+  VALID_MILESTONE_STATUSES,
+  VALID_TRACKS,
+  canAccessItProjectId,
+  canAccessTrack,
+  createEnvironmentEntry,
+  createMaintenanceLogEntry,
+  denyTrackError,
+  generateItProjectCode,
+  getAllowedTracksForUser,
+  getItProjectDetails,
+  listItDevelopers,
+  nowSql,
+  parseNullableNumber,
+  updateMaintenanceLogEntry,
+} from '../utils/trackAccess.js';
 
 const router = Router();
-
-const VALID_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer'];
-const TRACK_PREFIX = {
-  web_developer: 'WEB',
-  app_developer: 'APP',
-  ai_agent_developer: 'AI',
-};
-const VALID_DELIVERY_STATUSES = [
-  'confirmed_pending_start',
-  'intake',
-  'in_development',
-  'testing_qa',
-  'client_review',
-  'submitted_delivered',
-  'maintenance_active',
-  'on_hold',
-  'completed',
-];
-const VALID_MAINTENANCE_PLANS = ['none', 'monthly', 'quarterly', 'annual', 'on_demand'];
-const VALID_MAINTENANCE_STATUSES = ['inactive', 'active', 'paused', 'expired'];
-const VALID_TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
-const VALID_MILESTONE_STATUSES = ['pending', 'in_progress', 'done'];
-const VALID_ENV_TYPES = [
-  'domain_dns',
-  'hosting_server',
-  'database',
-  'play_store',
-  'app_store',
-  'whatsapp_waba',
-  'llm_webhook',
-  'admin_panel',
-  'other',
-];
 
 const IT_DEV_GUARD = [
   authenticate,
   requireRole('developer', 'web_developer', 'app_developer', 'ai_agent_developer'),
 ];
-
-function nowSql() {
-  return new Date().toISOString().slice(0, 19).replace('T', ' ');
-}
-
-function getAllowedTracksForUser(user) {
-  if (!user) return [];
-  const slugs = (user.roles || []).map((r) => r.slug);
-  if (user.isCeo || slugs.includes('developer')) return null; // unrestricted across all 3 tracks
-  return VALID_TRACKS.filter((t) => slugs.includes(t));
-}
-
-function canAccessTrack(user, serviceTrack) {
-  const allowed = getAllowedTracksForUser(user);
-  if (allowed === null) return true;
-  return allowed.includes(serviceTrack);
-}
-
-function denyTrackError(res, message = 'You are not authorized to access another developer track.') {
-  return res.status(403).json({ error: message });
-}
-
-async function canAccessItProjectId(db, user, itProjectId) {
-  if (getAllowedTracksForUser(user) === null) return true;
-  const parent = await db.queryOne('SELECT service_track FROM it_projects WHERE id = ?', [itProjectId]);
-  return parent ? canAccessTrack(user, parent.service_track) : false;
-}
-
-async function generateProjectCode(db, track) {
-  const prefix = TRACK_PREFIX[track] || 'DEV';
-  const row = await db.queryOne('SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = ?', [track]);
-  const seq = Number(row?.cnt || 0) + 1;
-  const suffix = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `ZIP-${prefix}-${String(seq).padStart(3, '0')}-${suffix}`;
-}
-
-async function listItDevelopers(db) {
-  return db.query(
-    `SELECT DISTINCT u.id, u.name, u.email, r.slug AS role_slug, r.name AS role_name
-     FROM users u
-     JOIN role_user ru ON ru.user_id = u.id
-     JOIN roles r ON r.id = ru.role_id
-     WHERE u.is_active = 1 AND r.slug IN ('developer', 'web_developer', 'app_developer', 'ai_agent_developer')
-     ORDER BY u.name ASC`
-  );
-}
 
 router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
   try {
@@ -234,6 +175,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
       submission_notes: submissionNotes = null,
       maintenance_plan: maintenancePlan = 'none',
       maintenance_status: maintenanceStatus = null,
+      maintenance_amount: maintenanceAmount = null,
       maintenance_start_date: maintenanceStartDate = null,
       maintenance_renewal_date: maintenanceRenewalDate = null,
       maintenance_notes: maintenanceNotes = null,
@@ -258,7 +200,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
         ? 'inactive'
         : 'active';
 
-    const code = await generateProjectCode(db, serviceTrack);
+    const code = await generateItProjectCode(db, serviceTrack);
     const now = nowSql();
     const startedAt = ['in_development', 'testing_qa', 'client_review', 'submitted_delivered', 'maintenance_active', 'completed'].includes(safeDelivery) ? now : null;
     const submittedAt = ['submitted_delivered', 'maintenance_active', 'completed'].includes(safeDelivery) ? now : null;
@@ -268,9 +210,9 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
       `INSERT INTO it_projects (
         project_code, linked_project_id, service_track, business_name, client_name, client_phone, client_email,
         project_title, total_requirements, tech_stack, delivery_timeline, repository_url, live_url, assigned_developer_id,
-        delivery_status, confirmed_at, started_at, submitted_at, submission_notes, maintenance_plan, maintenance_status,
+        delivery_status, confirmed_at, started_at, submitted_at, submission_notes, maintenance_plan, maintenance_status, maintenance_amount,
         maintenance_start_date, maintenance_renewal_date, maintenance_notes, created_by_user_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         code,
         linkedProjectId ? Number(linkedProjectId) : null,
@@ -293,6 +235,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
         submissionNotes || null,
         safePlan,
         derivedMaintenanceStatus,
+        parseNullableNumber(maintenanceAmount),
         maintenanceStartDate || null,
         maintenanceRenewalDate || null,
         maintenanceNotes || null,
@@ -353,39 +296,8 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
     if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
-    const [deliverables, maintenanceLogs, milestones, environments, developers] = await Promise.all([
-      db.query(
-        `SELECT d.*, u.name AS submitted_by_name
-         FROM it_project_deliverables d
-         LEFT JOIN users u ON u.id = d.submitted_by_user_id
-         WHERE d.it_project_id = ?
-         ORDER BY d.submitted_at DESC, d.id DESC`,
-        [project.id]
-      ),
-      db.query(
-        `SELECT m.*, u.name AS developer_name
-         FROM it_maintenance_logs m
-         LEFT JOIN users u ON u.id = m.developer_id
-         WHERE m.it_project_id = ?
-         ORDER BY m.logged_at DESC, m.id DESC`,
-        [project.id]
-      ),
-      db.query(
-        `SELECT * FROM it_project_milestones
-         WHERE it_project_id = ?
-         ORDER BY sort_order ASC, id ASC`,
-        [project.id]
-      ),
-      db.query(
-        `SELECT * FROM it_project_environments
-         WHERE it_project_id = ?
-         ORDER BY id DESC`,
-        [project.id]
-      ),
-      listItDevelopers(db),
-    ]);
-
-    res.json({ project, deliverables, maintenance_logs: maintenanceLogs, milestones, environments, developers });
+    const details = await getItProjectDetails(db, project.id);
+    res.json({ project, ...details });
   } catch (err) {
     next(err);
   }
@@ -418,7 +330,7 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
        SET service_track = ?, business_name = ?, client_name = ?, client_phone = ?, client_email = ?,
            project_title = ?, total_requirements = ?, tech_stack = ?, repository_url = ?, live_url = ?,
            assigned_developer_id = ?, delivery_status = ?, submitted_at = ?, submission_notes = ?,
-           maintenance_plan = ?, maintenance_status = ?, maintenance_start_date = ?, maintenance_renewal_date = ?,
+           maintenance_plan = ?, maintenance_status = ?, maintenance_amount = ?, maintenance_start_date = ?, maintenance_renewal_date = ?,
            maintenance_notes = ?, updated_at = ?
        WHERE id = ?`,
       [
@@ -438,6 +350,7 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
         b.submission_notes !== undefined ? (b.submission_notes || null) : existing.submission_notes,
         maintenancePlan,
         maintenanceStatus,
+        b.maintenance_amount !== undefined ? parseNullableNumber(b.maintenance_amount) : existing.maintenance_amount,
         b.maintenance_start_date !== undefined ? (b.maintenance_start_date || null) : existing.maintenance_start_date,
         b.maintenance_renewal_date !== undefined ? (b.maintenance_renewal_date || null) : existing.maintenance_renewal_date,
         b.maintenance_notes !== undefined ? (b.maintenance_notes || null) : existing.maintenance_notes,
@@ -685,39 +598,8 @@ router.post('/projects/:id/maintenance', ...IT_DEV_GUARD, async (req, res, next)
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
     if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
-    const {
-      ticket_type: ticketType = 'general_maintenance',
-      priority = 'medium',
-      title,
-      description = null,
-      resolution_notes: resolutionNotes = null,
-      status = 'open',
-      developer_id: developerId = null,
-    } = req.body;
-
-    if (!title?.trim()) return res.status(400).json({ error: 'Maintenance task title is required.' });
-
-    const safeStatus = VALID_TICKET_STATUSES.includes(status) ? status : 'open';
-    const now = nowSql();
-    const resolvedAt = ['resolved', 'closed'].includes(safeStatus) ? now : null;
-    const devId = developerId ? Number(developerId) : (project.assigned_developer_id || req.user.id);
-
-    const resLog = await db.execute(
-      `INSERT INTO it_maintenance_logs (it_project_id, developer_id, ticket_type, priority, title, description, resolution_notes, status, logged_at, resolved_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [project.id, devId, ticketType, priority, title.trim(), description || null, resolutionNotes || null, safeStatus, now, resolvedAt]
-    );
-
-    await db.execute('UPDATE it_projects SET updated_at = ? WHERE id = ?', [now, project.id]);
-
-    const log = await db.queryOne(
-      `SELECT m.*, u.name AS developer_name
-       FROM it_maintenance_logs m
-       LEFT JOIN users u ON u.id = m.developer_id
-       WHERE m.id = ?`,
-      [resLog.insertId]
-    );
-
+    if (!req.body?.title?.trim()) return res.status(400).json({ error: 'Maintenance task title is required.' });
+    const log = await createMaintenanceLogEntry(db, project, req.user, req.body);
     res.status(201).json({ log });
   } catch (err) {
     next(err);
@@ -731,35 +613,7 @@ router.put('/maintenance/:logId', ...IT_DEV_GUARD, async (req, res, next) => {
     if (!existing) return res.status(404).json({ error: 'Maintenance log not found.' });
     if (!(await canAccessItProjectId(db, req.user, existing.it_project_id))) return denyTrackError(res);
 
-    const b = req.body;
-    const safeStatus = b.status && VALID_TICKET_STATUSES.includes(b.status) ? b.status : existing.status;
-    const now = nowSql();
-    const resolvedAt = ['resolved', 'closed'].includes(safeStatus)
-      ? existing.resolved_at || now
-      : null;
-
-    await db.execute(
-      `UPDATE it_maintenance_logs
-       SET status = ?, priority = ?, resolution_notes = ?, developer_id = ?, resolved_at = ?
-       WHERE id = ?`,
-      [
-        safeStatus,
-        b.priority || existing.priority,
-        b.resolution_notes !== undefined ? (b.resolution_notes || null) : existing.resolution_notes,
-        b.developer_id !== undefined ? (b.developer_id ? Number(b.developer_id) : null) : existing.developer_id,
-        resolvedAt,
-        existing.id,
-      ]
-    );
-
-    const updated = await db.queryOne(
-      `SELECT m.*, u.name AS developer_name
-       FROM it_maintenance_logs m
-       LEFT JOIN users u ON u.id = m.developer_id
-       WHERE m.id = ?`,
-      [existing.id]
-    );
-
+    const updated = await updateMaintenanceLogEntry(db, existing, req.body || {});
     res.json({ log: updated });
   } catch (err) {
     next(err);
@@ -865,27 +719,8 @@ router.post('/projects/:id/environments', ...IT_DEV_GUARD, async (req, res, next
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
     if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
 
-    const {
-      env_type: envType = 'other',
-      label,
-      endpoint_url: endpointUrl = null,
-      access_identifier: accessIdentifier = null,
-      provider_name: providerName = null,
-      renewal_date: renewalDate = null,
-      notes = null,
-    } = req.body;
-
-    if (!label?.trim()) return res.status(400).json({ error: 'Environment label is required.' });
-    const safeType = VALID_ENV_TYPES.includes(envType) ? envType : 'other';
-    const now = nowSql();
-
-    const ins = await db.execute(
-      `INSERT INTO it_project_environments (it_project_id, env_type, label, endpoint_url, access_identifier, provider_name, renewal_date, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [project.id, safeType, label.trim(), endpointUrl || null, accessIdentifier || null, providerName || null, renewalDate || null, notes || null, now]
-    );
-    await db.execute('UPDATE it_projects SET updated_at = ? WHERE id = ?', [now, project.id]);
-    const environment = await db.queryOne('SELECT * FROM it_project_environments WHERE id = ?', [ins.insertId]);
+    if (!req.body?.label?.trim()) return res.status(400).json({ error: 'Environment label is required.' });
+    const environment = await createEnvironmentEntry(db, project.id, req.body);
     res.status(201).json({ environment });
   } catch (err) {
     next(err);

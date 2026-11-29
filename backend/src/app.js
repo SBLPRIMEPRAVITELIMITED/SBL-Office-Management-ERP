@@ -8,6 +8,7 @@ import path from 'node:path';
 import authRoutes from './routes/auth.js';
 import ceoRoutes from './routes/ceo.js';
 import developerRoutes from './routes/developer.js';
+import existingClientsRoutes from './routes/existingClients.js';
 import financeRoutes from './routes/finance.js';
 import homeRoutes from './routes/home.js';
 import integrationRoutes from './routes/integrations.js';
@@ -52,6 +53,7 @@ export function createApp() {
   app.use('/api/v1/finance', financeRoutes);
   app.use('/api/v1/integrations', integrationRoutes);
   app.use('/api/v1/it-developers', itDevelopersRoutes);
+  app.use('/api/v1/existing-clients', existingClientsRoutes);
 
   // Serve built React frontend SPA in production / full-stack mode
   const clientDist = path.resolve('client/dist');

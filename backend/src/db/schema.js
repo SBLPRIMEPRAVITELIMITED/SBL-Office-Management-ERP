@@ -563,6 +563,7 @@ const TABLES_DDL = [
     submission_notes TEXT NULL,
     maintenance_plan VARCHAR(40) NOT NULL DEFAULT 'none',
     maintenance_status VARCHAR(40) NOT NULL DEFAULT 'inactive',
+    maintenance_amount DECIMAL(14,2) NULL,
     maintenance_start_date DATE NULL,
     maintenance_renewal_date DATE NULL,
     maintenance_notes TEXT NULL,
@@ -667,4 +668,5 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'it_projects', 'confirmed_by_user_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
   await ensureColumn(db, 'it_projects', 'confirmed_at', 'DATETIME NULL', 'TEXT NULL');
   await ensureColumn(db, 'it_projects', 'started_at', 'DATETIME NULL', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'maintenance_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
 }

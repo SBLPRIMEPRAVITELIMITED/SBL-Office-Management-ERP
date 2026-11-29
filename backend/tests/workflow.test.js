@@ -647,4 +647,139 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(detail.json.milestones.length, 4);
     assert.equal(detail.json.environments.length, 1);
   });
+
+  it('tracks completed Websites, Apps, and AI Agents in Existing Clients & Maintenance Dashboard with search, renewals & RBAC', async () => {
+    const maintCookie = await loginAs('maintenance@zippyenterprises.in');
+    assert.equal((await req('/api/v1/leads', { cookie: maintCookie })).status, 403);
+    assert.equal((await req('/api/v1/sales/dashboard', { cookie: maintCookie })).status, 403);
+    assert.equal((await req('/api/v1/manager/dashboard', { cookie: maintCookie })).status, 403);
+    assert.equal((await req('/api/v1/it-developers/dashboard', { cookie: maintCookie })).status, 403);
+    assert.equal((await req('/api/v1/ceo/dashboard', { cookie: maintCookie })).status, 403);
+
+    const today = new Date();
+    const pastDate = new Date(today.getTime() - 10 * 86400000).toISOString().slice(0, 10);
+    const soonDate = new Date(today.getTime() + 10 * 86400000).toISOString().slice(0, 10);
+    const futureDate = new Date(today.getTime() + 180 * 86400000).toISOString().slice(0, 10);
+
+    const webClient = await req('/api/v1/existing-clients/projects', {
+      method: 'POST',
+      cookie: maintCookie,
+      body: {
+        service_track: 'web_developer',
+        business_name: 'Kaveri Sweets & Bakery',
+        client_name: 'Anitha Reddy',
+        client_phone: '+919848011223',
+        project_title: 'Kaveri Online Ordering Website',
+        live_url: 'https://kaverisweets.example.com',
+        maintenance_plan: 'annual',
+        maintenance_status: 'active',
+        maintenance_amount: 18000,
+        maintenance_start_date: '2026-01-01',
+        maintenance_renewal_date: futureDate,
+      },
+    });
+    assert.equal(webClient.status, 201);
+    assert.equal(webClient.json.project.maintenance_expiry_state, 'active');
+
+    const appClient = await req('/api/v1/existing-clients/projects', {
+      method: 'POST',
+      cookie: maintCookie,
+      body: {
+        service_track: 'app_developer',
+        business_name: 'MedExpress Diagnostics',
+        client_name: 'Suresh Babu',
+        project_title: 'MedExpress Android & iOS App',
+        maintenance_plan: 'quarterly',
+        maintenance_status: 'active',
+        maintenance_amount: 24000,
+        maintenance_start_date: '2026-02-01',
+        maintenance_renewal_date: soonDate,
+      },
+    });
+    assert.equal(appClient.status, 201);
+    assert.equal(appClient.json.project.maintenance_expiry_state, 'expiring_soon');
+
+    const aiClient = await req('/api/v1/existing-clients/projects', {
+      method: 'POST',
+      cookie: maintCookie,
+      body: {
+        service_track: 'ai_agent_developer',
+        business_name: 'Pulse Dental Clinics',
+        client_name: 'Dr. Kavya Rao',
+        project_title: 'WhatsApp Appointment AI Agent',
+        maintenance_plan: 'monthly',
+        maintenance_status: 'active',
+        maintenance_amount: 9500,
+        maintenance_start_date: '2025-11-01',
+        maintenance_renewal_date: pastDate,
+      },
+    });
+    assert.equal(aiClient.status, 201);
+    assert.equal(aiClient.json.project.maintenance_expiry_state, 'expired');
+
+    const dashAll = await req('/api/v1/existing-clients/dashboard', { cookie: maintCookie });
+    assert.equal(dashAll.status, 200);
+    assert.equal(dashAll.json.can_see_all_tracks, true);
+    assert.ok(dashAll.json.stats.websites >= 1);
+    assert.ok(dashAll.json.stats.apps >= 1);
+    assert.ok(dashAll.json.stats.ai_agents >= 1);
+    assert.ok(dashAll.json.stats.expiring_soon >= 1);
+    assert.ok(dashAll.json.stats.expired >= 1);
+
+    // Search by client name & filter by category track
+    const searchRes = await req('/api/v1/existing-clients/dashboard?search=Anitha', { cookie: maintCookie });
+    assert.equal(searchRes.status, 200);
+    assert.equal(searchRes.json.projects.length, 1);
+    assert.equal(searchRes.json.projects[0].client_name, 'Anitha Reddy');
+
+    const aiFilter = await req('/api/v1/existing-clients/dashboard?track=ai_agent_developer', { cookie: maintCookie });
+    assert.equal(aiFilter.status, 200);
+    assert.ok(aiFilter.json.projects.every((p) => p.service_track === 'ai_agent_developer'));
+
+    // Manage Details: renew expired AI Agent client and log maintenance ticket
+    const renewed = await req(`/api/v1/existing-clients/projects/${aiClient.json.project.id}`, {
+      method: 'PUT',
+      cookie: maintCookie,
+      body: {
+        maintenance_status: 'active',
+        maintenance_amount: 12000,
+        maintenance_renewal_date: futureDate,
+        maintenance_notes: 'Renewed monthly AI prompt monitoring + Meta webhook SLA',
+      },
+    });
+    assert.equal(renewed.status, 200);
+    assert.equal(renewed.json.project.maintenance_expiry_state, 'active');
+    assert.equal(Number(renewed.json.project.maintenance_amount), 12000);
+
+    const ticket = await req(`/api/v1/existing-clients/projects/${webClient.json.project.id}/maintenance`, {
+      method: 'POST',
+      cookie: maintCookie,
+      body: { ticket_type: 'ssl_domain', priority: 'high', title: 'Renew SSL certificate' },
+    });
+    assert.equal(ticket.status, 201);
+    const resolved = await req(`/api/v1/existing-clients/maintenance/${ticket.json.log.id}`, {
+      method: 'PUT',
+      cookie: maintCookie,
+      body: { status: 'resolved' },
+    });
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.json.log.status, 'resolved');
+
+    // Track isolation for single-track web developer on Existing Clients
+    const webCookie = await loginAs('web.dev@zippyenterprises.in');
+    const webExisting = await req('/api/v1/existing-clients/dashboard', { cookie: webCookie });
+    assert.equal(webExisting.status, 200);
+    assert.equal(webExisting.json.can_see_all_tracks, false);
+    assert.ok(webExisting.json.projects.every((p) => p.service_track === 'web_developer'));
+    assert.equal((await req('/api/v1/existing-clients/dashboard?track=app_developer', { cookie: webCookie })).status, 403);
+    assert.equal((await req(`/api/v1/existing-clients/projects/${appClient.json.project.id}`, { cookie: webCookie })).status, 403);
+
+    // Home summary includes existing_clients rollup
+    const homeRes = await req('/api/v1/home/summary', { cookie: maintCookie });
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.json.summary.existing_clients.total >= 3);
+    assert.ok(homeRes.json.summary.existing_clients.websites >= 1);
+    assert.ok(homeRes.json.summary.existing_clients.apps >= 1);
+    assert.ok(homeRes.json.summary.existing_clients.ai_agents >= 1);
+  });
 });

@@ -54,6 +54,16 @@ export default function CompanyHomePage() {
     'sales_manager',
     'finance_employee',
   ]);
+  const canAccessExistingClients = hasAnyRole([
+    'maintenance_manager',
+    'manager',
+    'sales_manager',
+    'finance_employee',
+    'developer',
+    'web_developer',
+    'app_developer',
+    'ai_agent_developer',
+  ]);
   const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
   const itStats = summary.it_developers || {
     total: 0,
@@ -75,12 +85,33 @@ export default function CompanyHomePage() {
     if (singleTrackMeta) developerPath = singleTrackMeta.route;
   }
 
+  const existingStats = summary.existing_clients || {
+    total: 0,
+    websites: 0,
+    apps: 0,
+    ai_agents: 0,
+    active_maintenance: 0,
+    expiring_soon: 0,
+    expired: 0,
+  };
+  const singleTrackKey = roleSlugs.find((s) =>
+    ['web_developer', 'app_developer', 'ai_agent_developer'].includes(s)
+  );
+  const canAllExisting =
+    Boolean(user?.isCeo) ||
+    ['developer', 'manager', 'sales_manager', 'finance_employee', 'maintenance_manager'].some((r) =>
+      roleSlugs.includes(r)
+    );
+  const existingClientsPath =
+    !canAllExisting && singleTrackKey ? `/existing-clients?track=${singleTrackKey}` : '/existing-clients';
+
   const visibleMainCount =
     (canAccessLeadsSales ? 1 : 0) +
     (canAccessItDevelopers ? 1 : 0) +
     (canAccessManager ? 1 : 0) +
+    (canAccessExistingClients ? 1 : 0) +
     enabledExtraModules.length;
-  const colCls = visibleMainCount >= 3 ? 'col-lg-4' : 'col-lg-6';
+  const colCls = visibleMainCount === 3 ? 'col-lg-4' : 'col-lg-6';
 
   return (
     <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
@@ -296,6 +327,66 @@ export default function CompanyHomePage() {
                     {(summary.submitted_pending_closure || 0) > 0 && (
                       <span className="badge bg-success">{summary.submitted_pending_closure} Dev Submitted</span>
                     )}
+                  </div>
+                </div>
+              </Link>
+            </div>
+          )}
+
+          {/* Module 4: Separate Existing Clients & Maintenance Dashboard */}
+          {canAccessExistingClients && (
+            <div className={colCls}>
+              <Link to={existingClientsPath} className="text-decoration-none text-body">
+                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-warning border-2">
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <div
+                      className="rounded-4 bg-warning text-dark d-flex align-items-center justify-content-center"
+                      style={{ width: '56px', height: '56px' }}
+                    >
+                      <i className="bi bi-shield-check fs-3" />
+                    </div>
+                    <span className="badge bg-warning-subtle text-warning fs-6">AMC &amp; Maintenance</span>
+                  </div>
+                  <h4 className="fw-bold mb-2">Existing Clients &amp; Maintenance</h4>
+                  <p className="text-secondary mb-3">
+                    Track completed Websites, Mobile Apps &amp; AI Agent Automations with AMC end dates, renewal status &amp; client search.
+                  </p>
+                  <div className="row g-2 text-center mb-3">
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-primary">{existingStats.websites || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Websites</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-success">{existingStats.apps || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Apps</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-info">{existingStats.ai_agents || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agents</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-warning">{existingStats.active_maintenance || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Active AMC</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <span className="text-warning fw-semibold">
+                      Open Existing Clients <i className="bi bi-arrow-right" />
+                    </span>
+                    <div className="d-flex gap-2">
+                      {(existingStats.expiring_soon || 0) > 0 && (
+                        <span className="badge bg-warning text-dark">{existingStats.expiring_soon} Expiring &lt;30d</span>
+                      )}
+                      <span className="badge bg-body-secondary text-body">{existingStats.total || 0} Total</span>
+                    </div>
                   </div>
                 </div>
               </Link>

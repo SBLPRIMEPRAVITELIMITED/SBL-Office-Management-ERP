@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
+import { enrichMaintenanceComputedFields } from '../utils/trackAccess.js';
 
 const router = Router();
 
@@ -37,6 +38,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       submittedPendingClosure,
       submittedTotal,
       closedDealsCount,
+      existingClientsAll,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -66,7 +68,23 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
          WHERE ip.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR ip.submitted_at IS NOT NULL`
       ),
       db.queryOne("SELECT COUNT(*) AS cnt FROM projects WHERE advance_payment_status = 'paid'"),
+      db.query(
+        `SELECT id, service_track, maintenance_status, maintenance_renewal_date
+         FROM it_projects
+         WHERE delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR submitted_at IS NOT NULL`
+      ),
     ]);
+
+    const enrichedExisting = existingClientsAll.map(enrichMaintenanceComputedFields);
+    const existingActiveMaint = enrichedExisting.filter(
+      (r) => r.maintenance_expiry_state === 'active' || r.maintenance_expiry_state === 'expiring_soon'
+    ).length;
+    const existingExpiringSoon = enrichedExisting.filter(
+      (r) => r.maintenance_expiry_state === 'expiring_soon'
+    ).length;
+    const existingExpired = enrichedExisting.filter(
+      (r) => r.maintenance_expiry_state === 'expired'
+    ).length;
 
     res.json({
       summary: {
@@ -90,6 +108,15 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           confirmed_pending_start: Number(itPendingStart.cnt),
           in_development: Number(itInDev.cnt),
           open_maintenance: Number(itOpenMaint.cnt),
+        },
+        existing_clients: {
+          total: existingClientsAll.length,
+          websites: existingClientsAll.filter((r) => r.service_track === 'web_developer').length,
+          apps: existingClientsAll.filter((r) => r.service_track === 'app_developer').length,
+          ai_agents: existingClientsAll.filter((r) => r.service_track === 'ai_agent_developer').length,
+          active_maintenance: existingActiveMaint,
+          expiring_soon: existingExpiringSoon,
+          expired: existingExpired,
         },
       },
     });

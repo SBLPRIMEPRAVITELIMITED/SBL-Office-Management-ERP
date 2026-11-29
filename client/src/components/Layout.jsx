@@ -24,10 +24,22 @@ const MANAGER_ROLES = [
   'finance_employee',
 ];
 
+const EXISTING_CLIENTS_ROLES = [
+  'maintenance_manager',
+  'manager',
+  'sales_manager',
+  'finance_employee',
+  'developer',
+  'web_developer',
+  'app_developer',
+  'ai_agent_developer',
+];
+
 export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hideSidebar = false, children }) {
   const { user, notifications, logout, toggleTheme, markRead, hasAnyRole } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const activeExistingTrack = new URLSearchParams(search).get('track') || '';
 
   const handleLogout = async () => {
     await logout();
@@ -36,13 +48,21 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
 
   const inDevelopersArea = pathname.startsWith('/it-developers');
   const inManagerArea = pathname.startsWith('/manager');
-  const inLeadsSalesArea = !inDevelopersArea && !inManagerArea;
+  const inExistingClientsArea = pathname.startsWith('/existing-clients');
+  const inLeadsSalesArea = !inDevelopersArea && !inManagerArea && !inExistingClientsArea;
 
   const canLeadsSales = inLeadsSalesArea && hasAnyRole(LEADS_SALES_ROLES);
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
+  const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
   const canAdmin = inLeadsSalesArea && hasAnyRole(['digital_marketing_manager']);
   const canAllDevTracks = hasAnyRole(['developer']);
+  const roleSlugs = (user?.roles || []).map((r) => r.slug);
+  const canAllExistingTracks =
+    Boolean(user?.isCeo) ||
+    ['developer', 'manager', 'sales_manager', 'finance_employee', 'maintenance_manager'].some((r) =>
+      roleSlugs.includes(r)
+    );
 
   return (
     <div className="d-flex min-vh-100">
@@ -109,6 +129,46 @@ export default function Layout({ title = 'ZIPPY ENTERPRISES PRIVATE LIMITED', hi
                   <NavLink to="/manager" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}>
                     <i className="bi bi-cash-coin" /> Manager Dashboard
                   </NavLink>
+                </nav>
+              </>
+            )}
+
+            {canExistingClients && (
+              <>
+                <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Existing Clients &amp; Maintenance</div>
+                <nav className="d-flex flex-column gap-1 mb-3">
+                  {canAllExistingTracks && (
+                    <Link
+                      to="/existing-clients"
+                      className={`zippy-nav-link ${pathname === '/existing-clients' && !activeExistingTrack ? 'active' : ''}`}
+                    >
+                      <i className="bi bi-shield-check" /> All Existing Clients
+                    </Link>
+                  )}
+                  {(canAllExistingTracks || roleSlugs.includes('web_developer')) && (
+                    <Link
+                      to="/existing-clients?track=web_developer"
+                      className={`zippy-nav-link ${activeExistingTrack === 'web_developer' ? 'active' : ''}`}
+                    >
+                      <i className="bi bi-globe2" /> Total Websites
+                    </Link>
+                  )}
+                  {(canAllExistingTracks || roleSlugs.includes('app_developer')) && (
+                    <Link
+                      to="/existing-clients?track=app_developer"
+                      className={`zippy-nav-link ${activeExistingTrack === 'app_developer' ? 'active' : ''}`}
+                    >
+                      <i className="bi bi-phone-fill" /> Mobile Apps
+                    </Link>
+                  )}
+                  {(canAllExistingTracks || roleSlugs.includes('ai_agent_developer')) && (
+                    <Link
+                      to="/existing-clients?track=ai_agent_developer"
+                      className={`zippy-nav-link ${activeExistingTrack === 'ai_agent_developer' ? 'active' : ''}`}
+                    >
+                      <i className="bi bi-robot" /> AI Agent Automation
+                    </Link>
+                  )}
                 </nav>
               </>
             )}
