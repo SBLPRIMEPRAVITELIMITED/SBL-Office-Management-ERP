@@ -47,6 +47,12 @@ const ALL_TRACK_ROLES = [
   'maintenance_manager',
 ];
 
+function canAccessExistingProject(user, project) {
+  if (!project) return false;
+  if (project.project_scope === 'zippy_internal') return true;
+  return canAccessTrack(user, project.service_track, ALL_TRACK_ROLES);
+}
+
 const COMPLETED_SQL_CLAUSE = `(p.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR p.submitted_at IS NOT NULL)`;
 
 const PROJECT_LIST_SELECT = `
@@ -105,7 +111,7 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
       return denyTrackError(res);
     }
 
-    const baseWhere = [COMPLETED_SQL_CLAUSE];
+    const baseWhere = [COMPLETED_SQL_CLAUSE, "COALESCE(p.project_scope, 'client') != 'zippy_internal'"];
     const baseParams = [];
     if (allowedTracks) {
       if (allowedTracks.length === 0) return denyTrackError(res);
@@ -113,12 +119,30 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
       baseParams.push(...allowedTracks);
     }
 
-    const allCompletedRaw = await db.query(
-      `${PROJECT_LIST_SELECT}
-       WHERE ${baseWhere.join(' AND ')}
-       ORDER BY COALESCE(p.maintenance_renewal_date, '9999-12-31') ASC, COALESCE(p.submitted_at, p.updated_at) DESC, p.id DESC`,
-      baseParams
-    );
+    const [allCompletedRaw, internalZippyRaw, internalZippyTickets] = await Promise.all([
+      db.query(
+        `${PROJECT_LIST_SELECT}
+         WHERE ${baseWhere.join(' AND ')}
+         ORDER BY COALESCE(p.maintenance_renewal_date, '9999-12-31') ASC, COALESCE(p.submitted_at, p.updated_at) DESC, p.id DESC`,
+        baseParams
+      ),
+      db.query(
+        `${PROJECT_LIST_SELECT}
+         WHERE p.project_scope = 'zippy_internal'
+           AND (p.ceo_review_status = 'approved' OR p.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR p.submitted_at IS NOT NULL)
+         ORDER BY p.updated_at DESC, p.id DESC`
+      ),
+      db.query(
+        `SELECT m.*, ip.project_code, ip.project_title, ip.startup_product_id, sp.product_type, u.name AS developer_name
+         FROM it_maintenance_logs m
+         INNER JOIN it_projects ip ON ip.id = m.it_project_id
+         LEFT JOIN startup_products sp ON sp.id = ip.startup_product_id
+         LEFT JOIN users u ON u.id = m.developer_id
+         WHERE ip.project_scope = 'zippy_internal'
+         ORDER BY CASE WHEN m.status IN ('open', 'in_progress') THEN 0 ELSE 1 END ASC, m.logged_at DESC
+         LIMIT 100`
+      ),
+    ]);
 
     const allowPricing = canUserViewPricing(req.user);
     const allCompleted = allCompletedRaw.map(enrichMaintenanceComputedFields);
@@ -175,6 +199,8 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
     res.json({
       stats,
       projects: filtered.map((p) => sanitizeProjectForViewer(p, allowPricing)),
+      internal_zippy_projects: internalZippyRaw.map((p) => sanitizeProjectForViewer(enrichMaintenanceComputedFields(p), allowPricing)),
+      internal_zippy_tickets: internalZippyTickets,
       developers,
       allowed_tracks: allowedTracks || VALID_TRACKS,
       can_see_all_tracks: allowedTracks === null,
@@ -324,7 +350,7 @@ router.get('/projects/:id', ...EXISTING_CLIENTS_GUARD, async (req, res, next) =>
     );
 
     if (!project) return res.status(404).json({ error: 'Existing client project not found.' });
-    if (!canAccessTrack(req.user, project.service_track, ALL_TRACK_ROLES)) return denyTrackError(res);
+    if (!canAccessExistingProject(req.user, project)) return denyTrackError(res);
 
     const allowPricing = canUserViewPricing(req.user);
     const details = await getItProjectDetails(db, project.id);
@@ -346,7 +372,7 @@ router.put('/projects/:id', ...EXISTING_CLIENTS_GUARD, async (req, res, next) =>
       [req.params.id]
     );
     if (!existing) return res.status(404).json({ error: 'Existing client project not found.' });
-    if (!canAccessTrack(req.user, existing.service_track, ALL_TRACK_ROLES)) return denyTrackError(res);
+    if (!canAccessExistingProject(req.user, existing)) return denyTrackError(res);
 
     const b = req.body || {};
     const serviceTrack = b.service_track && VALID_TRACKS.includes(b.service_track) ? b.service_track : existing.service_track;
@@ -434,7 +460,7 @@ router.post('/projects/:id/maintenance', ...EXISTING_CLIENTS_GUARD, async (req, 
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'Existing client project not found.' });
-    if (!canAccessTrack(req.user, project.service_track, ALL_TRACK_ROLES)) return denyTrackError(res);
+    if (!canAccessExistingProject(req.user, project)) return denyTrackError(res);
 
     if (!req.body?.title?.trim()) return res.status(400).json({ error: 'Maintenance task title is required.' });
     const log = await createMaintenanceLogEntry(db, project, req.user, req.body);
@@ -463,7 +489,7 @@ router.post('/projects/:id/environments', ...EXISTING_CLIENTS_GUARD, async (req,
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'Existing client project not found.' });
-    if (!canAccessTrack(req.user, project.service_track, ALL_TRACK_ROLES)) return denyTrackError(res);
+    if (!canAccessExistingProject(req.user, project)) return denyTrackError(res);
 
     if (!req.body?.label?.trim()) return res.status(400).json({ error: 'Environment label is required.' });
     const environment = await createEnvironmentEntry(db, project.id, req.body);

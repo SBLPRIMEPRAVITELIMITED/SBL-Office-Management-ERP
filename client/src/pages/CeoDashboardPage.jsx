@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Chart from 'chart.js/auto';
-import { Link } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { Link, useSearchParams } from 'react-router-dom';
+import { apiFetch, formatInr, getCachedApi } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { resolveDsaAppUrl } from '../config/dsaLoans.js';
 import { formatDateShort, getMaintenanceExpiryBadge } from '../config/maintenanceHelpers.js';
 
 const STAGE_TABS = [
@@ -13,32 +14,79 @@ const STAGE_TABS = [
   { key: 'dev_pending', label: 'Developers Pending', icon: 'bi-code-square' },
   { key: 'mgr_pending', label: 'Manager Pending Money', icon: 'bi-cash-coin' },
   { key: 'maintenance', label: 'Delivered & Maintenance', icon: 'bi-shield-check' },
+  { key: 'startup', label: 'Startup Builds, Expenses & Buyers', icon: 'bi-rocket-takeoff-fill' },
+  { key: 'dsa_loans', label: 'DSA Loan Operations & Commissions', icon: 'bi-bank2' },
 ];
 
+const EMPTY_CEO_DATA = {
+  stats: {},
+  division_breakdown: [],
+  recent_projects: [],
+  interested_leads_list: [],
+  confirmed_clients_list: [],
+  developers_pending_list: [],
+  manager_pending_deals_list: [],
+  completed_maintenance_list: [],
+  startup_overview: { stats: {}, products: [], internal_projects: [], confirmed_clients: [] },
+  dsa_loan_overview: { stats: {}, cases: [] },
+};
+
 export default function CeoDashboardPage() {
-  const [data, setData] = useState({
-    stats: {},
-    division_breakdown: [],
-    recent_projects: [],
-    interested_leads_list: [],
-    confirmed_clients_list: [],
-    developers_pending_list: [],
-    manager_pending_deals_list: [],
-    completed_maintenance_list: [],
-  });
-  const [stageTab, setStageTab] = useState('all');
-  const [loading, setLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCached = getCachedApi('/ceo/dashboard');
+  const [data, setData] = useState(initialCached || EMPTY_CEO_DATA);
+  const [stageTab, setStageTab] = useState(searchParams.get('stage') || 'all');
+  const [loading, setLoading] = useState(!initialCached);
+  const hasLoadedRef = useRef(Boolean(initialCached));
+  const [approvingId, setApprovingId] = useState(null);
+  const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const channelRef = useRef(null);
   const divisionRef = useRef(null);
 
-  useEffect(() => {
-    setLoading(true);
-    apiFetch('/ceo/dashboard')
-      .then((res) => setData(res))
+  const loadCeo = () => {
+    const cached = getCachedApi('/ceo/dashboard');
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
+    return apiFetch('/ceo/dashboard')
+      .then((res) => {
+        hasLoadedRef.current = true;
+        setData(res);
+      })
       .catch((e) => setErr(e.message))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadCeo();
   }, []);
+
+  useEffect(() => {
+    const paramStage = searchParams.get('stage');
+    if (paramStage && paramStage !== stageTab) setStageTab(paramStage);
+  }, [searchParams]);
+
+  const handleApproveStartupBuild = async (itProject) => {
+    setApprovingId(itProject.id);
+    setMsg('');
+    setErr('');
+    try {
+      const res = await apiFetch(`/ceo/startup-projects/${itProject.id}/approve`, {
+        method: 'POST',
+        body: { ceo_review_notes: 'CEO approved internal build — Startup Maintenance Checking Active' },
+      });
+      setMsg(res.message);
+      await loadCeo();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   useEffect(() => {
     if (!channelRef.current || !divisionRef.current) return;
@@ -70,6 +118,10 @@ export default function CeoDashboardPage() {
   const mgrPendingList = data.manager_pending_deals_list || [];
   const maintList = data.completed_maintenance_list || [];
 
+  const startupInternalList = data.startup_overview?.internal_projects || [];
+  const startupClientsList = data.startup_overview?.confirmed_clients || [];
+  const dsaLoanCasesList = data.dsa_loan_overview?.cases || [];
+
   const stageCounts = {
     all: interestedList.length + confirmedList.length + devPendingList.length + mgrPendingList.length + maintList.length,
     interested: interestedList.length,
@@ -77,6 +129,8 @@ export default function CeoDashboardPage() {
     dev_pending: devPendingList.length,
     mgr_pending: mgrPendingList.length,
     maintenance: maintList.length,
+    startup: startupInternalList.length + startupClientsList.length,
+    dsa_loans: dsaLoanCasesList.length,
   };
 
   const showSection = (key) => stageTab === 'all' || stageTab === key;
@@ -88,7 +142,7 @@ export default function CeoDashboardPage() {
           <span className="badge bg-dark-subtle text-dark mb-1">CEO COMMAND CENTER · FULL PIPELINE VISIBILITY</span>
           <h3 className="fw-bold mb-1">End-to-End Business Operations &amp; Pending Trackers</h3>
           <p className="text-secondary small mb-0">
-            Track Today &amp; Total Leads &rarr; Interested &amp; Client Confirmation Leads &rarr; Developers Pending Projects &rarr; Manager Pending Money Deals &rarr; Active Maintenance &amp; Profit.
+            Track Today &amp; Total Leads &rarr; Interested &amp; Client Confirmation Leads &rarr; Developers Pending Projects &rarr; Manager Pending Money Deals &rarr; Active Maintenance &amp; Startup Portfolio.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-1">
@@ -98,10 +152,20 @@ export default function CeoDashboardPage() {
           <Link to="/manager" className="btn btn-sm btn-outline-success">Manager</Link>
           <Link to="/existing-clients" className="btn btn-sm btn-outline-warning">Maintenance</Link>
           <Link to="/startup-products" className="btn btn-sm btn-outline-primary">Startup Products</Link>
+          <Link to="/startup-product-maintenance" className="btn btn-sm btn-outline-danger">Product Clients Maint.</Link>
+          <a
+            href={resolveDsaAppUrl(data?.dsa_app_url)}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-sm btn-danger fw-semibold"
+          >
+            <i className="bi bi-box-arrow-up-right me-1" /> Separate Zippy DSA App
+          </a>
           <Link to="/accountant" className="btn btn-sm btn-outline-danger">Accountant</Link>
         </div>
       </div>
 
+      {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
       {/* Systematic Stage Tracker Strip */}
@@ -466,6 +530,209 @@ export default function CeoDashboardPage() {
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STAGE 7: Startup Ideas, Internal Zippy Pvt Ltd Builds (Expenses Checked by Manager) & Confirmed Buyers */}
+      {showSection('startup') && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-danger-subtle">
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h5 className="fw-bold mb-0">
+                <i className="bi bi-rocket-takeoff-fill text-danger me-2" />
+                Stage 7 — Startup Ideas, Zippy Pvt Ltd Internal Builds &amp; Confirmed Buyers
+              </h5>
+              <div className="small text-secondary">
+                Review Manager-checked internal build expenses, approve to enable Startup Maintenance Checking, and monitor Startup Product Confirm Clients.
+              </div>
+            </div>
+            <div className="d-flex gap-2">
+              <Link to="/startup-products" className="btn btn-sm btn-outline-primary">Startup Ideas Portal</Link>
+              <Link to="/startup-product-maintenance" className="btn btn-sm btn-outline-danger">Product Clients Maint.</Link>
+            </div>
+          </div>
+
+          <div className="row g-2 mb-3">
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Internal Builds Pending CEO</div>
+                <div className="fs-5 fw-bold text-danger">{data.startup_overview?.stats?.awaiting_ceo_check || 0}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Total Build Expenses</div>
+                <div className="fs-5 fw-bold text-warning">{formatInr(data.startup_overview?.stats?.total_internal_expense || 0)}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Product Confirm Clients</div>
+                <div className="fs-5 fw-bold text-primary">{data.startup_overview?.stats?.confirmed_clients_count || 0}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Product Sales Revenue</div>
+                <div className="fs-5 fw-bold text-success">{formatInr(data.startup_overview?.stats?.startup_sales_revenue || 0)}</div>
+              </div>
+            </div>
+          </div>
+
+          <h6 className="fw-bold mb-2">Zippy Enterprises Pvt Ltd — Internal Projects ({(data.startup_overview?.internal_projects || []).length})</h6>
+          {(data.startup_overview?.internal_projects || []).length === 0 ? (
+            <div className="text-secondary small mb-3">No internal Zippy startup builds sent from Startup Portal yet.</div>
+          ) : (
+            <div className="table-responsive mb-4">
+              <table className="table table-sm table-hover align-middle mb-0">
+                <thead className="table-light">
+                  <tr><th>Code</th><th>Company Asset / Project</th><th>Developer</th><th>Manager Build Expense</th><th>CEO Review</th><th className="text-end">Action</th></tr>
+                </thead>
+                <tbody>
+                  {(data.startup_overview?.internal_projects || []).map((ip) => (
+                    <tr key={ip.id}>
+                      <td className="fw-bold small">{ip.project_code}</td>
+                      <td className="small">
+                        <div className="fw-semibold">{ip.project_title}</div>
+                        {ip.live_url && <a href={ip.live_url} target="_blank" rel="noreferrer">{ip.live_url}</a>}
+                      </td>
+                      <td className="small">{ip.developer_name || 'Developer Queue'}</td>
+                      <td className="small">
+                        <strong className="text-danger">{formatInr(ip.internal_expense_amount || 0)}</strong>{' '}
+                        <span className={`badge ${ip.manager_expense_status === 'checked' ? 'bg-success-subtle text-success' : 'bg-warning text-dark'}`}>
+                          {ip.manager_expense_status === 'checked' ? 'Manager Checked' : 'Pending Manager'}
+                        </span>
+                        {ip.internal_expense_notes && <div className="text-secondary">{ip.internal_expense_notes}</div>}
+                      </td>
+                      <td>
+                        <span className={`badge ${ip.ceo_review_status === 'approved' ? 'bg-success' : 'bg-primary-subtle text-primary'}`}>
+                          {ip.ceo_review_status === 'approved' ? 'Approved · Maint. Checking On' : 'Pending CEO Check'}
+                        </span>
+                      </td>
+                      <td className="text-end">
+                        {ip.ceo_review_status !== 'approved' ? (
+                          <button
+                            type="button"
+                            disabled={approvingId === ip.id}
+                            onClick={() => handleApproveStartupBuild(ip)}
+                            className="btn btn-sm btn-success fw-semibold"
+                          >
+                            {approvingId === ip.id ? 'Approving...' : 'Approve & Activate Maint. Check'}
+                          </button>
+                        ) : (
+                          <Link to="/startup-products?tab=maintenance_checking" className="btn btn-sm btn-outline-success">
+                            Open Maint. Check
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h6 className="fw-bold mb-2">Confirmed Product Buyers ({(data.startup_overview?.confirmed_clients || []).length})</h6>
+          {(data.startup_overview?.confirmed_clients || []).length === 0 ? (
+            <div className="text-secondary small">No external Startup Product buyers confirmed by Sales yet.</div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-sm table-hover align-middle mb-0">
+                <thead className="table-light">
+                  <tr><th>Code</th><th>Customer &amp; Contact</th><th>Product</th><th>Confirmed Price</th><th>Sales Exec</th><th>Support Status</th></tr>
+                </thead>
+                <tbody>
+                  {(data.startup_overview?.confirmed_clients || []).slice(0, 15).map((c) => (
+                    <tr key={c.id}>
+                      <td className="fw-bold small">{c.sale_code}</td>
+                      <td className="small"><div className="fw-semibold">{c.buyer_business || c.buyer_name}</div><div className="text-secondary">{c.buyer_phone}</div></td>
+                      <td className="small">{c.product_name}</td>
+                      <td className="fw-bold text-success small">{formatInr(c.sale_amount)}</td>
+                      <td className="small">{c.sold_by_name || '-'}</td>
+                      <td><span className="badge bg-success-subtle text-success">{String(c.maintenance_status || 'active').toUpperCase()}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STAGE 8: Zippy DSA Loan Services Pipeline, Disbursed Volume & Commissions */}
+      {showSection('dsa_loans') && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-danger">
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h5 className="fw-bold mb-0">
+                <i className="bi bi-bank2 text-danger me-2" />
+                Stage 8 — Zippy DSA Loan Sales Executive &amp; Commission Pipeline ({dsaLoanCasesList.length})
+              </h5>
+              <div className="small text-secondary">
+                Sales-confirmed Loan Confirm Clients pushed live to the separate Zippy DSA Software app, plus synced Bank Disbursements &amp; Commissions.
+              </div>
+            </div>
+            <div className="d-flex gap-2">
+              <Link to="/sales?track=dsa_loan" className="btn btn-sm btn-outline-danger fw-semibold">Sales DSA Confirmations</Link>
+              <a
+                href={resolveDsaAppUrl(data?.dsa_app_url)}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-sm btn-danger fw-semibold"
+              >
+                <i className="bi bi-box-arrow-up-right me-1" /> Open Separate Zippy DSA App
+              </a>
+            </div>
+          </div>
+          <div className="row g-2 mb-3">
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Confirmed Loan Clients</div>
+                <div className="fs-5 fw-bold text-danger">{data.dsa_loan_overview?.stats?.confirmed_clients || 0}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Requested Volume</div>
+                <div className="fs-5 fw-bold text-primary">{formatInr(data.dsa_loan_overview?.stats?.requested_volume || 0)}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Disbursed Volume</div>
+                <div className="fs-5 fw-bold text-success">{formatInr(data.dsa_loan_overview?.stats?.disbursed_volume || 0)}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-3">
+              <div className="p-2 rounded-3 bg-body-tertiary">
+                <div className="small text-secondary">Commission Received</div>
+                <div className="fs-5 fw-bold text-success">{formatInr(data.dsa_loan_overview?.stats?.received_commission || 0)}</div>
+              </div>
+            </div>
+          </div>
+          {dsaLoanCasesList.length === 0 ? (
+            <div className="text-secondary small">No DSA Loan confirmed clients yet.</div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-sm table-hover align-middle mb-0">
+                <thead className="table-light">
+                  <tr><th>Case</th><th>Customer</th><th>Loan &amp; Requested</th><th>Stage &amp; Bank</th><th>Disbursed</th><th>Commission</th></tr>
+                </thead>
+                <tbody>
+                  {dsaLoanCasesList.slice(0, 15).map((d) => (
+                    <tr key={d.id}>
+                      <td className="fw-bold small">{d.case_code}</td>
+                      <td className="small"><div className="fw-semibold">{d.customer_name}</div><div className="text-secondary">{d.customer_phone}</div></td>
+                      <td className="small"><div>{String(d.loan_type).replace(/_/g, ' ')}</div><strong>{formatInr(d.requested_amount)}</strong></td>
+                      <td className="small"><div>{String(d.case_status).replace(/_/g, ' ').toUpperCase()}</div><div className="text-secondary">{d.bank_nbfc_partner || '-'}</div></td>
+                      <td className="fw-bold text-primary small">{d.disbursed_amount ? formatInr(d.disbursed_amount) : '-'}</td>
+                      <td className="fw-bold text-success small">{formatInr(d.net_commission_amount ?? d.dsa_commission_amount ?? 0)} ({String(d.commission_status).toUpperCase()})</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

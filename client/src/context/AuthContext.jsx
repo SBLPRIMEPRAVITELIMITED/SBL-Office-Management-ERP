@@ -1,78 +1,115 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { apiFetch, setStoredToken } from '../api/client.js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  apiFetch,
+  clearApiCache,
+  getCachedUserSnapshot,
+  getStoredToken,
+  setCachedUserSnapshot,
+  setStoredToken,
+} from '../api/client.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [initialBootUser] = useState(() => (getStoredToken() ? getCachedUserSnapshot() : null));
+  const [user, setUser] = useState(initialBootUser);
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialBootUser);
 
-  const refreshMe = async () => {
+  const applyUserState = useCallback((nextUser, nextNotifs = null) => {
+    setUser(nextUser);
+    setCachedUserSnapshot(nextUser);
+    if (nextNotifs !== null) {
+      setNotifications(nextNotifs);
+    }
+    document.documentElement.setAttribute('data-bs-theme', nextUser?.preferred_theme || 'light');
+  }, []);
+
+  const refreshMe = useCallback(async () => {
     try {
-      const data = await apiFetch('/auth/me');
-      setUser(data.user);
-      setNotifications(data.notifications || []);
-      document.documentElement.setAttribute('data-bs-theme', data.user?.preferred_theme || 'light');
+      const data = await apiFetch('/auth/me', { noCache: true });
+      applyUserState(data.user, data.notifications || []);
     } catch (err) {
       if (err?.status === 401) {
         setStoredToken(null);
+        clearApiCache();
+        applyUserState(null, []);
+      } else if (!getCachedUserSnapshot()) {
+        applyUserState(null, []);
       }
-      setUser(null);
-      setNotifications([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [applyUserState]);
 
   useEffect(() => {
-    refreshMe();
-  }, []);
-
-  const login = async (email, password) => {
-    const data = await apiFetch('/auth/login', { method: 'POST', body: { email, password } });
-    if (data.token) {
-      setStoredToken(data.token);
+    if (initialBootUser?.preferred_theme) {
+      document.documentElement.setAttribute('data-bs-theme', initialBootUser.preferred_theme);
     }
-    setUser(data.user);
-    document.documentElement.setAttribute('data-bs-theme', data.user?.preferred_theme || 'light');
-    await refreshMe();
-    return data.user;
-  };
+    refreshMe();
+  }, [initialBootUser, refreshMe]);
 
-  const logout = async () => {
+  const login = useCallback(
+    async (email, password) => {
+      clearApiCache();
+      const data = await apiFetch('/auth/login', { method: 'POST', body: { email, password } });
+      if (data.token) {
+        setStoredToken(data.token);
+      }
+      applyUserState(data.user, data.notifications || []);
+      setLoading(false);
+      return data.user;
+    },
+    [applyUserState]
+  );
+
+  const logout = useCallback(async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session cleanly even if server already expired it
     } finally {
       setStoredToken(null);
-      setUser(null);
-      setNotifications([]);
+      clearApiCache();
+      applyUserState(null, []);
     }
-  };
+  }, [applyUserState]);
 
-  const toggleTheme = async () => {
+  const toggleTheme = useCallback(async () => {
     const res = await apiFetch('/auth/theme/toggle', { method: 'POST' });
-    setUser((prev) => (prev ? { ...prev, preferred_theme: res.preferred_theme } : prev));
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, preferred_theme: res.preferred_theme };
+      setCachedUserSnapshot(next);
+      return next;
+    });
     document.documentElement.setAttribute('data-bs-theme', res.preferred_theme);
-  };
+  }, []);
 
-  const markRead = async (id) => {
-    await apiFetch(`/auth/notifications/${id}/read`, { method: 'POST' });
+  const markRead = useCallback(async (id) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
+    await apiFetch(`/auth/notifications/${id}/read`, { method: 'POST' }).catch(() => {});
+  }, []);
 
-  const hasAnyRole = (slugs) => {
-    if (!user) return false;
-    return user.isCeo || (user.roles || []).some((r) => slugs.includes(r.slug));
-  };
+  const markAllRead = useCallback(async () => {
+    setNotifications([]);
+    await apiFetch('/auth/notifications/read-all', { method: 'POST' }).catch(() => {});
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{ user, notifications, loading, login, logout, toggleTheme, markRead, refreshMe, hasAnyRole }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const hasAnyRole = useCallback(
+    (slugs) => {
+      if (!user) return false;
+      return Boolean(user.isCeo) || (user.roles || []).some((r) => slugs.includes(r.slug));
+    },
+    [user]
   );
+
+  const contextValue = useMemo(
+    () => ({ user, notifications, loading, login, logout, toggleTheme, markRead, markAllRead, refreshMe, hasAnyRole }),
+    [user, notifications, loading, login, logout, toggleTheme, markRead, markAllRead, refreshMe, hasAnyRole]
+  );
+
+  return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

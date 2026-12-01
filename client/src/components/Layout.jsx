@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { subscribeNetworkActivity } from '../api/client.js';
+import { ALL_TRACK_META, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const DEVELOPER_ROLES = [
@@ -32,7 +33,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
   if (pathname.startsWith('/it-developers/projects/')) {
     return !canAllDevTracks && resolvedExistingTrack ? `/it-developers/${resolvedExistingTrack === 'ai_agent_developer' ? 'ai-agent' : resolvedExistingTrack === 'app_developer' ? 'app' : 'web'}` : '/it-developers';
   }
-  if (/^\/it-developers\/(web|app|ai-agent|startup-products)/.test(pathname)) {
+  if (/^\/it-developers\/(web|app|ai-agent|startup-products|zippy-projects)/.test(pathname)) {
     return isCeo || canAllDevTracks ? '/it-developers' : '/home';
   }
   if (/^\/existing-clients\/[^/]+/.test(pathname)) {
@@ -42,7 +43,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
     return singleSalesTrack ? `/sales?track=${singleSalesTrack}` : '/sales';
   }
   if (pathname.startsWith('/telecaller/leads/')) return '/telecaller';
-  if (pathname.startsWith('/startup-products')) return '/home';
+  if (pathname.startsWith('/startup-products') || pathname.startsWith('/startup-product-maintenance')) return '/home';
   if (/^\/leads\/[^/]+/.test(pathname)) return '/leads';
   if (pathname.startsWith('/integrations')) return '/marketing';
   if (pathname.startsWith('/developer/assignments/')) return '/it-developers';
@@ -60,11 +61,35 @@ export default function Layout({
   backLabel = 'Back',
   children,
 }) {
-  const { user, notifications, logout, toggleTheme, markRead, hasAnyRole } = useAuth();
+  const { user, notifications, logout, toggleTheme, markRead, markAllRead, hasAnyRole } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
+  const [networkBusy, setNetworkBusy] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => subscribeNetworkActivity((count) => setNetworkBusy(count > 0)), []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setNotifOpen(false);
+  }, [pathname, search]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen && !notifOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen, notifOpen]);
+
   const activeSearchParams = new URLSearchParams(search);
   const activeTrack = activeSearchParams.get('track') || '';
+  const activeTab = activeSearchParams.get('tab') || '';
   const activeAccountantTab = activeSearchParams.get('tab') || 'zippy_office';
 
   const handleLogout = async () => {
@@ -79,6 +104,7 @@ export default function Layout({
   const isSalesStaff = hasExactRole([
     'sales_manager',
     'sales_executive',
+    'dsa_loan_officer',
     'web_sales',
     'app_sales',
     'ai_agent_sales',
@@ -90,6 +116,7 @@ export default function Layout({
   const inManagerArea = pathname.startsWith('/manager');
   const inExistingClientsArea = pathname.startsWith('/existing-clients');
   const inStartupProductsArea = pathname.startsWith('/startup-products');
+  const inStartupClientMaintArea = pathname.startsWith('/startup-product-maintenance');
   const inAccountantArea = pathname.startsWith('/accountant') || pathname.startsWith('/finance');
   const inAdminArea = pathname.startsWith('/ceo');
   const inMarketingArea =
@@ -104,24 +131,28 @@ export default function Layout({
   const canMarketing = inMarketingArea && hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']);
   const canSales =
     inSalesArea &&
-    hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales', 'sales_telecaller']);
+    hasAnyRole(['sales_manager', 'sales_executive', 'dsa_loan_officer', 'web_sales', 'app_sales', 'ai_agent_sales', 'sales_telecaller']);
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
-  const canStartupProducts = inStartupProductsArea && hasAnyRole([
-    'digital_marketing_manager',
-    'digital_marketing_employee',
-    'sales_manager',
-    'sales_executive',
-    'sales_telecaller',
-    'developer',
-    'web_developer',
-    'app_developer',
-    'ai_agent_developer',
-    'manager',
-    'accountant',
-    'finance_employee',
-  ]);
+  const canStartupProducts =
+    (inStartupProductsArea || inStartupClientMaintArea) &&
+    hasAnyRole([
+      'digital_marketing_manager',
+      'digital_marketing_employee',
+      'sales_manager',
+      'sales_executive',
+      'sales_telecaller',
+      'developer',
+      'web_developer',
+      'app_developer',
+      'ai_agent_developer',
+      'manager',
+      'accountant',
+      'finance_employee',
+    ]);
+  const canStartupClientMaintOnly =
+    inStartupClientMaintArea && !canStartupProducts && hasAnyRole([...EXISTING_CLIENTS_ROLES, 'sales_executive']);
   const canAccountant = inAccountantArea && hasAnyRole(['accountant', 'finance_employee']);
   const canAdmin = inAdminArea && Boolean(user?.isCeo);
 
@@ -142,7 +173,7 @@ export default function Layout({
   const salesSectionTitle = isPureTelecaller
     ? 'Telecaller — 10m Calling'
     : singleSalesTrack
-      ? `${TRACK_META[singleSalesTrack]?.shortLabel || 'Role'} Sales Workspace`
+      ? `${(ALL_TRACK_META[singleSalesTrack] || TRACK_META[singleSalesTrack])?.shortLabel || 'Role'} Sales Workspace`
       : 'Sales Role Workspace';
 
   const devSectionTitle =
@@ -179,7 +210,7 @@ export default function Layout({
   };
 
   const renderSidebarBody = (mobileDismiss = false) => {
-    const dismissProps = mobileDismiss ? { 'data-bs-dismiss': 'offcanvas' } : {};
+    const dismissProps = mobileDismiss ? { onClick: () => setMobileMenuOpen(false) } : {};
     return (
       <>
         <div>
@@ -265,8 +296,27 @@ export default function Layout({
                     className={`zippy-nav-link ${pathname === '/sales' && activeTrack === 'startup_product' ? 'active' : ''}`}
                     {...dismissProps}
                   >
-                    <i className="bi bi-rocket-takeoff-fill" /> Startup Products Leads
+                    <i className="bi bi-rocket-takeoff-fill" /> Zippy Enterprises Startup Ideas
                   </Link>
+                )}
+                {hasAnyRole(['sales_manager', 'sales_executive', 'dsa_loan_officer']) && (
+                  <>
+                    <Link
+                      to="/sales?track=dsa_loan"
+                      className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'dsa_loan' || (!activeTrack && singleSalesTrack === 'dsa_loan')) ? 'active' : ''}`}
+                      {...dismissProps}
+                    >
+                      <i className="bi bi-bank2 text-danger" /> DSA Loan Service
+                    </Link>
+                    <a
+                      href={import.meta.env.VITE_DSA_APP_URL || 'https://reasoned-peachpuff-dog-80.hostingersite.com'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="zippy-nav-link text-danger fw-semibold"
+                    >
+                      <i className="bi bi-box-arrow-up-right" /> Open Separate DSA App
+                    </a>
+                  </>
                 )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (
                   <NavLink
@@ -310,11 +360,9 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Automation
                   </NavLink>
                 )}
-                {hasAnyRole(['developer']) && (
-                  <NavLink to="/it-developers/startup-products" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
-                    <i className="bi bi-rocket-takeoff-fill" /> Startup Ideas &amp; Products
-                  </NavLink>
-                )}
+                <NavLink to="/it-developers/zippy-projects" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
+                  <i className="bi bi-building-fill-gear text-danger" /> Zippy Enterprises Pvt Ltd Projects
+                </NavLink>
               </nav>
             </>
           )}
@@ -325,10 +373,17 @@ export default function Layout({
               <nav className="d-flex flex-column gap-1 mb-3">
                 <Link
                   to="/manager"
-                  className={`zippy-nav-link ${pathname === '/manager' && !activeTrack ? 'active' : ''}`}
+                  className={`zippy-nav-link ${pathname === '/manager' && !activeTrack && activeTab !== 'zippy_internal' ? 'active' : ''}`}
                   {...dismissProps}
                 >
                   <i className="bi bi-cash-coin" /> All Project Roles
+                </Link>
+                <Link
+                  to="/manager?tab=zippy_internal"
+                  className={`zippy-nav-link ${pathname === '/manager' && activeTab === 'zippy_internal' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-building-fill-gear text-danger" /> Zippy Pvt Ltd Build Expenses
                 </Link>
                 <Link
                   to="/manager?track=web_developer"
@@ -411,6 +466,20 @@ export default function Layout({
                     <i className="bi bi-rocket-takeoff-fill" /> Startup Products
                   </Link>
                 )}
+                <Link
+                  to="/existing-clients?tab=zippy_internal"
+                  className={`zippy-nav-link ${pathname === '/existing-clients' && activeTab === 'zippy_internal' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-building-fill-gear text-danger" /> Own Company Maintenance
+                </Link>
+                <Link
+                  to="/startup-product-maintenance"
+                  className="zippy-nav-link text-danger fw-semibold"
+                  {...dismissProps}
+                >
+                  <i className="bi bi-life-preserver" /> Startup Product Clients Maint.
+                </Link>
               </nav>
             </>
           )}
@@ -421,24 +490,40 @@ export default function Layout({
               <nav className="d-flex flex-column gap-1 mb-3">
                 <Link
                   to="/startup-products"
-                  className={`zippy-nav-link ${pathname === '/startup-products' && !activeSearchParams.get('stage') ? 'active' : ''}`}
+                  className={`zippy-nav-link ${pathname === '/startup-products' && !activeTab && !activeSearchParams.get('stage') ? 'active' : ''}`}
                   {...dismissProps}
                 >
-                  <i className="bi bi-rocket-takeoff-fill" /> All Ideas &amp; Products
+                  <i className="bi bi-rocket-takeoff-fill" /> Own Sites, Apps &amp; Ideas
                 </Link>
+                <Link
+                  to="/startup-products?tab=maintenance_checking"
+                  className={`zippy-nav-link ${pathname === '/startup-products' && activeTab === 'maintenance_checking' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-wrench-adjustable-circle-fill" /> Startup Product Maint. Check
+                </Link>
+                <Link
+                  to="/startup-products?tab=confirm_clients"
+                  className={`zippy-nav-link ${pathname === '/startup-products' && activeTab === 'confirm_clients' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-person-check-fill" /> Product Confirm Clients
+                </Link>
+                {hasAnyRole(['maintenance_manager', 'manager', 'sales_manager', 'sales_executive', 'developer', 'web_developer', 'app_developer', 'ai_agent_developer']) && (
+                  <NavLink
+                    to="/startup-product-maintenance"
+                    className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-life-preserver text-danger" /> Startup Product Clients Maint.
+                  </NavLink>
+                )}
                 <Link
                   to="/startup-products?stage=idea"
                   className={`zippy-nav-link ${activeSearchParams.get('stage') === 'idea' ? 'active' : ''}`}
                   {...dismissProps}
                 >
-                  <i className="bi bi-lightbulb-fill" /> Startup Ideas
-                </Link>
-                <Link
-                  to="/startup-products?stage=mvp_building"
-                  className={`zippy-nav-link ${activeSearchParams.get('stage') === 'mvp_building' ? 'active' : ''}`}
-                  {...dismissProps}
-                >
-                  <i className="bi bi-tools" /> Building App / MVP
+                  <i className="bi bi-lightbulb-fill" /> Startup Ideas Only
                 </Link>
                 <Link
                   to="/startup-products?stage=live_selling"
@@ -446,6 +531,24 @@ export default function Layout({
                   {...dismissProps}
                 >
                   <i className="bi bi-megaphone-fill" /> Live Marketing &amp; Sales
+                </Link>
+              </nav>
+            </>
+          )}
+
+          {canStartupClientMaintOnly && (
+            <>
+              <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Product Clients Support</div>
+              <nav className="d-flex flex-column gap-1 mb-3">
+                <NavLink
+                  to="/startup-product-maintenance"
+                  className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-life-preserver text-danger" /> Startup Product Clients Maint.
+                </NavLink>
+                <Link to="/existing-clients" className="zippy-nav-link" {...dismissProps}>
+                  <i className="bi bi-shield-check" /> Custom Clients Maintenance
                 </Link>
               </nav>
             </>
@@ -508,34 +611,47 @@ export default function Layout({
 
   return (
     <div className="d-flex min-vh-100">
+      {networkBusy && <div className="zippy-top-progress" aria-hidden="true" />}
+
       {user && !hideSidebar && (
         <>
           <aside className="zippy-sidebar bg-body p-3 d-none d-lg-flex flex-column justify-content-between">
             {renderSidebarBody(false)}
           </aside>
 
-          <div className="offcanvas offcanvas-start d-lg-none" tabIndex="-1" id="zippyMobileSidebar" aria-label="Role Navigation">
-            <div className="offcanvas-header border-bottom">
-              <span className="fw-bold">{user.primaryRole?.name || 'Role Menu'}</span>
-              <button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" />
+          {mobileMenuOpen && (
+            <div
+              className="d-lg-none position-fixed top-0 start-0 end-0 bottom-0"
+              style={{ zIndex: 1055, backgroundColor: 'rgba(15, 23, 42, 0.45)' }}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <aside
+                className="zippy-sidebar bg-body p-3 d-flex flex-column justify-content-between h-100 shadow-lg overflow-y-auto"
+                style={{ maxWidth: '82vw' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div>
+                  <div className="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
+                    <span className="fw-bold">{user.primaryRole?.name || 'Role Menu'}</span>
+                    <button type="button" className="btn-close" onClick={() => setMobileMenuOpen(false)} aria-label="Close" />
+                  </div>
+                  {renderSidebarBody(true)}
+                </div>
+              </aside>
             </div>
-            <div className="offcanvas-body d-flex flex-column justify-content-between">
-              {renderSidebarBody(true)}
-            </div>
-          </div>
+          )}
         </>
       )}
 
       <div className="flex-grow-1 d-flex flex-column min-w-0">
         {user && (
-          <header className="bg-body border-bottom px-3 px-lg-4 py-2 d-flex align-items-center justify-content-between sticky-top">
+          <header className="bg-body border-bottom px-3 px-lg-4 py-2 d-flex align-items-center justify-content-between sticky-top" style={{ zIndex: 1020 }}>
             <div className="d-flex align-items-center gap-2 min-w-0">
               {!hideSidebar && (
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-secondary d-lg-none"
-                  data-bs-toggle="offcanvas"
-                  data-bs-target="#zippyMobileSidebar"
+                  onClick={() => setMobileMenuOpen(true)}
                   aria-label="Open role navigation"
                 >
                   <i className="bi bi-list" />
@@ -565,8 +681,14 @@ export default function Layout({
                 <i className={`bi ${user.preferred_theme === 'dark' ? 'bi-sun-fill' : 'bi-moon-stars-fill'}`} />
               </button>
 
-              <div className="dropdown">
-                <button className="btn btn-sm btn-outline-secondary position-relative" data-bs-toggle="dropdown">
+              <div className="position-relative">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary position-relative"
+                  onClick={() => setNotifOpen((v) => !v)}
+                  aria-expanded={notifOpen}
+                  aria-label="Notifications"
+                >
                   <i className="bi bi-bell-fill" />
                   {notifications.length > 0 && (
                     <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
@@ -574,23 +696,48 @@ export default function Layout({
                     </span>
                   )}
                 </button>
-                <div className="dropdown-menu dropdown-menu-end p-2 shadow" style={{ width: '340px', maxHeight: '400px', overflowY: 'auto' }}>
-                  <div className="fw-semibold px-2 py-1 border-bottom mb-1">Notifications</div>
-                  {notifications.length === 0 ? (
-                    <div className="text-center text-secondary small py-3">No unread alerts.</div>
-                  ) : (
-                    notifications.map((n) => (
-                      <div key={n.id} className="p-2 border-bottom small">
-                        <div className="fw-semibold">{n.title}</div>
-                        <div className="text-secondary mb-1">{n.message}</div>
-                        <div className="d-flex justify-content-between">
-                          {n.action_url && <Link to={n.action_url} className="text-primary text-decoration-none">Open</Link>}
-                          <button type="button" onClick={() => markRead(n.id)} className="btn btn-link btn-sm p-0 text-secondary">Mark read</button>
-                        </div>
+                {notifOpen && (
+                  <>
+                    <div
+                      className="position-fixed top-0 start-0 end-0 bottom-0"
+                      style={{ zIndex: 1039 }}
+                      onClick={() => setNotifOpen(false)}
+                    />
+                    <div
+                      className="card bg-body border shadow-lg p-2 position-absolute end-0 mt-2"
+                      style={{ width: '340px', maxWidth: '90vw', maxHeight: '400px', overflowY: 'auto', zIndex: 1040 }}
+                    >
+                      <div className="d-flex justify-content-between align-items-center fw-semibold px-2 py-1 border-bottom mb-1">
+                        <span>Notifications</span>
+                        {notifications.length > 0 && (
+                          <button type="button" onClick={markAllRead} className="btn btn-link btn-sm p-0 text-decoration-none">
+                            Mark all read
+                          </button>
+                        )}
                       </div>
-                    ))
-                  )}
-                </div>
+                      {notifications.length === 0 ? (
+                        <div className="text-center text-secondary small py-3">No unread alerts.</div>
+                      ) : (
+                        notifications.map((n) => (
+                          <div key={n.id} className="p-2 border-bottom small">
+                            <div className="fw-semibold">{n.title}</div>
+                            <div className="text-secondary mb-1">{n.message}</div>
+                            <div className="d-flex justify-content-between">
+                              {n.action_url && (
+                                <Link to={n.action_url} onClick={() => setNotifOpen(false)} className="text-primary text-decoration-none">
+                                  Open
+                                </Link>
+                              )}
+                              <button type="button" onClick={() => markRead(n.id)} className="btn btn-link btn-sm p-0 text-secondary">
+                                Mark read
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
 
               <button type="button" onClick={handleLogout} className="btn btn-sm btn-outline-danger">
@@ -600,7 +747,7 @@ export default function Layout({
           </header>
         )}
 
-        <main className="p-3 p-lg-4 flex-grow-1">{children}</main>
+        <main className="p-3 p-lg-4 flex-grow-1 zippy-page-enter">{children}</main>
       </div>
     </div>
   );

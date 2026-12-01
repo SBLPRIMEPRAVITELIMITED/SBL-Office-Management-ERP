@@ -1,3 +1,4 @@
+import { DSA_LOAN_META } from './dsaLoans.js';
 import { STARTUP_PRODUCT_META } from './startupProducts.js';
 
 export const TRACK_META = {
@@ -35,18 +36,24 @@ export const TRACK_META = {
 
 export const TRACK_LIST = Object.values(TRACK_META);
 export const SERVICE_TRACK_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META];
-export const ALL_TRACK_META = { ...TRACK_META, [STARTUP_PRODUCT_META.key]: STARTUP_PRODUCT_META };
-export { STARTUP_PRODUCT_META };
+export const MARKETING_SALES_TRACK_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META, DSA_LOAN_META];
+export const ALL_TRACK_META = {
+  ...TRACK_META,
+  [STARTUP_PRODUCT_META.key]: STARTUP_PRODUCT_META,
+  [DSA_LOAN_META.key]: DSA_LOAN_META,
+};
+export { DSA_LOAN_META, STARTUP_PRODUCT_META };
 
 export const SALES_ROLE_TO_TRACK = {
   web_sales: 'web_developer',
   app_sales: 'app_developer',
   ai_agent_sales: 'ai_agent_developer',
+  dsa_loan_officer: 'dsa_loan',
 };
 
 /**
  * Returns null if the user can view all Sales tracks (CEO, Sales Manager, Senior Sales Executive),
- * or an array of allowed track keys for track-scoped Sales roles (web_sales, app_sales, ai_agent_sales).
+ * or an array of allowed track keys for track-scoped Sales roles (web_sales, app_sales, ai_agent_sales, dsa_loan_officer).
  */
 export function resolveSalesTrackScope(user) {
   if (!user) return [];
@@ -76,7 +83,8 @@ export function inferTrackFromLead(modelCode, divisionCode) {
   if (div === 'SOFTWARE_PRODUCTS' || ['LOAN_CONNECTOR', 'DSA_LOAN_SW', 'RICE_MILL_SW', 'CONSTRUCTION_SW', 'STARTUP_IDEAS'].includes(model)) {
     return 'startup_product';
   }
-  if (div === 'DSA_LOAN' || div === 'RICE_EXPORTER') return 'none';
+  if (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model)) return 'dsa_loan';
+  if (div === 'RICE_EXPORTER') return 'none';
   if (model.includes('APP')) return 'app_developer';
   if (model.includes('AI')) return 'ai_agent_developer';
   if (model.includes('WEB') || div === 'IT_SERVICES' || div === 'INNOVATION_HUB') {

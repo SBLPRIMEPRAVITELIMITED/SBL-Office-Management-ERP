@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch, formatInr, getCachedApi } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
+import { ALL_TRACK_META, MARKETING_SALES_TRACK_LIST } from '../config/developerTracks.js';
 
 const EXPENSE_GROUP_META = {
   salary: { label: 'Staff Salary', badge: 'bg-primary-subtle text-primary', icon: 'bi-person-workspace' },
@@ -57,6 +57,7 @@ export default function AccountantDashboardPage() {
     notes: '',
   });
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -71,15 +72,24 @@ export default function AccountantDashboardPage() {
   }, [searchParams]);
 
   const load = async (track = trackFilter, group = groupFilter, month = monthFilter) => {
-    setLoading(true);
+    const qs = new URLSearchParams();
+    if (track) qs.set('track', track);
+    if (group) qs.set('expense_group', group);
+    if (month) qs.set('month', month);
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    const path = `/accountant/dashboard${q}`;
+    const cached = getCachedApi(path);
+    if (cached) {
+      setData(cached);
+      hasLoadedRef.current = true;
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     setErr('');
     try {
-      const qs = new URLSearchParams();
-      if (track) qs.set('track', track);
-      if (group) qs.set('expense_group', group);
-      if (month) qs.set('month', month);
-      const q = qs.toString() ? `?${qs.toString()}` : '';
-      const res = await apiFetch(`/accountant/dashboard${q}`);
+      const res = await apiFetch(path);
+      hasLoadedRef.current = true;
       setData(res);
     } catch (e) {
       setErr(e.message);
@@ -562,7 +572,7 @@ export default function AccountantDashboardPage() {
                 <div className="fs-4 fw-bold text-success">{formatInr(rev.role_revenue?.all)}</div>
               </button>
             </div>
-            {SERVICE_TRACK_LIST.map((t) => (
+            {MARKETING_SALES_TRACK_LIST.map((t) => (
               <div className="col-6 col-md-4 col-xl" key={t.key}>
                 <button
                   type="button"
@@ -584,10 +594,10 @@ export default function AccountantDashboardPage() {
               <div>
                 <h5 className="fw-bold mb-0">
                   <i className="bi bi-cash-coin text-success me-2" />
-                  Manager-Closed Client &amp; Startup Product Revenue ({(rev.deals || []).length})
+                  Manager-Closed Deals, Startup Product Sales &amp; DSA Commissions ({(rev.deals || []).length})
                 </h5>
                 <div className="small text-secondary">
-                  Automatically saved here when Manager closes client deals or when Zippy Startup Product sales are paid.
+                  Automatically saved here when Manager closes client deals, Startup Product sales are paid, or DSA Loan commissions are credited.
                 </div>
               </div>
               <select
@@ -597,7 +607,7 @@ export default function AccountantDashboardPage() {
                 onChange={(e) => selectTrack(e.target.value)}
               >
                 <option value="">All Project Roles</option>
-                {SERVICE_TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                {MARKETING_SALES_TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 <option value="general">General / Non-IT</option>
               </select>
             </div>

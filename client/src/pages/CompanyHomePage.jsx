@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch, formatInr, getCachedApi, prefetchApi } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { COMPANY_MODULES } from '../config/zippyModules.js';
-import { TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { ALL_TRACK_META, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { resolveDsaAppUrl } from '../config/dsaLoans.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function CompanyHomePage() {
   const { user, hasAnyRole } = useAuth();
-  const [summary, setSummary] = useState({
+  const defaultSummary = {
     today_leads: 0,
     calls_due_10m: 0,
     overdue_calls: 0,
@@ -27,11 +28,16 @@ export default function CompanyHomePage() {
       in_development: 0,
       open_maintenance: 0,
     },
-  });
+  };
+  const [summary, setSummary] = useState(() => getCachedApi('/home/summary')?.summary || defaultSummary);
+  const [dsaAppUrl, setDsaAppUrl] = useState(() => resolveDsaAppUrl(getCachedApi('/home/summary')?.dsa_app_url));
 
   useEffect(() => {
     apiFetch('/home/summary')
-      .then((res) => setSummary(res.summary || {}))
+      .then((res) => {
+        if (res?.summary) setSummary(res.summary);
+        if (res?.dsa_app_url) setDsaAppUrl(resolveDsaAppUrl(res.dsa_app_url));
+      })
       .catch(() => {});
   }, []);
 
@@ -42,6 +48,7 @@ export default function CompanyHomePage() {
   const canAccessSalesRole = hasAnyRole([
     'sales_manager',
     'sales_executive',
+    'dsa_loan_officer',
     'web_sales',
     'app_sales',
     'ai_agent_sales',
@@ -126,17 +133,37 @@ export default function CompanyHomePage() {
     !canAllExisting && singleTrackKey ? `/existing-clients?track=${singleTrackKey}` : '/existing-clients';
 
   const mktStats = summary.marketing || { campaigns: 0, total_ad_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
-  const salesStats = summary.sales || { pipeline_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
+  const salesStats = summary.sales || { pipeline_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0, dsa_loan_leads: 0 };
   const salesTrackScope = resolveSalesTrackScope(user);
   const singleSalesMeta =
     !user?.isCeo && salesTrackScope !== null && salesTrackScope.length === 1
-      ? TRACK_META[salesTrackScope[0]]
+      ? ALL_TRACK_META[salesTrackScope[0]] || TRACK_META[salesTrackScope[0]]
       : null;
   const salesHomePath = singleSalesMeta
     ? `/sales?track=${singleSalesMeta.key}`
     : hasAnyRole(['sales_manager', 'sales_executive'])
       ? '/sales'
       : '/telecaller';
+
+  const dsaStats = summary.dsa_loans || {
+    confirmed_clients: 0,
+    in_processing: 0,
+    sanctioned: 0,
+    disbursed: 0,
+    requested_volume: 0,
+    disbursed_volume: 0,
+    expected_commission: 0,
+    received_commission: 0,
+    dsa_loan_leads: 0,
+  };
+  const canAccessDsaLoans = hasAnyRole([
+    'dsa_loan_officer',
+    'sales_executive',
+    'sales_manager',
+    'manager',
+    'accountant',
+    'finance_employee',
+  ]);
 
   const acctStats = summary.accountant || { client_revenue: 0, office_expenses: 0, net_remaining: 0 };
   const spStats = summary.startup_products || {
@@ -147,7 +174,25 @@ export default function CompanyHomePage() {
     product_leads: 0,
     sales_count: 0,
     revenue: 0,
+    zippy_internal_total: 0,
+    ceo_approved: 0,
+    maintenance_checking: 0,
   };
+  const spMaintStats = summary.startup_client_maintenance || {
+    total_customers: 0,
+    active_support: 0,
+    open_tickets: 0,
+  };
+  const canAccessStartupClientMaint = hasAnyRole([
+    'maintenance_manager',
+    'manager',
+    'sales_manager',
+    'sales_executive',
+    'developer',
+    'web_developer',
+    'app_developer',
+    'ai_agent_developer',
+  ]);
 
   const visibleMainCount =
     (canAccessMarketing ? 1 : 0) +
@@ -156,6 +201,8 @@ export default function CompanyHomePage() {
     (canAccessManager ? 1 : 0) +
     (canAccessExistingClients ? 1 : 0) +
     (canAccessStartupProducts ? 1 : 0) +
+    (canAccessStartupClientMaint ? 1 : 0) +
+    (canAccessDsaLoans ? 1 : 0) +
     (canAccessAccountant ? 1 : 0) +
     (canAccessCeo ? 1 : 0) +
     enabledExtraModules.length;
@@ -517,7 +564,11 @@ export default function CompanyHomePage() {
           {/* Module 5: IT Software Startup Ideas & Business Products */}
           {canAccessStartupProducts && (
             <div className={colCls}>
-              <Link to="/startup-products" className="text-decoration-none text-body">
+              <Link
+                to="/startup-products"
+                onMouseEnter={() => prefetchApi('/startup-products/dashboard')}
+                className="text-decoration-none text-body"
+              >
                 <div className="zippy-module-box bg-body p-4 h-100 position-relative border-2" style={{ borderColor: '#6f42c1' }}>
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <div
@@ -624,10 +675,130 @@ export default function CompanyHomePage() {
             </div>
           )}
 
+          {/* Module 5B: Startup Product Clients Maintenance (Separate Portal for Product Buyers) */}
+          {canAccessStartupClientMaint && (
+            <div className={colCls}>
+              <Link
+                to="/startup-product-maintenance"
+                onMouseEnter={() => prefetchApi('/startup-client-maintenance/dashboard')}
+                className="text-decoration-none text-body"
+              >
+                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-danger border-2">
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <div
+                      className="rounded-4 bg-danger text-white d-flex align-items-center justify-content-center"
+                      style={{ width: '56px', height: '56px' }}
+                    >
+                      <i className="bi bi-tools fs-3" />
+                    </div>
+                    <span className="badge bg-danger-subtle text-danger fs-6">Product Buyers Support</span>
+                  </div>
+                  <h4 className="fw-bold mb-2">Startup Product Clients Maintenance</h4>
+                  <p className="text-secondary mb-3">
+                    Separate maintenance portal for confirmed Zippy Startup Product buyers — view every product customer &amp; resolve site issues directly.
+                  </p>
+                  <div className="row g-2 text-center mb-3">
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-danger">{spMaintStats.total_customers || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Customers</div>
+                      </div>
+                    </div>
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-success">{spMaintStats.active_support || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Active Support</div>
+                      </div>
+                    </div>
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-warning">{spMaintStats.open_tickets || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Open Issues</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <span className="text-danger fw-semibold">
+                      Open Product Clients Maint. <i className="bi bi-arrow-right" />
+                    </span>
+                    <span className="badge bg-body-secondary text-body">{spStats.ceo_approved || 0} Own Co. Approved</span>
+                  </div>
+                </div>
+              </Link>
+            </div>
+          )}
+
+          {/* Module 5C: Sales Executive — DSA Loan Sales Executive (Confirms & Sends Live to Separate Zippy DSA App) */}
+          {canAccessDsaLoans && (
+            <div className={colCls}>
+              <div className="zippy-module-box bg-body p-4 h-100 position-relative border-danger border-2 d-flex flex-column justify-content-between">
+                <Link
+                  to="/sales?track=dsa_loan"
+                  onMouseEnter={() => prefetchApi('/sales/dashboard?track=dsa_loan')}
+                  className="text-decoration-none text-body"
+                >
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <div
+                      className="rounded-4 bg-danger text-white d-flex align-items-center justify-content-center"
+                      style={{ width: '56px', height: '56px' }}
+                    >
+                      <i className="bi bi-bank2 fs-3" />
+                    </div>
+                    <span className="badge bg-danger text-white fs-6">Sales Executive Portal</span>
+                  </div>
+                  <h4 className="fw-bold mb-2">Sales Executive — DSA Loan Sales Executive</h4>
+                  <p className="text-secondary mb-3">
+                    Call DSA ad leads, enter client loan requirements &amp; Zippy commission, and sync confirmed clients automatically to the <strong>separate Zippy DSA Software App</strong>.
+                  </p>
+                  <div className="row g-2 text-center mb-3">
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-danger">{dsaStats.confirmed_clients || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Confirm Clients</div>
+                      </div>
+                    </div>
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-primary">{dsaStats.disbursed || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Disbursed</div>
+                      </div>
+                    </div>
+                    <div className="col-4">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-6 text-success">{formatInr(dsaStats.received_commission || 0)}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Commission</div>
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+                <div className="d-flex justify-content-between align-items-center pt-2 border-top flex-wrap gap-2">
+                  <Link
+                    to="/sales?track=dsa_loan"
+                    className="text-danger fw-semibold text-decoration-none"
+                  >
+                    Open DSA Sales Portal <i className="bi bi-arrow-right" />
+                  </Link>
+                  <a
+                    href={dsaAppUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold"
+                  >
+                    <i className="bi bi-box-arrow-up-right me-1" /> Open Separate DSA App
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Module 7: CEO Command Center */}
           {canAccessCeo && (
             <div className={colCls}>
-              <Link to="/ceo" className="text-decoration-none text-body">
+              <Link
+                to="/ceo"
+                onMouseEnter={() => prefetchApi('/ceo/dashboard')}
+                className="text-decoration-none text-body"
+              >
                 <div className="zippy-module-box bg-body p-4 h-100 position-relative border-dark border-2">
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <div

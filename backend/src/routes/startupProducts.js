@@ -1,9 +1,15 @@
 import { Router } from 'express';
 import { getDb, withTransaction } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { logAudit, logLeadActivity, notifyRole, notifyUser } from '../services/auditLogger.js';
-import { nowSql } from '../utils/crypto.js';
-import { parseNullableNumber } from '../utils/trackAccess.js';
+import { logAudit, notifyRole, notifyUser } from '../services/auditLogger.js';
+import {
+  VALID_SALE_PAYMENT_STATUSES,
+  createStartupProductSale,
+  generateStartupCode,
+  recordStartupProductActivity,
+  sendStartupProductToZippyDev,
+} from '../services/startupProductService.js';
+import { createMaintenanceLogEntry, nowSql, parseNullableNumber } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(
@@ -47,22 +53,6 @@ export const PRODUCT_STAGES = [
 
 export const VALID_PRODUCT_STAGES = PRODUCT_STAGES.map((s) => s.key);
 export const VALID_PRICING_MODELS = ['subscription', 'one_time', 'freemium', 'enterprise_license', 'internal_company'];
-export const VALID_SALE_PAYMENT_STATUSES = ['pending', 'partial', 'paid'];
-
-async function generateCode(tx, tableName, prefix) {
-  const row = await tx.queryOne(`SELECT COUNT(*) AS cnt FROM ${tableName}`);
-  const seq = Number(row?.cnt || 0) + 1;
-  const suffix = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `ZIP-${prefix}-${String(seq).padStart(3, '0')}-${suffix}`;
-}
-
-async function recordProductActivity(tx, { productId, actorUserId = null, type = 'update', title, notes = null }) {
-  await tx.execute(
-    `INSERT INTO startup_product_activities (startup_product_id, actor_user_id, activity_type, title, notes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [productId, actorUserId || null, type, title, notes || null, nowSql()]
-  );
-}
 
 const PRODUCT_SELECT_SQL = `
   SELECT sp.*,
@@ -70,6 +60,19 @@ const PRODUCT_SELECT_SQL = `
          mu.name AS marketing_owner_name,
          su.name AS sales_owner_name,
          cu.name AS created_by_name,
+         ip.project_code AS it_project_code,
+         ip.delivery_status AS it_delivery_status,
+         ip.live_url AS it_live_url,
+         ip.repository_url AS it_repository_url,
+         ip.internal_expense_amount,
+         ip.internal_expense_notes,
+         ip.manager_expense_status,
+         ip.manager_checked_at,
+         ip.ceo_review_status,
+         ip.ceo_reviewed_at,
+         ip.ceo_review_notes,
+         ipdu.name AS it_assigned_developer_name,
+         (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = ip.id AND m.status IN ('open', 'in_progress')) AS open_internal_tickets,
          (SELECT COUNT(*) FROM campaigns c WHERE c.startup_product_id = sp.id) AS campaigns_count,
          (SELECT COUNT(*) FROM leads l WHERE l.startup_product_id = sp.id) AS leads_count,
          (SELECT COUNT(*) FROM startup_product_sales s WHERE s.startup_product_id = sp.id) AS sales_count,
@@ -79,9 +82,11 @@ const PRODUCT_SELECT_SQL = `
   LEFT JOIN users mu ON mu.id = sp.marketing_owner_id
   LEFT JOIN users su ON su.id = sp.sales_owner_id
   LEFT JOIN users cu ON cu.id = sp.created_by_user_id
+  LEFT JOIN it_projects ip ON ip.id = sp.linked_it_project_id
+  LEFT JOIN users ipdu ON ipdu.id = ip.assigned_developer_id
 `;
 
-function buildProductStats(products, campaigns, leads, sales) {
+function buildProductStats(products, campaigns, leads, sales, internalLogs = []) {
   return {
     total: products.length,
     idea: products.filter((p) => p.stage === 'idea').length,
@@ -91,6 +96,13 @@ function buildProductStats(products, campaigns, leads, sales) {
     live_selling: products.filter((p) => p.stage === 'live_selling').length,
     scaling: products.filter((p) => p.stage === 'scaling').length,
     paused: products.filter((p) => p.stage === 'paused').length,
+    sent_to_dev: products.filter((p) => Boolean(p.linked_it_project_id)).length,
+    manager_expense_checked: products.filter((p) => p.manager_expense_status === 'checked').length,
+    ceo_approved: products.filter((p) => p.ceo_review_status === 'approved').length,
+    maintenance_check_active: products.filter((p) => Boolean(p.maintenance_check_enabled) || p.ceo_review_status === 'approved').length,
+    total_internal_expense: products.reduce((sum, p) => sum + Number(p.internal_expense_amount || 0), 0),
+    open_internal_tickets: internalLogs.filter((l) => ['open', 'in_progress'].includes(l.status)).length,
+    confirmed_clients_count: sales.length,
     total_campaigns: campaigns.length,
     total_product_leads: leads.length,
     total_sales_count: sales.length,
@@ -107,7 +119,7 @@ router.get('/dashboard', async (req, res, next) => {
     const typeFilter = req.query.product_type ? String(req.query.product_type) : '';
     const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
 
-    const [allProductsRaw, productCampaigns, productLeads, recentSales, usersWithRoles] = await Promise.all([
+    const [allProductsRaw, productCampaigns, productLeads, recentSales, internalLogs, usersWithRoles] = await Promise.all([
       db.query(`${PRODUCT_SELECT_SQL} ORDER BY sp.updated_at DESC, sp.id DESC`),
       db.query(
         `SELECT c.*, sp.product_name, sp.product_code, u.name AS assigned_employee_name
@@ -133,12 +145,24 @@ router.get('/dashboard', async (req, res, next) => {
       ),
       db.query(
         `SELECT s.*, sp.product_name, sp.product_code, sp.product_type,
-                c.name AS campaign_name, u.name AS sold_by_name
+                c.name AS campaign_name, u.name AS sold_by_name,
+                (SELECT COUNT(*) FROM startup_product_client_tickets t WHERE t.sale_id = s.id AND t.status IN ('open', 'in_progress')) AS open_tickets_count
          FROM startup_product_sales s
          INNER JOIN startup_products sp ON sp.id = s.startup_product_id
          LEFT JOIN campaigns c ON c.id = s.campaign_id
          LEFT JOIN users u ON u.id = s.sold_by_user_id
          ORDER BY s.sold_at DESC, s.id DESC
+         LIMIT 200`
+      ),
+      db.query(
+        `SELECT m.*, ip.project_code AS it_project_code, ip.project_title, ip.startup_product_id,
+                sp.product_code, sp.product_name, sp.product_type, u.name AS developer_name
+         FROM it_maintenance_logs m
+         INNER JOIN it_projects ip ON ip.id = m.it_project_id
+         LEFT JOIN startup_products sp ON sp.id = ip.startup_product_id
+         LEFT JOIN users u ON u.id = m.developer_id
+         WHERE ip.project_scope = 'zippy_internal'
+         ORDER BY CASE WHEN m.status IN ('open', 'in_progress') THEN 0 ELSE 1 END ASC, m.logged_at DESC
          LIMIT 100`
       ),
       db.query(
@@ -153,6 +177,8 @@ router.get('/dashboard', async (req, res, next) => {
 
     const allProducts = allProductsRaw.map((p) => ({
       ...p,
+      internal_expense_amount: p.internal_expense_amount !== null && p.internal_expense_amount !== undefined ? Number(p.internal_expense_amount) : null,
+      open_internal_tickets: Number(p.open_internal_tickets || 0),
       campaigns_count: Number(p.campaigns_count || 0),
       leads_count: Number(p.leads_count || 0),
       sales_count: Number(p.sales_count || 0),
@@ -163,7 +189,7 @@ router.get('/dashboard', async (req, res, next) => {
       if (stageFilter && VALID_PRODUCT_STAGES.includes(stageFilter) && p.stage !== stageFilter) return false;
       if (typeFilter && VALID_PRODUCT_TYPES.includes(typeFilter) && p.product_type !== typeFilter) return false;
       if (search) {
-        const hay = [p.product_code, p.product_name, p.tagline, p.target_audience, p.tech_stack, p.core_features]
+        const hay = [p.product_code, p.product_name, p.tagline, p.target_audience, p.tech_stack, p.core_features, p.it_project_code]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
@@ -179,11 +205,13 @@ router.get('/dashboard', async (req, res, next) => {
     };
 
     res.json({
-      stats: buildProductStats(allProducts, productCampaigns, productLeads, recentSales),
+      stats: buildProductStats(allProducts, productCampaigns, productLeads, recentSales, internalLogs),
       products: filteredProducts,
       product_campaigns: productCampaigns,
       product_leads: productLeads,
       recent_sales: recentSales,
+      confirmed_clients: recentSales,
+      internal_maintenance_logs: internalLogs,
       team_members: teamMembers,
       product_types: PRODUCT_TYPES,
       product_stages: PRODUCT_STAGES,
@@ -211,7 +239,7 @@ router.post('/products', async (req, res, next) => {
 
     const product = await withTransaction(async (tx) => {
       const now = nowSql();
-      const code = await generateCode(tx, 'startup_products', 'PRD');
+      const code = await generateStartupCode(tx, 'startup_products', 'PRD');
       const stage = b.stage || 'idea';
       const productType = b.product_type || 'web_saas';
       const pricingModel = b.pricing_model || 'subscription';
@@ -253,15 +281,25 @@ router.post('/products', async (req, res, next) => {
         ]
       );
 
-      const created = await tx.queryOne(`${PRODUCT_SELECT_SQL} WHERE sp.id = ?`, [ins.insertId]);
+      let created = await tx.queryOne(`${PRODUCT_SELECT_SQL} WHERE sp.id = ?`, [ins.insertId]);
 
-      await recordProductActivity(tx, {
+      await recordStartupProductActivity(tx, {
         productId: created.id,
         actorUserId: req.user.id,
         type: 'created',
         title: `Startup Product created (${code})`,
         notes: `${created.product_name} · Stage: ${stage.replace(/_/g, ' ').toUpperCase()}`,
       });
+
+      if (b.send_to_dev === true || b.send_to_dev === 1) {
+        await sendStartupProductToZippyDev(tx, {
+          product: created,
+          actorUser: req.user,
+          assignedDeveloperId: created.lead_developer_id,
+          req,
+        });
+        created = await tx.queryOne(`${PRODUCT_SELECT_SQL} WHERE sp.id = ?`, [ins.insertId]);
+      }
 
       if (created.lead_developer_id && created.lead_developer_id !== req.user.id) {
         await notifyUser(
@@ -446,7 +484,7 @@ router.patch('/products/:id', async (req, res, next) => {
       );
 
       if (nextStage !== existing.stage) {
-        await recordProductActivity(tx, {
+        await recordStartupProductActivity(tx, {
           productId: id,
           actorUserId: req.user.id,
           type: 'stage_change',
@@ -466,7 +504,7 @@ router.patch('/products/:id', async (req, res, next) => {
           await notifyRole('sales_manager', readyPayload, tx);
         }
       } else if (b.activity_note) {
-        await recordProductActivity(tx, {
+        await recordStartupProductActivity(tx, {
           productId: id,
           actorUserId: req.user.id,
           type: 'update',
@@ -541,7 +579,7 @@ router.post('/products/:id/launch-campaign', async (req, res, next) => {
 
       const campaign = await tx.queryOne('SELECT * FROM campaigns WHERE id = ?', [ins.insertId]);
 
-      await recordProductActivity(tx, {
+      await recordStartupProductActivity(tx, {
         productId: product.id,
         actorUserId: req.user.id,
         type: 'marketing_campaign',
@@ -573,16 +611,49 @@ router.post('/products/:id/launch-campaign', async (req, res, next) => {
   }
 });
 
-router.post('/products/:id/sales', async (req, res, next) => {
+router.post('/products/:id/send-to-dev', async (req, res, next) => {
   try {
     const productId = Number(req.params.id);
     const b = req.body || {};
-    if (!b.buyer_name?.trim() || !b.buyer_phone?.trim()) {
-      return res.status(422).json({ error: 'buyer_name and buyer_phone are required.' });
-    }
-    const saleAmount = Number(b.sale_amount);
-    if (!Number.isFinite(saleAmount) || saleAmount < 0) {
-      return res.status(422).json({ error: 'A valid non-negative sale_amount is required.' });
+
+    const result = await withTransaction(async (tx) => {
+      const product = await tx.queryOne('SELECT * FROM startup_products WHERE id = ?', [productId]);
+      if (!product) {
+        const err = new Error('Startup product not found.');
+        err.status = 404;
+        throw err;
+      }
+
+      const out = await sendStartupProductToZippyDev(tx, {
+        product,
+        actorUser: req.user,
+        assignedDeveloperId: b.assigned_developer_id || product.lead_developer_id,
+        notes: b.notes || null,
+        req,
+      });
+
+      const updatedProduct = await tx.queryOne(`${PRODUCT_SELECT_SQL} WHERE sp.id = ?`, [productId]);
+      return { ...out, product: updatedProduct };
+    });
+
+    res.status(result.alreadyLinked ? 200 : 201).json({
+      it_project: result.itProject,
+      product: result.product,
+      message: result.alreadyLinked
+        ? `Already linked to Zippy Enterprises Pvt Ltd Developer Project ${result.itProject.project_code}.`
+        : `Sent "${result.product.product_name}" directly to Developer Portal under Zippy Enterprises Private Limited Projects (${result.itProject.project_code}).`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/products/:id/internal-maintenance', async (req, res, next) => {
+  try {
+    const productId = Number(req.params.id);
+    const b = req.body || {};
+    if (!b.title?.trim()) {
+      return res.status(422).json({ error: 'Maintenance check or issue title is required.' });
     }
 
     const result = await withTransaction(async (tx) => {
@@ -593,102 +664,97 @@ router.post('/products/:id/sales', async (req, res, next) => {
         throw err;
       }
 
-      const now = nowSql();
-      const saleCode = await generateCode(tx, 'startup_product_sales', 'SALE');
-      const paymentStatus = VALID_SALE_PAYMENT_STATUSES.includes(b.payment_status) ? b.payment_status : 'paid';
-      const linkedLeadId = b.linked_lead_id ? Number(b.linked_lead_id) : null;
-      let campaignId = b.campaign_id ? Number(b.campaign_id) : null;
-
-      if (linkedLeadId && !campaignId) {
-        const leadRow = await tx.queryOne('SELECT campaign_id FROM leads WHERE id = ?', [linkedLeadId]);
-        campaignId = leadRow?.campaign_id || null;
-      }
-
-      const ins = await tx.execute(
-        `INSERT INTO startup_product_sales (
-           sale_code, startup_product_id, linked_lead_id, campaign_id,
-           buyer_name, buyer_business, buyer_phone, buyer_email,
-           plan_type, seats_or_units, sale_amount, payment_status,
-           payment_method, reference_number, sold_at, sold_by_user_id, notes, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          saleCode,
-          product.id,
-          linkedLeadId,
-          campaignId,
-          b.buyer_name.trim(),
-          b.buyer_business?.trim() || null,
-          b.buyer_phone.trim(),
-          b.buyer_email?.trim() || null,
-          b.plan_type || product.pricing_model || 'subscription',
-          Math.max(1, Number(b.seats_or_units || 1)),
-          saleAmount,
-          paymentStatus,
-          b.payment_method?.trim() || 'UPI / Razorpay',
-          b.reference_number?.trim() || null,
-          now,
-          req.user.id,
-          b.notes?.trim() || null,
-          now,
-        ]
-      );
-
-      if (linkedLeadId) {
-        await tx.execute("UPDATE leads SET lead_status = 'project_won', updated_at = ? WHERE id = ?", [now, linkedLeadId]);
-        await logLeadActivity(
-          {
-            leadId: linkedLeadId,
-            actorUserId: req.user.id,
-            type: 'startup_product_sale',
-            title: `Product Sale Closed (${saleCode}): ${product.product_name}`,
-            description: `Amount: ₹${saleAmount.toLocaleString('en-IN')} (${paymentStatus.toUpperCase()})`,
-            metadata: { startup_product_id: product.id, sale_id: ins.insertId },
-          },
-          tx
-        );
-      }
-
-      if (campaignId) {
-        await tx.execute('UPDATE campaigns SET conversions_count = conversions_count + 1 WHERE id = ?', [campaignId]);
-      }
-
-      await recordProductActivity(tx, {
-        productId: product.id,
-        actorUserId: req.user.id,
-        type: 'product_sale',
-        title: `Sale Recorded (${saleCode}) — ${b.buyer_name.trim()}`,
-        notes: `₹${saleAmount.toLocaleString('en-IN')} · ${b.plan_type || product.pricing_model} · ${paymentStatus.toUpperCase()}`,
-      });
-
-      if (paymentStatus === 'paid' && saleAmount > 0) {
-        const revPayload = {
-          category: 'startup_product_revenue',
-          title: `Startup Product Sale: ${product.product_name}`,
-          message: `${saleCode} sold to ${b.buyer_name.trim()} for ₹${saleAmount.toLocaleString('en-IN')} — synced to Accountant Revenue.`,
-          actionUrl: '/accountant?tab=clients_revenue&track=startup_product',
-          meta: { startup_product_id: product.id, sale_id: ins.insertId, service_track: 'startup_product', amount: saleAmount },
-        };
-        await notifyRole('accountant', revPayload, tx);
-        await notifyRole('finance_employee', revPayload, tx);
-        await notifyRole('ceo', revPayload, tx);
-      }
-
-      const sale = await tx.queryOne('SELECT * FROM startup_product_sales WHERE id = ?', [ins.insertId]);
-      await logAudit({
-        userId: req.user.id,
-        action: 'startup_product_sale.created',
-        auditableType: 'StartupProductSale',
-        auditableId: sale.id,
-        newValues: { sale_code: saleCode, startup_product_id: product.id, sale_amount: saleAmount, payment_status: paymentStatus },
+      let linkedOut = await sendStartupProductToZippyDev(tx, {
+        product,
+        actorUser: req.user,
+        assignedDeveloperId: b.developer_id || product.lead_developer_id,
+        notes: 'Activated via Startup Product Maintenance Checking',
         req,
       });
+      const itProjId = linkedOut.itProject.id;
+      const now = nowSql();
 
-      return sale;
+      await tx.execute(
+        `UPDATE it_projects
+         SET delivery_status = 'maintenance_active',
+             maintenance_status = 'active',
+             maintenance_plan = CASE WHEN maintenance_plan = 'none' THEN 'annual' ELSE maintenance_plan END,
+             ceo_review_status = COALESCE(ceo_review_status, 'approved'),
+             updated_at = ?
+         WHERE id = ?`,
+        [now, itProjId]
+      );
+
+      await tx.execute(
+        `UPDATE startup_products SET maintenance_check_enabled = 1, updated_at = ? WHERE id = ?`,
+        [now, product.id]
+      );
+
+      const freshItProj = await tx.queryOne('SELECT * FROM it_projects WHERE id = ?', [itProjId]);
+      const log = await createMaintenanceLogEntry(tx, freshItProj, req.user, {
+        title: b.title.trim(),
+        description: b.description?.trim() || null,
+        ticket_type: b.ticket_type || 'general_maintenance',
+        priority: b.priority || 'medium',
+        developer_id: b.developer_id || freshItProj.assigned_developer_id || null,
+      });
+
+      await recordStartupProductActivity(tx, {
+        productId: product.id,
+        actorUserId: req.user.id,
+        type: 'internal_maintenance_check',
+        title: `Maintenance Check Logged: ${b.title.trim()}`,
+        notes: b.description?.trim() || `Sent to Developer Maintenance (${freshItProj.project_code})`,
+      });
+
+      const alert = {
+        category: 'zippy_internal_maintenance',
+        title: `Zippy Maintenance Check: ${product.product_name}`,
+        message: `${freshItProj.project_code} — ${b.title.trim()} (ready in Developer Maintenance)`,
+        actionUrl: '/existing-clients?tab=zippy_internal',
+        meta: { startup_product_id: product.id, it_project_id: freshItProj.id, log_id: log.id },
+      };
+      await notifyRole('developer', alert, tx);
+      if (freshItProj.assigned_developer_id && freshItProj.assigned_developer_id !== req.user.id) {
+        await notifyUser({ userId: freshItProj.assigned_developer_id, ...alert }, tx);
+      }
+
+      const updatedProduct = await tx.queryOne(`${PRODUCT_SELECT_SQL} WHERE sp.id = ?`, [product.id]);
+      return { log, it_project: freshItProj, product: updatedProduct };
+    });
+
+    res.status(201).json({
+      ...result,
+      message: `Maintenance check logged for ${result.product.product_name} (${result.it_project.project_code}) and sent to Developer Maintenance.`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/products/:id/sales', async (req, res, next) => {
+  try {
+    const productId = Number(req.params.id);
+
+    const result = await withTransaction(async (tx) => {
+      const product = await tx.queryOne('SELECT * FROM startup_products WHERE id = ?', [productId]);
+      if (!product) {
+        const err = new Error('Startup product not found.');
+        err.status = 404;
+        throw err;
+      }
+
+      return createStartupProductSale(tx, {
+        product,
+        body: req.body,
+        actorUser: req.user,
+        req,
+      });
     });
 
     res.status(201).json({
       sale: result,
-      message: `Product sale ${result.sale_code} recorded (₹${Number(result.sale_amount).toLocaleString('en-IN')}).`,
+      message: `Product client ${result.sale_code} confirmed (₹${Number(result.sale_amount).toLocaleString('en-IN')}).`,
     });
   } catch (err) {
     next(err);
@@ -708,7 +774,7 @@ router.post('/products/:id/activities', async (req, res, next) => {
       return res.status(422).json({ error: 'Title or notes required.' });
     }
 
-    await recordProductActivity(db, {
+    await recordStartupProductActivity(db, {
       productId: id,
       actorUserId: req.user.id,
       type: req.body?.activity_type || 'milestone',

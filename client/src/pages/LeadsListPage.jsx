@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
+import { ALL_TRACK_META, MARKETING_SALES_TRACK_LIST } from '../config/developerTracks.js';
 
 export default function LeadsListPage() {
   const [data, setData] = useState({ leads: [], divisions: [], models: [], sources: [], campaigns: [] });
@@ -21,8 +21,19 @@ export default function LeadsListPage() {
     requirements_summary: '',
     trigger_10min_sla: true,
   });
+  const [showLeadModal, setShowLeadModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!showLeadModal) return undefined;
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') setShowLeadModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showLeadModal]);
 
   const load = async (f = filters) => {
     const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
@@ -37,6 +48,7 @@ export default function LeadsListPage() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    setSaving(true);
     setMsg(''); setErr('');
     try {
       const res = await apiFetch('/leads', {
@@ -47,10 +59,13 @@ export default function LeadsListPage() {
         },
       });
       setMsg(res.message);
+      setShowLeadModal(false);
       setForm((prev) => ({ ...prev, customer_name: '', phone: '', email: '', requirements_summary: '' }));
       await load();
     } catch (e2) {
       setErr(e2.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -58,7 +73,7 @@ export default function LeadsListPage() {
     <Layout title="Centralized CRM Leads">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <h4 className="fw-bold mb-0">Centralized Company Leads</h4>
-        <button className="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newLeadModal">
+        <button type="button" className="btn btn-primary fw-semibold" onClick={() => setShowLeadModal(true)}>
           <i className="bi bi-person-plus-fill me-1" /> Manual CRM Lead Entry
         </button>
       </div>
@@ -158,91 +173,102 @@ export default function LeadsListPage() {
         </div>
       </div>
 
-      <div className="modal fade" id="newLeadModal" tabIndex="-1">
-        <div className="modal-dialog modal-lg">
-          <form onSubmit={handleCreate} className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title fw-bold">Manual CRM Enquiry Entry</h5>
-              <button type="button" className="btn-close" data-bs-dismiss="modal" />
-            </div>
-            <div className="modal-body row g-3">
-              <div className="col-md-6">
-                <label className="form-label">Customer Name *</label>
-                <input className="form-control" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} required />
+      {showLeadModal && (
+        <div
+          className="zippy-react-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowLeadModal(false);
+          }}
+        >
+          <div className="zippy-react-modal-dialog card bg-body shadow-lg border-0 rounded-4 overflow-hidden">
+            <form onSubmit={handleCreate}>
+              <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom">
+                <h5 className="fw-bold mb-0">Manual CRM Enquiry Entry</h5>
+                <button type="button" className="btn-close" onClick={() => setShowLeadModal(false)} aria-label="Close" />
               </div>
-              <div className="col-md-6">
-                <label className="form-label">WhatsApp / Phone Number *</label>
-                <input className="form-control" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+919876543210" required />
-              </div>
-              <div className="col-md-6">
-                <label className="form-label">Email</label>
-                <input type="email" className="form-control" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-              </div>
-              <div className="col-md-6">
-                <label className="form-label">Language</label>
-                <select className="form-select" value={form.preferred_language} onChange={(e) => setForm({ ...form, preferred_language: e.target.value })}>
-                  <option value="en">English</option>
-                  <option value="te">Telugu</option>
-                  <option value="hi">Hindi</option>
-                </select>
-              </div>
-              <div className="col-md-6">
-                <label className="form-label">Business Division *</label>
-                <select className="form-select" value={form.business_division_id} onChange={(e) => setForm({ ...form, business_division_id: e.target.value })} required>
-                  {data.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </div>
-              <div className="col-md-4">
-                <label className="form-label">Project Category / Model</label>
-                <select className="form-select" value={form.business_model_id} onChange={(e) => setForm({ ...form, business_model_id: e.target.value })}>
-                  <option value="">Select Category</option>
-                  {data.models.filter((m) => String(m.business_division_id) === String(form.business_division_id)).map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-md-4">
-                <label className="form-label fw-semibold">Target Sales Project Role</label>
-                <select className="form-select" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
-                  {SERVICE_TRACK_LIST.map((t) => (
-                    <option key={t.key} value={t.key}>{t.label}</option>
-                  ))}
-                  <option value="none">General / Non-IT</option>
-                </select>
-              </div>
-              <div className="col-md-4">
-                <label className="form-label">Source / Channel</label>
-                <select className="form-select" value={form.source_code} onChange={(e) => setForm({ ...form, source_code: e.target.value })}>
-                  <option value="manual">Manual CRM</option>
-                  <option value="facebook_lead_ad">Facebook Lead Ad</option>
-                  <option value="instagram_lead_ad">Instagram Lead Ad</option>
-                  <option value="google_ads">Google Ads</option>
-                  <option value="website_form">Website Form</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
-              </div>
-              <div className="col-md-6">
-                <label className="form-label">Expected Budget (INR)</label>
-                <input type="number" className="form-control" value={form.expected_budget_amount} onChange={(e) => setForm({ ...form, expected_budget_amount: e.target.value })} />
-              </div>
-              <div className="col-md-6 d-flex align-items-end">
-                <div className="form-check mb-2">
-                  <input className="form-check-input" type="checkbox" checked={form.trigger_10min_sla} onChange={(e) => setForm({ ...form, trigger_10min_sla: e.target.checked })} id="slaCheck" />
-                  <label className="form-check-label fw-semibold" htmlFor="slaCheck">Trigger 10-Min Calling SLA Now</label>
+              <div className="p-4 row g-3">
+                <div className="col-md-6">
+                  <label className="form-label">Customer Name *</label>
+                  <input className="form-control" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} required />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">WhatsApp / Phone Number *</label>
+                  <input className="form-control" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+919876543210" required />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Email</label>
+                  <input type="email" className="form-control" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Language</label>
+                  <select className="form-select" value={form.preferred_language} onChange={(e) => setForm({ ...form, preferred_language: e.target.value })}>
+                    <option value="en">English</option>
+                    <option value="te">Telugu</option>
+                    <option value="hi">Hindi</option>
+                  </select>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Business Division *</label>
+                  <select className="form-select" value={form.business_division_id} onChange={(e) => setForm({ ...form, business_division_id: e.target.value })} required>
+                    {data.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label">Project Category / Model</label>
+                  <select className="form-select" value={form.business_model_id} onChange={(e) => setForm({ ...form, business_model_id: e.target.value })}>
+                    <option value="">Select Category</option>
+                    {data.models.filter((m) => String(m.business_division_id) === String(form.business_division_id)).map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label fw-semibold">Target Sales Project Role</label>
+                  <select className="form-select" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
+                    {MARKETING_SALES_TRACK_LIST.map((t) => (
+                      <option key={t.key} value={t.key}>{t.label}</option>
+                    ))}
+                    <option value="none">General / Non-IT</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label">Source / Channel</label>
+                  <select className="form-select" value={form.source_code} onChange={(e) => setForm({ ...form, source_code: e.target.value })}>
+                    <option value="manual">Manual CRM</option>
+                    <option value="facebook_lead_ad">Facebook Lead Ad</option>
+                    <option value="instagram_lead_ad">Instagram Lead Ad</option>
+                    <option value="google_ads">Google Ads</option>
+                    <option value="website_form">Website Form</option>
+                    <option value="whatsapp">WhatsApp</option>
+                  </select>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Expected Budget (INR)</label>
+                  <input type="number" className="form-control" value={form.expected_budget_amount} onChange={(e) => setForm({ ...form, expected_budget_amount: e.target.value })} />
+                </div>
+                <div className="col-md-6 d-flex align-items-end">
+                  <div className="form-check mb-2">
+                    <input className="form-check-input" type="checkbox" checked={form.trigger_10min_sla} onChange={(e) => setForm({ ...form, trigger_10min_sla: e.target.checked })} id="slaCheck" />
+                    <label className="form-check-label fw-semibold" htmlFor="slaCheck">Trigger 10-Min Calling SLA Now</label>
+                  </div>
+                </div>
+                <div className="col-12">
+                  <label className="form-label">Requirements</label>
+                  <textarea rows={3} className="form-control" value={form.requirements_summary} onChange={(e) => setForm({ ...form, requirements_summary: e.target.value })} />
                 </div>
               </div>
-              <div className="col-12">
-                <label className="form-label">Requirements</label>
-                <textarea rows={3} className="form-control" value={form.requirements_summary} onChange={(e) => setForm({ ...form, requirements_summary: e.target.value })} />
+              <div className="d-flex justify-content-end gap-2 px-4 py-3 border-top bg-body-tertiary">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setShowLeadModal(false)}>Close</button>
+                <button type="submit" disabled={saving} className="btn btn-primary fw-semibold">
+                  {saving ? 'Saving Lead...' : 'Save Lead'}
+                </button>
               </div>
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-              <button type="submit" className="btn btn-primary" data-bs-dismiss="modal">Save Lead</button>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </Layout>
   );
 }

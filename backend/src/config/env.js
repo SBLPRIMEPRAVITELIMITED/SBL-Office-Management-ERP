@@ -6,7 +6,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 3000),
   appName: process.env.APP_NAME || 'Zippy Enterprises Automation',
-  appUrl: process.env.APP_URL || 'http://localhost:3000',
+  appUrl: process.env.APP_URL || 'https://evident-yellowgreen-echidna-62.hostingersite.com',
   jwtSecret: process.env.JWT_SECRET || process.env.APP_KEY || 'zippy-dev-jwt-secret-change-in-production',
   encryptionKey: process.env.APP_ENCRYPTION_KEY || process.env.APP_KEY || 'zippy-dev-encryption-key-32-chars',
   db: {
@@ -32,4 +32,6 @@ export const env = {
     developerToken: process.env.GOOGLE_ADS_DEVELOPER_TOKEN || '',
   },
   zippyPublicApiKey: process.env.ZIPPY_PUBLIC_API_KEY || '',
+  dsaAppUrl: (process.env.DSA_APP_URL || 'https://reasoned-peachpuff-dog-80.hostingersite.com').replace(/\/+$/, ''),
+  dsaSyncKey: process.env.DSA_SYNC_KEY || process.env.APP_ENCRYPTION_KEY || 'zippy-dsa-sync-secret-2026',
 };

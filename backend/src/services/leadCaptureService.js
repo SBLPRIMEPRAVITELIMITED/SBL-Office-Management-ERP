@@ -1,6 +1,6 @@
 import { withTransaction } from '../db/client.js';
 import { nowSql } from '../utils/crypto.js';
-import { TRACK_TO_SALES_ROLE, inferLeadServiceTrack } from '../utils/trackAccess.js';
+import { DSA_LOAN_TRACK, TRACK_TO_SALES_ROLE, inferLeadServiceTrack } from '../utils/trackAccess.js';
 import { logLeadActivity, notifyRole } from './auditLogger.js';
 
 const TRACK_LABELS = {
@@ -8,6 +8,7 @@ const TRACK_LABELS = {
   app_developer: 'App Developer',
   ai_agent_developer: 'AI Agent Automation',
   startup_product: 'IT Startup Ideas & Products',
+  dsa_loan: 'DSA Loan Services',
 };
 
 export function normalizePhone(rawPhone) {

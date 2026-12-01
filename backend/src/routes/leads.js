@@ -19,6 +19,7 @@ const LEADS_GUARD = [
     'sales_manager',
     'sales_telecaller',
     'sales_executive',
+    'dsa_loan_officer',
     'web_sales',
     'app_sales',
     'ai_agent_sales',

@@ -286,8 +286,12 @@ export default function ItDeveloperProjectPage() {
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
           <div className="d-flex align-items-center gap-2 mb-1">
-            <Link to={tm.devRoute || tm.route} className="btn btn-sm btn-outline-secondary">
-              <i className="bi bi-arrow-left" /> {tm.label}
+            <Link
+              to={project.project_scope === 'zippy_internal' ? '/it-developers/zippy-projects' : (tm.devRoute || tm.route)}
+              className="btn btn-sm btn-outline-secondary"
+            >
+              <i className="bi bi-arrow-left" />{' '}
+              {project.project_scope === 'zippy_internal' ? 'Zippy Enterprises Pvt Ltd Projects' : tm.label}
             </Link>
             <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>
               <i className={`bi ${tm.icon} me-1`} />

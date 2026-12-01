@@ -51,6 +51,9 @@ export async function getDb() {
       const { DatabaseSync } = await import('node:sqlite');
       sqliteDb = new DatabaseSync(':memory:');
       sqliteDb.exec('PRAGMA foreign_keys = ON;');
+      sqliteDb.exec('PRAGMA busy_timeout = 5000;');
+      sqliteDb.exec('PRAGMA temp_store = MEMORY;');
+      sqliteDb.exec('PRAGMA cache_size = -16000;');
     }
     return createRunner(sqliteDb, true);
   }
@@ -63,7 +66,10 @@ export async function getDb() {
       user: env.db.user,
       password: env.db.password,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: 20,
+      queueLimit: 0,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
       timezone: 'Z',
     });
   }

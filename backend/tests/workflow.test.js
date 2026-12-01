@@ -13,6 +13,7 @@ const { createApp } = await import('../src/app.js');
 const { getDb, resetTestDatabase } = await import('../src/db/client.js');
 const { initializeDatabase } = await import('../src/db/migrate.js');
 const { processOverdueCallingTasks } = await import('../src/services/callingSlaService.js');
+const { setDsaAppUrlOverride, setDsaSyncFetchOverride } = await import('../src/services/dsaLoanService.js');
 const { setWhatsAppFetchOverride } = await import('../src/services/integrations/whatsappCloudClient.js');
 const { encryptJson, nowSql } = await import('../src/utils/crypto.js');
 
@@ -1772,5 +1773,441 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     const ceoSp = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
     assert.equal(ceoSp.status, 200);
     assert.equal(typeof ceoSp.json.stats.developers_pending_startup, 'number');
+  });
+
+  it('runs Flow A: Own Company Startup Idea/Website -> Zippy Pvt Ltd Dev Projects -> Manager Expense Check -> CEO Startup Review -> Maintenance Checking -> Developer Own Maintenance', async () => {
+    const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
+    const webDevCookie = await loginAs('web.dev@zippyenterprises.in');
+    const devCookie = await loginAs('developer@zippyenterprises.in');
+    const mgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    const maintCookie = await loginAs('maintenance@zippyenterprises.in');
+
+    // 1. Add Own Company Website / Startup Idea & send directly to Zippy Enterprises Private Limited Projects
+    const createRes = await req('/api/v1/startup-products/products', {
+      method: 'POST',
+      cookie: ceoCookie,
+      body: {
+        product_name: 'Zippy AI Automation Agency Site',
+        tagline: 'Own company official automation platform',
+        product_type: 'company_website',
+        stage: 'idea',
+        pricing_model: 'internal_company',
+        tech_stack: 'React + Node.js + Gemini API',
+        landing_page_url: 'https://automation.zippytech.in',
+        send_to_dev: true,
+      },
+    });
+    assert.equal(createRes.status, 201);
+    const prodId = createRes.json.product.id;
+    const itProjectId = createRes.json.product.linked_it_project_id;
+    assert.ok(itProjectId, 'linked_it_project_id should be created when send_to_dev=true');
+
+    // 2. Verify Zippy internal project appears in /zippy-projects for ALL devs, NOT in custom client list
+    const webZippy = await req('/api/v1/it-developers/zippy-projects', { cookie: webDevCookie });
+    assert.equal(webZippy.status, 200);
+    assert.ok(webZippy.json.projects.some((p) => p.id === itProjectId && p.project_scope === 'zippy_internal'));
+
+    const leadZippy = await req('/api/v1/it-developers/zippy-projects', { cookie: devCookie });
+    assert.equal(leadZippy.status, 200);
+    assert.ok(leadZippy.json.projects.some((p) => p.id === itProjectId));
+
+    const customDevDash = await req('/api/v1/it-developers/dashboard', { cookie: devCookie });
+    assert.equal(customDevDash.status, 200);
+    assert.ok(!customDevDash.json.projects.some((p) => p.id === itProjectId));
+
+    // 3. Developer starts & submits internal project with build expense -> routes to Manager expense check
+    const startRes = await req(`/api/v1/it-developers/projects/${itProjectId}/start`, { method: 'POST', cookie: webDevCookie });
+    assert.equal(startRes.status, 200);
+
+    const submitRes = await req('/api/v1/it-developers/submit-project', {
+      method: 'POST',
+      cookie: webDevCookie,
+      body: {
+        it_project_id: itProjectId,
+        title: 'Zippy Automation Site Live Deploy',
+        deliverable_type: 'deployment',
+        artifact_url: 'https://automation.zippytech.in',
+        internal_expense_amount: 14500,
+        internal_expense_notes: 'Domain, cloud VPS & UI template costs',
+      },
+    });
+    assert.equal(submitRes.status, 201);
+    assert.equal(submitRes.json.project.delivery_status, 'submitted_delivered');
+    assert.equal(submitRes.json.project.manager_expense_status, 'pending_review');
+
+    // 4. Manager checks internal build expense cleanly separately from custom client deals
+    const mgrDash = await req('/api/v1/manager/dashboard', { cookie: mgrCookie });
+    assert.equal(mgrDash.status, 200);
+    assert.ok(!mgrDash.json.submitted_projects.some((p) => p.id === itProjectId));
+    assert.ok(mgrDash.json.zippy_internal_projects.some((p) => p.id === itProjectId));
+
+    const expRes = await req(`/api/v1/manager/internal-projects/${itProjectId}/check-expense`, {
+      method: 'POST',
+      cookie: mgrCookie,
+      body: {
+        internal_expense_amount: 15800,
+        internal_expense_notes: 'Verified VPS + SSL + dev hours cost',
+        record_office_expense: true,
+        payment_method: 'Company Bank',
+      },
+    });
+    assert.equal(expRes.status, 200);
+    assert.equal(expRes.json.project.manager_expense_status, 'checked');
+    assert.equal(Number(expRes.json.project.internal_expense_amount), 15800);
+
+    // 5. CEO Startup section reviews expense & approves -> activates Startup Maintenance Checking & Own Co. Maintenance
+    const ceoDash = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
+    assert.equal(ceoDash.status, 200);
+    assert.ok(!ceoDash.json.confirmed_clients_list.some((p) => p.it_project_id === itProjectId));
+    assert.ok(!ceoDash.json.developers_pending_list.some((p) => p.id === itProjectId));
+    assert.ok(!ceoDash.json.completed_maintenance_list.some((p) => p.id === itProjectId));
+    assert.ok(ceoDash.json.startup_overview.internal_projects.some((p) => p.id === itProjectId));
+
+    const approveRes = await req(`/api/v1/ceo/startup-projects/${itProjectId}/approve`, {
+      method: 'POST',
+      cookie: ceoCookie,
+      body: { ceo_review_notes: 'Approved after expense check — monitor uptime' },
+    });
+    assert.equal(approveRes.status, 200);
+    assert.equal(approveRes.json.project.ceo_review_status, 'approved');
+    assert.equal(approveRes.json.project.delivery_status, 'maintenance_active');
+
+    // 6. Startup Portal Maintenance Checking logs an internal site check -> lands in Developer Own-Company Maintenance
+    const spDash = await req('/api/v1/startup-products/dashboard', { cookie: devCookie });
+    assert.equal(spDash.status, 200);
+    const updatedProd = spDash.json.products.find((p) => p.id === prodId);
+    assert.ok(updatedProd);
+    assert.equal(updatedProd.ceo_review_status, 'approved');
+    assert.equal(Number(updatedProd.maintenance_check_enabled), 1);
+
+    const checkRes = await req(`/api/v1/startup-products/products/${prodId}/internal-maintenance`, {
+      method: 'POST',
+      cookie: devCookie,
+      body: {
+        ticket_type: 'security',
+        priority: 'high',
+        title: 'Verify SSL auto-renewal & webhook monitoring',
+        description: 'Monthly Zippy internal site check after CEO launch',
+      },
+    });
+    assert.equal(checkRes.status, 201);
+    const logId = checkRes.json.log.id;
+
+    const existingDash = await req('/api/v1/existing-clients/dashboard', { cookie: maintCookie });
+    assert.equal(existingDash.status, 200);
+    assert.ok(!existingDash.json.projects.some((p) => p.id === itProjectId));
+    assert.ok(existingDash.json.internal_zippy_projects.some((p) => p.id === itProjectId));
+    assert.ok(existingDash.json.internal_zippy_tickets.some((t) => t.id === logId));
+
+    const resolveInt = await req(`/api/v1/existing-clients/maintenance/${logId}`, {
+      method: 'PUT',
+      cookie: devCookie,
+      body: { status: 'resolved', resolution_notes: 'SSL cron and webhook monitor active' },
+    });
+    assert.equal(resolveInt.status, 200);
+    assert.equal(resolveInt.json.log.status, 'resolved');
+  });
+
+  it('runs Flow B: Company Ad Campaigns -> Sales Zippy Startup Ideas -> Confirm Product Client -> Product Confirm Clients + Separate Startup Product Clients Maintenance', async () => {
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const telCookie = await loginAs('telecaller@zippyenterprises.in');
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const maintCookie = await loginAs('maintenance@zippyenterprises.in');
+    const webDevCookie = await loginAs('web.dev@zippyenterprises.in');
+    const acctCookie = await loginAs('accountant@zippyenterprises.in');
+
+    // 1. Create product + company-named Digital Marketing ad campaign + capture ad lead
+    const prodRes = await req('/api/v1/startup-products/products', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        product_name: 'Zippy GST Cloud POS',
+        product_type: 'web_saas',
+        stage: 'ready_to_sell',
+        pricing_model: 'subscription',
+        selling_price: 36000,
+        monthly_price: 3500,
+        send_to_dev: false,
+      },
+    });
+    assert.equal(prodRes.status, 201);
+    const prodId = prodRes.json.product.id;
+
+    const campRes = await req(`/api/v1/startup-products/products/${prodId}/launch-campaign`, {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        name: 'Zippy Enterprises Pvt Ltd — GST POS Ad',
+        platform: 'google_ads',
+        budget: 25000,
+      },
+    });
+    assert.equal(campRes.status, 201);
+
+    const leadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Vikram Supermart',
+        phone: '+919900112244',
+        email: 'vikram@supermart.example.com',
+        campaign_id: campRes.json.campaign.id,
+        service_track: 'startup_product',
+        startup_product_id: prodId,
+        expected_budget_amount: 36000,
+        requirements_summary: 'Need Zippy GST Cloud POS setup on custom subdomain',
+        trigger_10min_sla: true,
+      },
+    });
+    assert.equal(leadRes.status, 201);
+    const leadId = leadRes.json.lead.id;
+
+    await req(`/api/v1/telecaller/leads/${leadId}/call`, {
+      method: 'POST',
+      cookie: telCookie,
+      body: { outcome: 'interested', notes: 'Buyer interested in live demo & annual plan' },
+    });
+
+    // 2. Sales Executive sees "Zippy Enterprises Startup Ideas" option & confirms buyer directly in Sales Dashboard
+    const salesDash = await req('/api/v1/sales/dashboard?track=startup_product', { cookie: salesExecCookie });
+    assert.equal(salesDash.status, 200);
+    assert.ok(salesDash.json.startup_products.some((p) => p.id === prodId));
+    assert.ok(salesDash.json.pipeline_leads.some((l) => l.id === leadId));
+
+    const confirmRes = await req('/api/v1/sales/startup-product-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        startup_product_id: prodId,
+        linked_lead_id: leadId,
+        buyer_name: 'Vikram Reddy',
+        buyer_business: 'Vikram Supermart Pvt Ltd',
+        buyer_phone: '+919900112244',
+        buyer_email: 'vikram@supermart.example.com',
+        customer_site_url: 'https://pos.vikramsupermart.in',
+        plan_type: 'annual',
+        seats_or_units: 3,
+        sale_amount: 36000,
+        payment_status: 'paid',
+        payment_method: 'UPI / NEFT',
+        reference_number: 'UTR-POS-9911',
+      },
+    });
+    assert.equal(confirmRes.status, 201);
+    const saleId = confirmRes.json.sale.id;
+
+    // 3. Buyer details saved inside Startup Portal "Product Confirm Clients" + Revenue in Accountant
+    const spDash = await req('/api/v1/startup-products/dashboard', { cookie: salesExecCookie });
+    assert.equal(spDash.status, 200);
+    assert.ok(spDash.json.confirmed_clients.some((c) => c.id === saleId && c.customer_site_url === 'https://pos.vikramsupermart.in'));
+
+    const acctRes = await req('/api/v1/accountant/dashboard?track=startup_product', { cookie: acctCookie });
+    assert.equal(acctRes.status, 200);
+    assert.ok(acctRes.json.clients_revenue.deals.some((d) => d.client_display_name === 'Vikram Supermart Pvt Ltd' && d.total_paid_amount === 36000));
+
+    // 4. Verify separate Startup Product Clients Maintenance Portal (accessible to maintenance_manager while Startup Portal remains 403)
+    assert.equal((await req('/api/v1/startup-products/dashboard', { cookie: maintCookie })).status, 403);
+
+    const spMaintDash = await req('/api/v1/startup-client-maintenance/dashboard', { cookie: maintCookie });
+    assert.equal(spMaintDash.status, 200);
+    assert.ok(spMaintDash.json.clients.some((c) => c.id === saleId && c.buyer_business === 'Vikram Supermart Pvt Ltd'));
+
+    // Ensure custom-client Existing Clients portal does NOT mix Startup Product buyers
+    const existingCustom = await req('/api/v1/existing-clients/dashboard', { cookie: maintCookie });
+    assert.equal(existingCustom.status, 200);
+    assert.ok(!existingCustom.json.projects.some((p) => p.business_name === 'Vikram Supermart Pvt Ltd'));
+
+    // 5. Log customer site bug in Startup Product Clients Maintenance -> Developer resolves directly
+    const ticketRes = await req(`/api/v1/startup-client-maintenance/clients/${saleId}/tickets`, {
+      method: 'POST',
+      cookie: maintCookie,
+      body: {
+        issue_type: 'site_issue',
+        priority: 'high',
+        title: 'POS GST invoice PDF export timeout',
+        description: 'Customer reported 504 on large invoice batch',
+      },
+    });
+    assert.equal(ticketRes.status, 201);
+    const ticketId = ticketRes.json.ticket.id;
+
+    const devFixRes = await req(`/api/v1/startup-client-maintenance/tickets/${ticketId}`, {
+      method: 'PATCH',
+      cookie: webDevCookie,
+      body: {
+        status: 'resolved',
+        resolution_notes: 'Optimized PDF worker and verified on customer subdomain',
+      },
+    });
+    assert.equal(devFixRes.status, 200);
+    assert.equal(devFixRes.json.ticket.status, 'resolved');
+
+    const homeRes = await req('/api/v1/home/summary', { cookie: maintCookie });
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.json.summary.startup_client_maintenance.total_customers >= 1);
+  });
+
+  it('runs complete Zippy DSA Loan cross-app linkup: Digital Marketing Ads -> Sales DSA Confirm & Auto-Push Webhook -> Separate Zippy DSA Software Intake Feed -> Status & Commission Paid Sync-Back -> Accountant & CEO', async () => {
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const telCookie = await loginAs('telecaller@zippyenterprises.in');
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const webSalesCookie = await loginAs('web.sales@zippyenterprises.in');
+    const dsaCookie = await loginAs('dsa.loans@zippyenterprises.in');
+    const devCookie = await loginAs('developer@zippyenterprises.in');
+    const acctCookie = await loginAs('accountant@zippyenterprises.in');
+    const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
+
+    // Capture live HTTP push sent to the separate Zippy DSA Software app
+    const pushedWebhooks = [];
+    setDsaAppUrlOverride('http://separate-zippy-dsa.local');
+    setDsaSyncFetchOverride(async (url, init) => {
+      pushedWebhooks.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: true, id: 'DSA-REMOTE-1' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    // 1. Digital Marketing launches DSA Loan Ad Campaign & captures DSA Loan Ad Lead
+    const campRes = await req('/api/v1/marketing/campaigns', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        name: 'Zippy DSA Home & Business Loan FB Campaign',
+        platform: 'facebook',
+        service_track: 'dsa_loan',
+        budget: 25000,
+      },
+    });
+    assert.equal(campRes.status, 201);
+    assert.equal(campRes.json.campaign.service_track, 'dsa_loan');
+
+    const leadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Ramesh Housing Buyer',
+        phone: '+919988776655',
+        email: 'ramesh@housing.example.com',
+        campaign_id: campRes.json.campaign.id,
+        service_track: 'dsa_loan',
+        expected_budget_amount: 4500000,
+        requirements_summary: 'Need Home Loan ₹45 Lakhs for Madhapur flat + HDFC preference',
+        trigger_10min_sla: true,
+      },
+    });
+    assert.equal(leadRes.status, 201);
+    assert.equal(leadRes.json.service_track, 'dsa_loan');
+    const leadId = leadRes.json.lead.id;
+
+    await req(`/api/v1/telecaller/leads/${leadId}/call`, {
+      method: 'POST',
+      cookie: telCookie,
+      body: { outcome: 'interested', notes: 'Customer has PAN, Aadhaar, ITR & salary slips ready' },
+    });
+
+    // 2. Sales Dashboard shows DSA Loan Service leads & keeps web_sales isolated (403)
+    assert.equal((await req('/api/v1/sales/dashboard?track=dsa_loan', { cookie: webSalesCookie })).status, 403);
+    assert.equal((await req('/api/v1/dsa-loans/sync-feed', { cookie: webSalesCookie })).status, 403);
+
+    const salesDsa = await req('/api/v1/sales/dashboard?track=dsa_loan', { cookie: salesExecCookie });
+    assert.equal(salesDsa.status, 200);
+    assert.equal(salesDsa.json.dsa_app_url, 'http://separate-zippy-dsa.local');
+    assert.ok(salesDsa.json.role_counts.dsa_loan >= 1);
+    assert.ok(salesDsa.json.pipeline_leads.some((l) => l.id === leadId));
+
+    // 3. Sales Executive confirms client -> saves locally AND pushes webhook directly to Separate Zippy DSA Software App
+    const confirmDsaRes = await req('/api/v1/sales/dsa-loan-clients', {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        linked_lead_id: leadId,
+        customer_name: 'Ramesh Chowdary',
+        customer_phone: '+919988776655',
+        customer_email: 'ramesh@housing.example.com',
+        city_location: 'Hyderabad',
+        employment_type: 'business_owner',
+        business_or_employer_name: 'Ramesh Traders',
+        loan_type: 'home_loan',
+        requested_amount: 4500000,
+        monthly_income: 280000,
+        cibil_score: 775,
+        bank_nbfc_partner: 'HDFC Bank',
+        dsa_commission_pct: 1.5,
+        requirements_notes: 'Madhapur 3BHK flat purchase, clean legal title, ready ITR 3 yrs',
+      },
+    });
+    assert.equal(confirmDsaRes.status, 201);
+    const caseId = confirmDsaRes.json.case.id;
+    const caseCode = confirmDsaRes.json.case.case_code;
+    assert.equal(confirmDsaRes.json.case.confirmed_by_sales, true);
+    assert.equal(Number(confirmDsaRes.json.case.dsa_commission_amount), 67500);
+    assert.equal(confirmDsaRes.json.dsa_sync.pushed, true);
+    assert.equal(pushedWebhooks.length, 1);
+    assert.equal(pushedWebhooks[0].url, 'http://separate-zippy-dsa.local/api/v1/sync/confirmed-client');
+    assert.equal(pushedWebhooks[0].body.source_case_code, caseCode);
+    assert.equal(pushedWebhooks[0].body.customer_name, 'Ramesh Chowdary');
+
+    // 4. Separate Zippy DSA App can also pull confirmed clients via /api/v1/dsa-loans/sync-feed using sync key
+    const feedRes = await req('/api/v1/dsa-loans/sync-feed', {
+      headers: { 'X-Zippy-Sync-Key': 'zippy-test-encryption-key-32-chars' },
+    });
+    assert.equal(feedRes.status, 200);
+    assert.ok(feedRes.json.confirmed_clients.some((c) => c.source_case_code === caseCode));
+
+    // 5. Separate Zippy DSA App pushes back Application Form + Disbursed + Commission Paid update -> syncs Accountant & CEO
+    const syncStatusRes = await req('/api/v1/dsa-loans/sync-status', {
+      method: 'POST',
+      headers: { 'X-Zippy-Sync-Key': 'zippy-test-encryption-key-32-chars' },
+      body: {
+        source_case_code: caseCode,
+        pan_number: 'ABCPR1234K',
+        aadhaar_last4: '4321',
+        bank_application_ref: 'HDFC-HL-2026-901',
+        case_status: 'disbursed',
+        sanctioned_amount: 4200000,
+        sanction_letter_ref: 'SL-HDFC-42L',
+        interest_rate: 8.65,
+        tenure_months: 240,
+        disbursed_amount: 4200000,
+        lan_account_no: 'LAN-HDFC-88120',
+        dsa_commission_pct: 1.5,
+        dsa_commission_amount: 63000,
+        tds_deduction_amount: 3150,
+        net_commission_amount: 59850,
+        commission_status: 'received',
+        commission_payment_method: 'NEFT',
+        commission_utr: 'UTR-HDFC-DSA-2026',
+      },
+    });
+    assert.equal(syncStatusRes.status, 200);
+    assert.equal(syncStatusRes.json.case.case_status, 'disbursed');
+    assert.equal(syncStatusRes.json.case.commission_status, 'received');
+    assert.equal(Number(syncStatusRes.json.case.net_commission_amount), 59850);
+
+    // 6. Accountant, CEO & Home reflect ₹59,850 credited DSA Commission while IT Dev Hub stays isolated
+    const acctDsa = await req('/api/v1/accountant/dashboard?track=dsa_loan', { cookie: acctCookie });
+    assert.equal(acctDsa.status, 200);
+    assert.ok(acctDsa.json.clients_revenue.role_revenue.dsa_loan >= 59850);
+    assert.ok(acctDsa.json.clients_revenue.deals.some((d) => d.client_display_name === 'Ramesh Chowdary' && d.total_paid_amount === 59850));
+
+    const ceoDsa = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
+    assert.equal(ceoDsa.status, 200);
+    assert.ok(ceoDsa.json.stats.dsa_loan_confirmed >= 1);
+    assert.ok(ceoDsa.json.stats.dsa_loan_commission_received >= 59850);
+    assert.ok(ceoDsa.json.dsa_loan_overview.cases.some((c) => c.id === caseId));
+
+    const homeDsa = await req('/api/v1/home/summary', { cookie: dsaCookie });
+    assert.equal(homeDsa.status, 200);
+    assert.equal(homeDsa.json.dsa_app_url, 'http://separate-zippy-dsa.local');
+    assert.ok(homeDsa.json.summary.dsa_loans.confirmed_clients >= 1);
+    assert.ok(homeDsa.json.summary.dsa_loans.received_commission >= 59850);
+
+    const devDash = await req('/api/v1/it-developers/dashboard', { cookie: devCookie });
+    assert.equal(devDash.status, 200);
+    assert.ok(!devDash.json.projects.some((p) => p.client_name === 'Ramesh Chowdary'));
+
+    setDsaAppUrlOverride(null);
+    setDsaSyncFetchOverride(null);
   });
 });

@@ -32,6 +32,73 @@ const IT_DEV_GUARD = [
   requireRole('developer', 'web_developer', 'app_developer', 'ai_agent_developer'),
 ];
 
+function canAccessDeveloperProject(user, project) {
+  if (!project) return false;
+  if (project.project_scope === 'zippy_internal') return true;
+  return canAccessTrack(user, project.service_track);
+}
+
+router.get('/zippy-projects', ...IT_DEV_GUARD, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const { status, search } = req.query;
+
+    const where = ["p.project_scope = 'zippy_internal'"];
+    const params = [];
+    if (status && VALID_DELIVERY_STATUSES.includes(status)) {
+      where.push('p.delivery_status = ?');
+      params.push(status);
+    }
+    if (search && String(search).trim()) {
+      const q = `%${String(search).trim()}%`;
+      where.push('(p.project_title LIKE ? OR p.project_code LIKE ? OR pr.product_code LIKE ?)');
+      params.push(q, q, q);
+    }
+
+    const [projects, allInternal, developers] = await Promise.all([
+      db.query(
+        `SELECT p.*,
+                u.name AS developer_name,
+                pr.product_code, pr.product_type, pr.stage AS product_stage, pr.landing_page_url, pr.demo_url,
+                mc.name AS manager_checked_by_name,
+                cr.name AS ceo_reviewed_by_name,
+                (SELECT COUNT(*) FROM it_project_deliverables d WHERE d.it_project_id = p.id) AS deliverables_count,
+                (SELECT COUNT(*) FROM it_maintenance_logs m WHERE m.it_project_id = p.id AND m.status IN ('open', 'in_progress')) AS open_tickets_count,
+                (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = p.id) AS milestones_total,
+                (SELECT COUNT(*) FROM it_project_milestones ms WHERE ms.it_project_id = p.id AND ms.status = 'done') AS milestones_done
+         FROM it_projects p
+         LEFT JOIN users u ON u.id = p.assigned_developer_id
+         LEFT JOIN startup_products pr ON pr.id = p.startup_product_id
+         LEFT JOIN users mc ON mc.id = p.manager_checked_by_user_id
+         LEFT JOIN users cr ON cr.id = p.ceo_reviewed_by_user_id
+         WHERE ${where.join(' AND ')}
+         ORDER BY CASE WHEN p.delivery_status IN ('confirmed_pending_start', 'intake') THEN 0 ELSE 1 END ASC,
+                  p.updated_at DESC, p.id DESC`,
+        params
+      ),
+      db.query("SELECT delivery_status, manager_expense_status, ceo_review_status FROM it_projects WHERE project_scope = 'zippy_internal'"),
+      listItDevelopers(db),
+    ]);
+
+    const stats = {
+      total: allInternal.length,
+      pending_start: allInternal.filter((r) => ['confirmed_pending_start', 'intake'].includes(r.delivery_status)).length,
+      in_progress: allInternal.filter((r) => ['in_development', 'testing_qa', 'client_review'].includes(r.delivery_status)).length,
+      submitted_to_manager: allInternal.filter((r) => ['submitted_delivered', 'maintenance_active', 'completed'].includes(r.delivery_status)).length,
+      manager_checked: allInternal.filter((r) => r.manager_expense_status === 'checked').length,
+      ceo_approved: allInternal.filter((r) => r.ceo_review_status === 'approved').length,
+    };
+
+    res.json({
+      stats,
+      projects: projects.map(stripPricingFields),
+      developers,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
@@ -42,7 +109,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       return denyTrackError(res);
     }
 
-    const where = ['1=1'];
+    const where = ["COALESCE(p.project_scope, 'client') != 'zippy_internal'"];
     const params = [];
     if (allowedTracks) {
       if (allowedTracks.length === 0) {
@@ -69,7 +136,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       params.push(q, q, q, q);
     }
 
-    const [projects, allStatsRows, openTicketsRow, wonCandidates, developers] = await Promise.all([
+    const [projects, allStatsRows, openTicketsRow, zippyInternalRow, wonCandidates, developers] = await Promise.all([
       db.query(
         `SELECT p.*,
                 u.name AS developer_name,
@@ -95,18 +162,19 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       allowedTracks
         ? db.query(
             `SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date
-             FROM it_projects WHERE service_track IN (${allowedTracks.map(() => '?').join(',')})`,
+             FROM it_projects WHERE COALESCE(project_scope, 'client') != 'zippy_internal' AND service_track IN (${allowedTracks.map(() => '?').join(',')})`,
             allowedTracks
           )
-        : db.query('SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date FROM it_projects'),
+        : db.query("SELECT service_track, delivery_status, maintenance_status, maintenance_renewal_date FROM it_projects WHERE COALESCE(project_scope, 'client') != 'zippy_internal'"),
       allowedTracks
         ? db.queryOne(
             `SELECT COUNT(*) AS cnt FROM it_maintenance_logs m
              JOIN it_projects ip ON ip.id = m.it_project_id
-             WHERE m.status IN ('open', 'in_progress') AND ip.service_track IN (${allowedTracks.map(() => '?').join(',')})`,
+             WHERE COALESCE(ip.project_scope, 'client') != 'zippy_internal' AND m.status IN ('open', 'in_progress') AND ip.service_track IN (${allowedTracks.map(() => '?').join(',')})`,
             allowedTracks
           )
-        : db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
+        : db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs m JOIN it_projects ip ON ip.id = m.it_project_id WHERE COALESCE(ip.project_scope, 'client') != 'zippy_internal' AND m.status IN ('open', 'in_progress')"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE project_scope = 'zippy_internal'"),
       db.query(
         `SELECT p.id, p.project_code, p.project_name, p.confirmed_at,
                 l.customer_name, l.phone_e164, l.email, COALESCE(p.requirements_summary, l.requirements_summary) AS requirement_summary,
@@ -132,6 +200,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       app_developer: allStatsRows.filter((r) => r.service_track === 'app_developer').length,
       ai_agent_developer: allStatsRows.filter((r) => r.service_track === 'ai_agent_developer').length,
       startup_product: allStatsRows.filter((r) => r.service_track === 'startup_product').length,
+      zippy_internal: Number(zippyInternalRow?.cnt || 0),
       confirmed_pending_start: allStatsRows.filter((r) => ['confirmed_pending_start', 'intake'].includes(r.delivery_status)).length,
       in_progress: allStatsRows.filter((r) => ['in_development', 'testing_qa', 'client_review'].includes(r.delivery_status)).length,
       submitted: allStatsRows.filter((r) => ['submitted_delivered', 'maintenance_active', 'completed'].includes(r.delivery_status)).length,
@@ -293,7 +362,7 @@ router.get('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
       [req.params.id]
     );
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, project)) return denyTrackError(res);
 
     const details = await getItProjectDetails(db, project.id);
     res.json({ project: stripPricingFields(project), ...details });
@@ -307,7 +376,7 @@ router.put('/projects/:id', ...IT_DEV_GUARD, async (req, res, next) => {
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!existing) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, existing.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, existing)) return denyTrackError(res);
 
     const b = req.body;
     const serviceTrack = b.service_track && VALID_TRACKS.includes(b.service_track) ? b.service_track : existing.service_track;
@@ -372,7 +441,7 @@ router.post('/projects/:id/start', ...IT_DEV_GUARD, async (req, res, next) => {
     const db = await getDb();
     const existing = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!existing) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, existing.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, existing)) return denyTrackError(res);
 
     const now = nowSql();
     const assigneeId = existing.assigned_developer_id || req.user.id;
@@ -462,6 +531,7 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
     [project.id, title.trim(), deliverableType, artifactUrl || null, notes || null, user.id, now]
   );
 
+  const isInternalZippy = project.project_scope === 'zippy_internal';
   const nextStatus =
     newDeliveryStatus && VALID_DELIVERY_STATUSES.includes(newDeliveryStatus)
       ? newDeliveryStatus
@@ -471,6 +541,7 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
 
   const isSubmitted = Boolean(markSubmitted) || ['submitted_delivered', 'maintenance_active', 'completed'].includes(nextStatus);
   const nextSubmittedAt = isSubmitted ? (project.submitted_at || now) : project.submitted_at;
+  const submittedExpense = parseNullableNumber(body.internal_expense_amount);
 
   await db.execute(
     `UPDATE it_projects
@@ -479,6 +550,9 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
          submission_notes = COALESCE(NULLIF(?, ''), submission_notes),
          live_url = COALESCE(NULLIF(?, ''), live_url),
          repository_url = COALESCE(NULLIF(?, ''), repository_url),
+         internal_expense_amount = COALESCE(?, internal_expense_amount),
+         internal_expense_notes = COALESCE(NULLIF(?, ''), internal_expense_notes),
+         manager_expense_status = CASE WHEN ? = 1 AND manager_expense_status IS NULL THEN 'pending_review' ELSE manager_expense_status END,
          updated_at = ?
      WHERE id = ?`,
     [
@@ -487,14 +561,39 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
       notes || '',
       artifactUrl || '',
       repositoryUrl || '',
+      isInternalZippy ? submittedExpense : null,
+      isInternalZippy ? (body.internal_expense_notes || '') : '',
+      isInternalZippy && isSubmitted ? 1 : 0,
       now,
       project.id,
     ]
   );
 
+  if (isInternalZippy && project.startup_product_id) {
+    await db.execute(
+      `UPDATE startup_products
+       SET demo_url = COALESCE(NULLIF(?, ''), demo_url),
+           repository_url = COALESCE(NULLIF(?, ''), repository_url),
+           updated_at = ?
+       WHERE id = ?`,
+      [artifactUrl || '', repositoryUrl || '', now, project.startup_product_id]
+    );
+    await db.execute(
+      `INSERT INTO startup_product_activities (startup_product_id, actor_user_id, activity_type, title, notes, created_at)
+       VALUES (?, ?, 'developer_submitted', ?, ?, ?)`,
+      [
+        project.startup_product_id,
+        user.id,
+        `Developer Submitted Zippy Pvt Ltd Build (${project.project_code})`,
+        notes || title.trim(),
+        now,
+      ]
+    );
+  }
+
   if (isSubmitted) {
     const notifiedUsers = new Set();
-    if (project.linked_project_id) {
+    if (!isInternalZippy && project.linked_project_id) {
       await db.execute(
         `UPDATE projects
          SET handover_status = 'completed', handed_over_at = COALESCE(handed_over_at, ?)
@@ -523,18 +622,28 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
       }
     }
 
-    const alertPayload = {
-      category: 'project_submitted_for_closure',
-      title: `Project Submitted by Developer: ${project.business_name}`,
-      message: `${user.name} submitted ${project.project_title} (${project.project_code}) — ready on Manager Dashboard to close deal money.`,
-      actionUrl: '/manager',
-      meta: { it_project_id: project.id, deliverable_id: resDeliv.insertId },
-    };
+    const alertPayload = isInternalZippy
+      ? {
+          category: 'zippy_internal_submitted_for_expense',
+          title: `Zippy Pvt Ltd Build Submitted — Check Expense: ${project.project_title}`,
+          message: `${user.name} submitted internal project ${project.project_title} (${project.project_code}) — check build expense on Manager Dashboard.`,
+          actionUrl: '/manager?tab=zippy_internal',
+          meta: { it_project_id: project.id, startup_product_id: project.startup_product_id, deliverable_id: resDeliv.insertId },
+        }
+      : {
+          category: 'project_submitted_for_closure',
+          title: `Project Submitted by Developer: ${project.business_name}`,
+          message: `${user.name} submitted ${project.project_title} (${project.project_code}) — ready on Manager Dashboard to close deal money.`,
+          actionUrl: '/manager',
+          meta: { it_project_id: project.id, deliverable_id: resDeliv.insertId },
+        };
 
     await notifyRole('manager', alertPayload, db);
-    await notifyRole('sales_manager', alertPayload, db);
+    if (!isInternalZippy) {
+      await notifyRole('sales_manager', alertPayload, db);
+      await notifyRole('finance_employee', alertPayload, db);
+    }
     await notifyRole('ceo', alertPayload, db);
-    await notifyRole('finance_employee', alertPayload, db);
     for (const uid of notifiedUsers) {
       await notifyUser({ userId: uid, ...alertPayload }, db);
     }
@@ -563,7 +672,7 @@ router.post('/submit-project', ...IT_DEV_GUARD, async (req, res, next) => {
 
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [Number(projectId)]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, project)) return denyTrackError(res);
 
     const out = await submitDeliverableAndSyncManager(db, project, req.user, {
       ...req.body,
@@ -580,7 +689,7 @@ router.post('/projects/:id/deliverables', ...IT_DEV_GUARD, async (req, res, next
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, project)) return denyTrackError(res);
 
     const body = req.body || {};
     if (!body.title?.trim()) return res.status(400).json({ error: 'Deliverable title is required.' });
@@ -597,7 +706,7 @@ router.post('/projects/:id/maintenance', ...IT_DEV_GUARD, async (req, res, next)
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, project)) return denyTrackError(res);
 
     if (!req.body?.title?.trim()) return res.status(400).json({ error: 'Maintenance task title is required.' });
     const log = await createMaintenanceLogEntry(db, project, req.user, req.body);
@@ -626,7 +735,7 @@ router.post('/projects/:id/milestones', ...IT_DEV_GUARD, async (req, res, next) 
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, project)) return denyTrackError(res);
 
     const { title, phase = 'development', due_date: dueDate = null, split_from_requirements: splitFromReq = false } = req.body;
     const now = nowSql();
@@ -718,7 +827,7 @@ router.post('/projects/:id/environments', ...IT_DEV_GUARD, async (req, res, next
     const db = await getDb();
     const project = await db.queryOne('SELECT * FROM it_projects WHERE id = ?', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'IT Project not found.' });
-    if (!canAccessTrack(req.user, project.service_track)) return denyTrackError(res);
+    if (!canAccessDeveloperProject(req.user, project)) return denyTrackError(res);
 
     if (!req.body?.label?.trim()) return res.status(400).json({ error: 'Environment label is required.' });
     const environment = await createEnvironmentEntry(db, project.id, req.body);

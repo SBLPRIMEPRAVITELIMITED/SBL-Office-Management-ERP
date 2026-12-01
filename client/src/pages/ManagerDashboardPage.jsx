@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch, formatInr, getCachedApi, scrollToTopIfNeeded } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import {
@@ -15,17 +15,28 @@ import {
 export default function ManagerDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTrack = searchParams.get('track') || '';
+  const initialTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'deals';
   const [data, setData] = useState({
     stats: {},
     submitted_projects: [],
     active_dev_projects: [],
     non_it_deals: [],
     recent_payments: [],
+    zippy_internal_projects: [],
+    zippy_internal_stats: {},
   });
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [trackFilter, setTrackFilter] = useState(initialTrack);
   const [payFilter, setPayFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [closingTarget, setClosingTarget] = useState(null);
+  const [expenseTarget, setExpenseTarget] = useState(null);
+  const [expenseForm, setExpenseForm] = useState({
+    internal_expense_amount: '',
+    internal_expense_notes: '',
+    record_office_expense: true,
+  });
   const [closeForm, setCloseForm] = useState({
     confirmed_amount: '',
     payment_amount: '',
@@ -48,10 +59,19 @@ export default function ManagerDashboardPage() {
   const [err, setErr] = useState('');
 
   const load = async (track = trackFilter) => {
-    setLoading(true);
+    const qs = track ? `?track=${encodeURIComponent(track)}` : '';
+    const path = `/manager/dashboard${qs}`;
+    const cached = getCachedApi(path);
+    if (cached) {
+      setData(cached);
+      hasLoadedRef.current = true;
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     try {
-      const qs = track ? `?track=${encodeURIComponent(track)}` : '';
-      const res = await apiFetch(`/manager/dashboard${qs}`);
+      const res = await apiFetch(path);
+      hasLoadedRef.current = true;
       setData(res);
     } catch (e) {
       setErr(e.message);
@@ -62,10 +82,41 @@ export default function ManagerDashboardPage() {
 
   useEffect(() => {
     const paramTrack = searchParams.get('track') || '';
+    const paramTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'deals';
     if (paramTrack !== trackFilter) setTrackFilter(paramTrack);
+    if (paramTab !== activeTab) setActiveTab(paramTab);
   }, [searchParams]);
 
   useEffect(() => { load(trackFilter); }, [trackFilter]);
+
+  const selectTab = (nextTab) => {
+    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === 'zippy_internal') nextParams.set('tab', 'zippy_internal');
+    else nextParams.delete('tab');
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleCheckInternalExpense = async (e) => {
+    e.preventDefault();
+    if (!expenseTarget) return;
+    setSaving(true);
+    setMsg('');
+    setErr('');
+    try {
+      const res = await apiFetch(`/manager/internal-projects/${expenseTarget.id}/check-expense`, {
+        method: 'POST',
+        body: expenseForm,
+      });
+      setMsg(res.message);
+      setExpenseTarget(null);
+      await load(trackFilter);
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const selectTrack = (nextTrack) => {
     setTrackFilter(nextTrack);
@@ -109,7 +160,7 @@ export default function ManagerDashboardPage() {
       maintenance_renewal_date: existingRenewal,
       maintenance_notes: item.maintenance_notes || '',
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const handlePlanChange = (nextPlan) => {
@@ -209,6 +260,193 @@ export default function ManagerDashboardPage() {
       )}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
+      {/* Top Switcher: Custom Client Deal Closures vs Zippy Enterprises Pvt Ltd Build Expenses */}
+      <div className="d-flex flex-wrap gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => selectTab('deals')}
+          className={`btn ${activeTab === 'deals' ? 'btn-dark fw-semibold' : 'btn-outline-secondary'}`}
+        >
+          <i className="bi bi-cash-coin me-1" />
+          Client Projects Deal Closures
+        </button>
+        <button
+          type="button"
+          onClick={() => selectTab('zippy_internal')}
+          className={`btn ${activeTab === 'zippy_internal' ? 'btn-danger fw-semibold' : 'btn-outline-danger'}`}
+        >
+          <i className="bi bi-building-fill-gear me-1" />
+          Zippy Enterprises Pvt Ltd — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
+          {(data.zippy_internal_stats?.pending_expense_check || 0) > 0 && (
+            <span className="badge bg-warning text-dark ms-2">
+              {data.zippy_internal_stats.pending_expense_check} Pending Check
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Expense Check Modal/Drawer for Zippy Enterprises Pvt Ltd Builds */}
+      {expenseTarget && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-2 border-danger">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <h5 className="fw-bold text-danger mb-0">
+                <i className="bi bi-receipt-cutoff me-2" />
+                Check Internal Build Expense — {expenseTarget.project_title} ({expenseTarget.project_code})
+              </h5>
+              <div className="small text-secondary">
+                Developer: {expenseTarget.developer_name || 'Zippy Team'} · Live/Demo: {expenseTarget.latest_deliverable_url || expenseTarget.live_url || 'N/A'}
+              </div>
+            </div>
+            <button type="button" className="btn-close" onClick={() => setExpenseTarget(null)} />
+          </div>
+          <form onSubmit={handleCheckInternalExpense} className="row g-3">
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Total Build Expense Spent (INR) *</label>
+              <input
+                type="number"
+                className="form-control fw-bold"
+                placeholder="e.g. 12500"
+                value={expenseForm.internal_expense_amount}
+                onChange={(e) => setExpenseForm({ ...expenseForm, internal_expense_amount: e.target.value })}
+                required
+              />
+            </div>
+            <div className="col-md-8">
+              <label className="form-label small fw-semibold">Expense Breakdown Notes (Server, APIs, Dev Hours, Tools)</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. Domain ₹999 + Cloud VPS ₹3,500 + AI API ₹2,000 + Dev effort"
+                value={expenseForm.internal_expense_notes}
+                onChange={(e) => setExpenseForm({ ...expenseForm, internal_expense_notes: e.target.value })}
+              />
+            </div>
+            <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <label className="form-check-label small fw-semibold">
+                <input
+                  type="checkbox"
+                  className="form-check-input me-2"
+                  checked={expenseForm.record_office_expense}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, record_office_expense: e.target.checked })}
+                />
+                Also sync this build expense to Accountant Zippy Office Expenses ledger
+              </label>
+              <div className="d-flex gap-2">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setExpenseTarget(null)}>Cancel</button>
+                <button type="submit" disabled={saving} className="btn btn-danger fw-semibold">
+                  <i className="bi bi-check2-circle me-1" />
+                  {saving ? 'Verifying...' : 'Verify Expense & Send to CEO Startup Dashboard'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Zippy Enterprises Private Limited Internal Builds Queue (Visible when zippy_internal tab active or always accessible cleanly) */}
+      {activeTab === 'zippy_internal' && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-danger-subtle">
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h5 className="fw-bold mb-0">
+                <i className="bi bi-building-fill-gear text-danger me-2" />
+                Zippy Enterprises Private Limited — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
+              </h5>
+              <div className="small text-secondary">
+                Check how much expense was incurred building our own company websites, apps &amp; startup ideas, then forward to CEO Dashboard.
+              </div>
+            </div>
+            <div className="small text-end">
+              Total Verified Build Expense: <strong className="text-danger fs-6">{formatInr(data.zippy_internal_stats?.total_internal_expense || 0)}</strong>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Zippy Project &amp; Product</th>
+                  <th>Developer &amp; Build Links</th>
+                  <th>Build Stage</th>
+                  <th>Build Expense (INR)</th>
+                  <th>CEO Review</th>
+                  <th className="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.zippy_internal_projects || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="text-center text-secondary py-4">
+                      No Zippy Enterprises Pvt Ltd internal projects sent from Startup Ideas Portal yet.
+                    </td>
+                  </tr>
+                ) : (
+                  (data.zippy_internal_projects || []).map((p) => {
+                    const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
+                    const liveUrl = p.latest_deliverable_url || p.live_url || p.landing_page_url || p.demo_url;
+                    return (
+                      <tr key={p.id} className={p.manager_expense_status !== 'checked' ? 'table-warning bg-opacity-10' : ''}>
+                        <td>
+                          <div className="fw-bold">{p.project_title}</div>
+                          <div className="small text-secondary">
+                            {p.project_code}{p.product_code ? ` · ${p.product_code}` : ''}
+                          </div>
+                        </td>
+                        <td className="small">
+                          <div>Dev: <strong>{p.developer_name || 'Zippy Team'}</strong></div>
+                          {liveUrl && (
+                            <a href={liveUrl} target="_blank" rel="noreferrer" className="text-decoration-none">
+                              <i className="bi bi-box-arrow-up-right me-1" />{liveUrl}
+                            </a>
+                          )}
+                        </td>
+                        <td><span className={`badge ${dbadge.cls}`}>{dbadge.label}</span></td>
+                        <td className="small">
+                          <div className="fw-bold text-danger">{formatInr(p.internal_expense_amount || 0)}</div>
+                          <span className={`badge ${p.manager_expense_status === 'checked' ? 'bg-success-subtle text-success' : 'bg-warning text-dark'}`}>
+                            {p.manager_expense_status === 'checked' ? 'Expense Checked' : 'Pending Expense Check'}
+                          </span>
+                          {p.internal_expense_notes && <div className="text-secondary mt-1">{p.internal_expense_notes}</div>}
+                        </td>
+                        <td className="small">
+                          {p.ceo_review_status === 'approved' ? (
+                            <span className="badge bg-success">CEO Approved · Maint. On</span>
+                          ) : p.manager_expense_status === 'checked' ? (
+                            <span className="badge bg-primary-subtle text-primary">With CEO Review</span>
+                          ) : (
+                            <span className="badge bg-secondary-subtle text-secondary">Awaiting Manager</span>
+                          )}
+                        </td>
+                        <td className="text-end">
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${p.manager_expense_status === 'checked' ? 'btn-outline-danger' : 'btn-danger fw-semibold'}`}
+                            onClick={() => {
+                              setExpenseTarget(p);
+                              setExpenseForm({
+                                internal_expense_amount: p.internal_expense_amount ? String(p.internal_expense_amount) : '',
+                                internal_expense_notes: p.internal_expense_notes || p.latest_deliverable_notes || '',
+                                record_office_expense: p.manager_expense_status !== 'checked',
+                              });
+                              scrollToTopIfNeeded();
+                            }}
+                          >
+                            {p.manager_expense_status === 'checked' ? 'Update Expense' : 'Check Expense & Send CEO'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'deals' && (
+      <>
       {/* Project Role Selector Tabs (Web, App, AI Agent) */}
       <div className="row g-3 mb-4">
         <div className="col-6 col-lg-3">
@@ -721,6 +959,8 @@ export default function ManagerDashboardPage() {
           </div>
         </div>
       </div>
+      </>
+      )}
     </Layout>
   );
 }

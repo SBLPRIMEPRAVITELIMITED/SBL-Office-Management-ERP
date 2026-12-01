@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch, formatInr, getCachedApi, scrollToTopIfNeeded } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import {
   PRICING_MODELS,
@@ -32,6 +32,7 @@ const EMPTY_PRODUCT_FORM = {
   lead_developer_id: '',
   marketing_owner_id: '',
   sales_owner_id: '',
+  send_to_dev: true,
   activity_note: '',
 };
 
@@ -65,6 +66,7 @@ const EMPTY_SALE_FORM = {
 export default function StartupProductsPage() {
   const { hasAnyRole } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'products');
   const [stageFilter, setStageFilter] = useState(searchParams.get('stage') || '');
   const [typeFilter, setTypeFilter] = useState(searchParams.get('product_type') || '');
   const [search, setSearch] = useState('');
@@ -75,15 +77,26 @@ export default function StartupProductsPage() {
     product_campaigns: [],
     product_leads: [],
     recent_sales: [],
+    confirmed_clients: [],
+    internal_maintenance_logs: [],
     team_members: { developers: [], marketers: [], sales: [] },
   });
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [showProductForm, setShowProductForm] = useState(false);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
   const [campaignTarget, setCampaignTarget] = useState(null);
   const [campaignForm, setCampaignForm] = useState(EMPTY_CAMPAIGN_FORM);
   const [saleTarget, setSaleTarget] = useState(null);
   const [saleForm, setSaleForm] = useState(EMPTY_SALE_FORM);
+  const [maintTarget, setMaintTarget] = useState(null);
+  const [maintForm, setMaintForm] = useState({
+    ticket_type: 'general_maintenance',
+    priority: 'medium',
+    title: '',
+    description: '',
+    developer_id: '',
+  });
 
   const [detailData, setDetailData] = useState(null);
   const [noteTitle, setNoteTitle] = useState('');
@@ -95,18 +108,37 @@ export default function StartupProductsPage() {
   useEffect(() => {
     const pStage = searchParams.get('stage') || '';
     const pType = searchParams.get('product_type') || '';
+    const pTab = searchParams.get('tab') || 'products';
     if (pStage !== stageFilter) setStageFilter(pStage);
     if (pType !== typeFilter) setTypeFilter(pType);
+    if (pTab !== activeTab) setActiveTab(pTab);
   }, [searchParams]);
 
+  const selectTab = (nextTab) => {
+    setActiveTab(nextTab);
+    const next = new URLSearchParams(searchParams);
+    if (nextTab && nextTab !== 'products') next.set('tab', nextTab);
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  };
+
   const load = async (nextStage = stageFilter, nextType = typeFilter, nextSearch = search) => {
-    setLoading(true);
+    const qs = new URLSearchParams();
+    if (nextStage) qs.set('stage', nextStage);
+    if (nextType) qs.set('product_type', nextType);
+    if (nextSearch.trim()) qs.set('search', nextSearch.trim());
+    const path = `/startup-products/dashboard${qs.toString() ? `?${qs.toString()}` : ''}`;
+    const cached = getCachedApi(path);
+    if (cached) {
+      setData(cached);
+      hasLoadedRef.current = true;
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     try {
-      const qs = new URLSearchParams();
-      if (nextStage) qs.set('stage', nextStage);
-      if (nextType) qs.set('product_type', nextType);
-      if (nextSearch.trim()) qs.set('search', nextSearch.trim());
-      const res = await apiFetch(`/startup-products/dashboard${qs.toString() ? `?${qs.toString()}` : ''}`);
+      const res = await apiFetch(path);
+      hasLoadedRef.current = true;
       setData(res);
     } catch (e) {
       setErr(e.message);
@@ -123,6 +155,7 @@ export default function StartupProductsPage() {
     setStageFilter(nextStage);
     setTypeFilter(nextType);
     const next = new URLSearchParams();
+    if (activeTab && activeTab !== 'products') next.set('tab', activeTab);
     if (nextStage) next.set('stage', nextStage);
     if (nextType) next.set('product_type', nextType);
     setSearchParams(next, { replace: true });
@@ -133,9 +166,10 @@ export default function StartupProductsPage() {
     setMsg('');
     setCampaignTarget(null);
     setSaleTarget(null);
-    setProductForm({ ...EMPTY_PRODUCT_FORM, stage: stageFilter || 'idea', product_type: typeFilter || 'web_saas' });
+    setMaintTarget(null);
+    setProductForm({ ...EMPTY_PRODUCT_FORM, stage: stageFilter || 'idea', product_type: typeFilter || 'web_saas', send_to_dev: true });
     setShowProductForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const openEditProductForm = (p) => {
@@ -143,6 +177,7 @@ export default function StartupProductsPage() {
     setMsg('');
     setCampaignTarget(null);
     setSaleTarget(null);
+    setMaintTarget(null);
     setProductForm({
       id: p.id,
       product_name: p.product_name || '',
@@ -163,10 +198,11 @@ export default function StartupProductsPage() {
       lead_developer_id: p.lead_developer_id ? String(p.lead_developer_id) : '',
       marketing_owner_id: p.marketing_owner_id ? String(p.marketing_owner_id) : '',
       sales_owner_id: p.sales_owner_id ? String(p.sales_owner_id) : '',
+      send_to_dev: false,
       activity_note: '',
     });
     setShowProductForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const handleSaveProduct = async (e) => {
@@ -190,22 +226,79 @@ export default function StartupProductsPage() {
     }
   };
 
+  const handleSendToDev = async (p) => {
+    setSaving(true);
+    setMsg('');
+    setErr('');
+    try {
+      const res = await apiFetch(`/startup-products/products/${p.id}/send-to-dev`, {
+        method: 'POST',
+        body: { assigned_developer_id: p.lead_developer_id || null },
+      });
+      setMsg(res.message);
+      await load(stageFilter, typeFilter, search);
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openMaintenanceCheckDrawer = (p) => {
+    setErr('');
+    setMsg('');
+    setShowProductForm(false);
+    setCampaignTarget(null);
+    setSaleTarget(null);
+    setMaintTarget(p);
+    setMaintForm({
+      ticket_type: 'general_maintenance',
+      priority: 'medium',
+      title: `Routine Maintenance Check — ${p.product_name}`,
+      description: '',
+      developer_id: p.lead_developer_id ? String(p.lead_developer_id) : '',
+    });
+    scrollToTopIfNeeded();
+  };
+
+  const handleLogInternalMaintenance = async (e) => {
+    e.preventDefault();
+    if (!maintTarget) return;
+    setSaving(true);
+    setMsg('');
+    setErr('');
+    try {
+      const res = await apiFetch(`/startup-products/products/${maintTarget.id}/internal-maintenance`, {
+        method: 'POST',
+        body: maintForm,
+      });
+      setMsg(res.message);
+      setMaintTarget(null);
+      await load(stageFilter, typeFilter, search);
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const openLaunchCampaign = (p) => {
     setErr('');
     setMsg('');
     setShowProductForm(false);
     setSaleTarget(null);
+    setMaintTarget(null);
     setCampaignTarget(p);
     setCampaignForm({
       product_id: p.id,
       product_name: p.product_name,
-      name: `${p.product_name} — Product Launch Ads`,
+      name: `Zippy Enterprises Pvt Ltd — ${p.product_name}`,
       platform: 'facebook',
       assigned_employee_id: p.marketing_owner_id ? String(p.marketing_owner_id) : '',
       budget: '15000',
       utm_campaign: `${String(p.product_code || 'zippy').toLowerCase()}-launch`,
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const handleLaunchCampaign = async (e) => {
@@ -252,7 +345,7 @@ export default function StartupProductsPage() {
       reference_number: '',
       notes: '',
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const handleRecordSale = async (e) => {
@@ -351,28 +444,60 @@ export default function StartupProductsPage() {
         </div>
       </div>
 
-      {/* 6-Step Operations Flow Strip */}
+      {/* Two-Flow Zippy Enterprises Operations Map */}
       <div className="zippy-card bg-body p-3 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <span className="small fw-bold text-uppercase text-secondary">
             <i className="bi bi-diagram-3-fill me-1 text-primary" />
-            End-to-End Operations Flow (Marketing Ads &rarr; Existing Clients Maintenance)
+            Zippy Enterprises Private Limited — Own Company Builds &amp; Product Sales Flow
           </span>
-          <span className="badge bg-danger-subtle text-danger">Startup Product Track Live</span>
+          <span className="badge bg-danger-subtle text-danger">Own Company + Commercial Track Live</span>
         </div>
-        <div className="d-flex flex-wrap align-items-center gap-2 small">
+
+        <div className="d-flex flex-wrap align-items-center gap-2 small mb-2">
+          <span className="badge bg-dark text-white">Flow A (Own Builds)</span>
           {[
-            { step: '1. Ads', label: 'Marketing Ads', to: '/marketing?track=startup_product', ok: canOpenMarketing, cls: 'btn-outline-primary' },
-            { step: '2. SLA', label: '10m Telecaller', to: '/telecaller', ok: hasAnyRole(['sales_telecaller', 'sales_manager']), cls: 'btn-outline-warning' },
-            { step: '3. Sales', label: 'Sales & Confirm', to: '/sales/confirm-clients', ok: hasAnyRole(['sales_executive', 'sales_manager']), cls: 'btn-outline-success' },
-            { step: '4. Build', label: 'Developers', to: '/it-developers/startup-products', ok: hasAnyRole(['developer']), cls: 'btn-outline-info' },
-            { step: '5. Close', label: 'Manager Deals', to: '/manager?track=startup_product', ok: hasAnyRole(['manager']), cls: 'btn-outline-success' },
-            { step: '6. AMC', label: 'Clients & Maint.', to: '/existing-clients?track=startup_product', ok: hasAnyRole(['developer', 'manager', 'maintenance_manager']), cls: 'btn-outline-dark' },
-            { step: 'Rev', label: 'Accountant', to: '/accountant', ok: hasAnyRole(['accountant', 'finance_employee']), cls: 'btn-outline-secondary' },
+            { step: '1. Idea/Site', label: 'Add in Portal', onClick: openNewProductForm, cls: 'btn-outline-dark' },
+            { step: '2. Dev Build', label: 'Zippy Pvt Ltd Projects', to: '/it-developers/zippy-projects', ok: hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer']), cls: 'btn-outline-danger' },
+            { step: '3. Expense', label: 'Manager Check', to: '/manager?tab=zippy_internal', ok: hasAnyRole(['manager']), cls: 'btn-outline-warning' },
+            { step: '4. Approve', label: 'CEO Startup Review', to: '/ceo?stage=startup', ok: hasAnyRole(['ceo']), cls: 'btn-outline-primary' },
+            { step: '5. Own Check', label: 'Maint. Checking', onClick: () => selectTab('maintenance_checking'), cls: 'btn-outline-info' },
+            { step: '6. Dev Maint.', label: 'Own Co. Maintenance', to: '/existing-clients?tab=zippy_internal', ok: hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'manager', 'maintenance_manager']), cls: 'btn-outline-success' },
           ].map((item, idx) => (
             <React.Fragment key={item.step}>
               {idx > 0 && <i className="bi bi-arrow-right text-secondary" />}
-              {item.ok ? (
+              {item.onClick ? (
+                <button type="button" onClick={item.onClick} className={`btn btn-sm ${item.cls} fw-semibold`}>
+                  {item.step}: {item.label}
+                </button>
+              ) : item.ok ? (
+                <Link to={item.to} className={`btn btn-sm ${item.cls} fw-semibold`}>
+                  {item.step}: {item.label}
+                </Link>
+              ) : (
+                <span className="badge bg-body-tertiary text-body border px-2 py-2">
+                  {item.step}: {item.label}
+                </span>
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+
+        <div className="d-flex flex-wrap align-items-center gap-2 small pt-2 border-top">
+          <span className="badge bg-primary text-white">Flow B (Ad Sales &amp; Buyers)</span>
+          {[
+            { step: '1. Ads', label: 'Company Campaigns', to: '/marketing?track=startup_product', ok: canOpenMarketing, cls: 'btn-outline-primary' },
+            { step: '2. Call Leads', label: 'Sales: Zippy Startup Ideas', to: '/sales?track=startup_product', ok: hasAnyRole(['sales_executive', 'sales_manager']), cls: 'btn-outline-success' },
+            { step: '3. Saved Here', label: 'Product Confirm Clients', onClick: () => selectTab('confirm_clients'), cls: 'btn-outline-success' },
+            { step: '4. Customer Support', label: 'Startup Product Clients Maint.', to: '/startup-product-maintenance', ok: hasAnyRole(['maintenance_manager', 'manager', 'sales_manager', 'sales_executive', 'developer', 'web_developer', 'app_developer', 'ai_agent_developer']), cls: 'btn-outline-dark' },
+          ].map((item, idx) => (
+            <React.Fragment key={item.step}>
+              {idx > 0 && <i className="bi bi-arrow-right text-secondary" />}
+              {item.onClick ? (
+                <button type="button" onClick={item.onClick} className={`btn btn-sm ${item.cls} fw-semibold`}>
+                  {item.step}: {item.label}
+                </button>
+              ) : item.ok ? (
                 <Link to={item.to} className={`btn btn-sm ${item.cls} fw-semibold`}>
                   {item.step}: {item.label}
                 </Link>
@@ -386,8 +511,133 @@ export default function StartupProductsPage() {
         </div>
       </div>
 
+      {/* Portal Section Tabs */}
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div className="btn-group flex-wrap" role="group">
+          <button
+            type="button"
+            className={`btn btn-sm fw-semibold ${activeTab === 'products' ? 'btn-dark' : 'btn-outline-secondary'}`}
+            onClick={() => selectTab('products')}
+          >
+            <i className="bi bi-rocket-takeoff me-1" />
+            Own Company Sites, Apps &amp; Ideas ({s.total || 0})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm fw-semibold ${activeTab === 'maintenance_checking' ? 'btn-info text-dark' : 'btn-outline-info'}`}
+            onClick={() => selectTab('maintenance_checking')}
+          >
+            <i className="bi bi-shield-check me-1" />
+            Startup Product Maintenance Checking ({s.maintenance_check_active || 0} active · {s.open_internal_tickets || 0} open)
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm fw-semibold ${activeTab === 'confirm_clients' ? 'btn-success' : 'btn-outline-success'}`}
+            onClick={() => selectTab('confirm_clients')}
+          >
+            <i className="bi bi-person-check-fill me-1" />
+            Product Confirm Clients ({(data.confirmed_clients || []).length})
+          </button>
+        </div>
+
+        {hasAnyRole(['maintenance_manager', 'manager', 'sales_manager', 'sales_executive', 'developer', 'web_developer', 'app_developer', 'ai_agent_developer']) && (
+          <Link to="/startup-product-maintenance" className="btn btn-sm btn-outline-danger fw-semibold">
+            <i className="bi bi-tools me-1" /> Open Startup Product Clients Maintenance Portal
+          </Link>
+        )}
+      </div>
+
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
+
+      {/* Internal Company Maintenance Check Drawer (Own Websites, Apps & AI Automations) */}
+      {maintTarget && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-2 border-info">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <h5 className="fw-bold text-info-emphasis mb-0">
+                <i className="bi bi-wrench-adjustable-circle-fill me-2 text-info" />
+                Startup Product Maintenance Check — {maintTarget.product_name}
+              </h5>
+              <div className="small text-secondary">
+                Raises an internal maintenance task directly to Developers under <strong>Own Company Maintenance</strong> for any website, app, or AI automation issue.
+              </div>
+            </div>
+            <button type="button" className="btn-close" onClick={() => setMaintTarget(null)} />
+          </div>
+
+          <form onSubmit={handleLogInternalMaintenance} className="row g-3">
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Check / Issue Type</label>
+              <select
+                className="form-select"
+                value={maintForm.ticket_type}
+                onChange={(e) => setMaintForm({ ...maintForm, ticket_type: e.target.value })}
+              >
+                <option value="general_maintenance">Routine Website / App Check</option>
+                <option value="bug_fix">Bug / Error Fix</option>
+                <option value="feature_update">Feature / UI Update</option>
+                <option value="performance">Speed / Server Optimization</option>
+                <option value="security">SSL / Security / Backup</option>
+                <option value="seo_update">SEO / Content Update</option>
+              </select>
+            </div>
+            <div className="col-md-3">
+              <label className="form-label small fw-semibold">Priority</label>
+              <select
+                className="form-select"
+                value={maintForm.priority}
+                onChange={(e) => setMaintForm({ ...maintForm, priority: e.target.value })}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
+            <div className="col-md-5">
+              <label className="form-label small fw-semibold">Assign Developer</label>
+              <select
+                className="form-select"
+                value={maintForm.developer_id}
+                onChange={(e) => setMaintForm({ ...maintForm, developer_id: e.target.value })}
+              >
+                <option value="">Auto / Project Lead Developer</option>
+                {(team.developers || []).map((u) => (
+                  <option key={u.id} value={u.id}>{u.name} ({u.role_name})</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12">
+              <label className="form-label small fw-semibold">Maintenance Issue / Inspection Title *</label>
+              <input
+                type="text"
+                className="form-control"
+                value={maintForm.title}
+                onChange={(e) => setMaintForm({ ...maintForm, title: e.target.value })}
+                placeholder="e.g. Check payment webhook / homepage banner speed"
+                required
+              />
+            </div>
+            <div className="col-12">
+              <label className="form-label small fw-semibold">Details / Steps Observed</label>
+              <textarea
+                rows={2}
+                className="form-control"
+                value={maintForm.description}
+                onChange={(e) => setMaintForm({ ...maintForm, description: e.target.value })}
+                placeholder="Describe what needs checking or fixing by Developer Maintenance..."
+              />
+            </div>
+            <div className="col-12 d-flex justify-content-end gap-2">
+              <button type="button" className="btn btn-outline-secondary" onClick={() => setMaintTarget(null)}>Cancel</button>
+              <button type="submit" disabled={saving} className="btn btn-info fw-semibold">
+                {saving ? 'Sending to Developer Maintenance...' : 'Send Check / Issue to Developer Maintenance'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Create / Edit Startup Idea & Product Form */}
       {showProductForm && (
@@ -596,6 +846,23 @@ export default function StartupProductsPage() {
                 {(team.sales || []).map((u) => <option key={u.id} value={u.id}>{u.name} ({u.role_name})</option>)}
               </select>
             </div>
+
+            {!productForm.id && (
+              <div className="col-12">
+                <div className="form-check form-switch p-3 rounded-3 bg-danger-subtle border border-danger-subtle">
+                  <input
+                    className="form-check-input ms-0 me-2"
+                    type="checkbox"
+                    id="sendToZippyDevCheck"
+                    checked={Boolean(productForm.send_to_dev)}
+                    onChange={(e) => setProductForm({ ...productForm, send_to_dev: e.target.checked })}
+                  />
+                  <label className="form-check-label small fw-semibold text-danger-emphasis" htmlFor="sendToZippyDevCheck">
+                    Send directly to <strong>Zippy Enterprises Private Limited Projects</strong> (Developer Portal &rarr; Manager Expense Check &rarr; CEO Startup Review &rarr; Maintenance Checking)
+                  </label>
+                </div>
+              </div>
+            )}
 
             {productForm.id && (
               <div className="col-12">
@@ -836,7 +1103,7 @@ export default function StartupProductsPage() {
         </div>
       </div>
 
-      {/* Stage Filter Strip + Search */}
+      {activeTab === 'products' && (
       <div className="zippy-card bg-body p-3 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <div className="d-flex flex-wrap gap-1">
@@ -890,9 +1157,9 @@ export default function StartupProductsPage() {
           <table className="table table-hover align-middle mb-0">
             <thead className="table-light">
               <tr>
-                <th>Product / App</th>
+                <th>Product / Own Site</th>
                 <th>Type &amp; Tech</th>
-                <th>Stage</th>
+                <th>Stage &amp; Zippy Build Pipeline</th>
                 <th>Pricing</th>
                 <th>Marketing &amp; Sales</th>
                 <th>Revenue</th>
@@ -905,13 +1172,14 @@ export default function StartupProductsPage() {
               ) : (data.products || []).length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center text-secondary py-4">
-                    No startup ideas or products yet. Click <strong>Add Startup Idea / Product</strong> to create your first Zippy software product.
+                    No startup ideas or products yet. Click <strong>Add Startup Idea / Product</strong> to create your first Zippy website, app, or software product.
                   </td>
                 </tr>
               ) : (
                 (data.products || []).map((p) => {
                   const pt = PRODUCT_TYPE_MAP[p.product_type] || PRODUCT_TYPE_MAP.web_saas;
                   const st = PRODUCT_STAGE_MAP[p.stage] || PRODUCT_STAGE_MAP.idea;
+                  const canMaintCheck = Boolean(p.maintenance_check_enabled || p.ceo_review_status === 'approved' || p.linked_it_project_id);
                   return (
                     <tr key={p.id}>
                       <td>
@@ -928,19 +1196,54 @@ export default function StartupProductsPage() {
                       <td>
                         <span className={`badge ${st.cls}`}>{st.label}</span>
                         {p.lead_developer_name && <div className="small text-secondary mt-1">Dev: {p.lead_developer_name}</div>}
+                        <div className="d-flex flex-wrap gap-1 mt-1">
+                          {p.it_project_code ? (
+                            <span className="badge bg-danger-subtle text-danger">
+                              Zippy Dev: {p.it_project_code} ({String(p.it_delivery_status || '').replace(/_/g, ' ')})
+                            </span>
+                          ) : (
+                            <span className="badge bg-secondary-subtle text-secondary">Not in Dev Queue</span>
+                          )}
+                          {p.manager_expense_status === 'checked' && (
+                            <span className="badge bg-warning-subtle text-warning-emphasis">
+                              Mgr Expense: {formatInr(p.internal_expense_amount || 0)}
+                            </span>
+                          )}
+                          {p.ceo_review_status === 'approved' && (
+                            <span className="badge bg-info-subtle text-info-emphasis">
+                              CEO Approved · Maint. Check Ready
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="small">
-                        {p.selling_price != null && <div>One-Time: <strong>{formatInr(p.selling_price)}</strong></div>}
-                        {p.monthly_price != null && <div className="text-primary">Monthly: <strong>{formatInr(p.monthly_price)}/mo</strong></div>}
-                        {p.selling_price == null && p.monthly_price == null && <span className="text-secondary">Pricing TBD</span>}
+                        {p.pricing_model === 'internal_company' ? (
+                          <span className="badge bg-dark-subtle text-dark">Own Company Internal</span>
+                        ) : (
+                          <>
+                            {p.selling_price != null && <div>One-Time: <strong>{formatInr(p.selling_price)}</strong></div>}
+                            {p.monthly_price != null && <div className="text-primary">Monthly: <strong>{formatInr(p.monthly_price)}/mo</strong></div>}
+                            {p.selling_price == null && p.monthly_price == null && <span className="text-secondary">Pricing TBD</span>}
+                          </>
+                        )}
                       </td>
                       <td className="small">
                         <div><strong>{p.campaigns_count}</strong> Ad Campaigns · <strong>{p.leads_count}</strong> Leads</div>
-                        <div className="text-secondary">{p.sales_count} Sales Closed</div>
+                        <div className="text-secondary">{p.sales_count} Confirmed Clients</div>
                       </td>
                       <td className="fw-bold text-success">{formatInr(p.revenue_total)}</td>
                       <td className="text-end">
                         <div className="d-inline-flex flex-wrap justify-content-end gap-1">
+                          {!p.linked_it_project_id && (
+                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleSendToDev(p)}>
+                              <i className="bi bi-code-slash me-1" />Send to Zippy Dev
+                            </button>
+                          )}
+                          {canMaintCheck && (
+                            <button type="button" className="btn btn-sm btn-outline-info" onClick={() => openMaintenanceCheckDrawer(p)}>
+                              <i className="bi bi-shield-check me-1" />Maint. Check
+                            </button>
+                          )}
                           <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => openLaunchCampaign(p)}>
                             <i className="bi bi-megaphone me-1" />Market
                           </button>
@@ -963,6 +1266,262 @@ export default function StartupProductsPage() {
           </table>
         </div>
       </div>
+      )}
+
+      {activeTab === 'maintenance_checking' && (
+        <div className="d-flex flex-column gap-4 mb-4">
+          <div className="zippy-card bg-body p-4">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 className="fw-bold mb-1">
+                  <i className="bi bi-shield-check text-info me-2" />
+                  Startup Product Maintenance Checking — Own Company Websites, Apps &amp; AI Automations
+                </h5>
+                <p className="text-secondary small mb-0">
+                  After CEO Startup Review approves a build and its Manager-checked expense, check any own website, app, or AI automation here and raise tasks directly into Developer Maintenance.
+                </p>
+              </div>
+              {hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'manager', 'maintenance_manager']) && (
+                <Link to="/existing-clients?tab=zippy_internal" className="btn btn-sm btn-outline-dark fw-semibold">
+                  <i className="bi bi-wrench-adjustable me-1" /> View Developer Own-Company Maintenance Queue
+                </Link>
+              )}
+            </div>
+
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>Own Website / App / AI Product</th>
+                    <th>Zippy Dev Build &amp; Live URL</th>
+                    <th>Manager Expense &amp; CEO Approval</th>
+                    <th>Maint. Status</th>
+                    <th className="text-end">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.products || []).filter((p) => p.linked_it_project_id || p.product_type === 'company_website' || p.ceo_review_status === 'approved' || p.maintenance_check_enabled).length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="text-center text-secondary py-4">
+                        No own company websites, apps, or startup builds linked yet. Send any idea to Zippy Enterprises Private Limited Projects first.
+                      </td>
+                    </tr>
+                  ) : (
+                    (data.products || [])
+                      .filter((p) => p.linked_it_project_id || p.product_type === 'company_website' || p.ceo_review_status === 'approved' || p.maintenance_check_enabled)
+                      .map((p) => {
+                        const pt = PRODUCT_TYPE_MAP[p.product_type] || PRODUCT_TYPE_MAP.web_saas;
+                        const liveLink = p.it_live_url || p.landing_page_url || p.demo_url;
+                        return (
+                          <tr key={p.id}>
+                            <td>
+                              <div className="fw-bold">{p.product_name}</div>
+                              <div className="small text-secondary">
+                                {p.product_code} · <span className={`text-${pt.color}`}>{pt.shortLabel}</span>
+                              </div>
+                            </td>
+                            <td className="small">
+                              <div>
+                                {p.it_project_code ? (
+                                  <span className="badge bg-danger-subtle text-danger me-1">{p.it_project_code}</span>
+                                ) : (
+                                  <span className="badge bg-secondary-subtle text-secondary me-1">Not sent to Dev</span>
+                                )}
+                                {p.it_assigned_developer_name && <span className="text-secondary">Dev: {p.it_assigned_developer_name}</span>}
+                              </div>
+                              {liveLink && (
+                                <a href={liveLink} target="_blank" rel="noreferrer" className="text-decoration-none d-inline-block mt-1">
+                                  {liveLink}
+                                </a>
+                              )}
+                            </td>
+                            <td className="small">
+                              <div>
+                                Expense:{' '}
+                                {p.manager_expense_status === 'checked' ? (
+                                  <span className="badge bg-warning-subtle text-warning-emphasis">
+                                    Manager Checked ({formatInr(p.internal_expense_amount || 0)})
+                                  </span>
+                                ) : (
+                                  <span className="badge bg-secondary-subtle text-secondary">
+                                    {p.internal_expense_amount != null ? `${formatInr(p.internal_expense_amount)} (Pending Mgr)` : 'Pending Manager Check'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1">
+                                CEO:{' '}
+                                {p.ceo_review_status === 'approved' ? (
+                                  <span className="badge bg-success-subtle text-success">CEO Approved</span>
+                                ) : (
+                                  <span className="badge bg-secondary-subtle text-secondary">{p.ceo_review_status || 'Pending CEO'}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="small">
+                              {p.maintenance_check_enabled || p.ceo_review_status === 'approved' ? (
+                                <span className="badge bg-info text-dark">Checking Enabled</span>
+                              ) : (
+                                <span className="badge bg-light text-dark border">Awaiting CEO Approval</span>
+                              )}
+                              <div className="text-secondary mt-1">{p.open_internal_tickets || 0} open check(s)</div>
+                            </td>
+                            <td className="text-end">
+                              <div className="d-inline-flex flex-wrap justify-content-end gap-1">
+                                {!p.linked_it_project_id && (
+                                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleSendToDev(p)}>
+                                    Send to Zippy Dev
+                                  </button>
+                                )}
+                                {p.linked_it_project_id && (
+                                  <button type="button" className="btn btn-sm btn-info fw-semibold" onClick={() => openMaintenanceCheckDrawer(p)}>
+                                    <i className="bi bi-wrench me-1" />Check / Send Issue to Dev
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="zippy-card bg-body p-4">
+            <h6 className="fw-bold mb-3">
+              <i className="bi bi-list-check text-primary me-2" />
+              Internal Company Maintenance Tickets Raised to Developers ({(data.internal_maintenance_logs || []).length})
+            </h6>
+            {(data.internal_maintenance_logs || []).length === 0 ? (
+              <div className="text-secondary small">No internal maintenance checks raised yet. Use "Check / Send Issue to Dev" on any build above.</div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-sm table-hover align-middle mb-0">
+                  <thead className="table-light">
+                    <tr>
+                      <th>Ticket</th>
+                      <th>Own Site / App</th>
+                      <th>Issue &amp; Priority</th>
+                      <th>Developer</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.internal_maintenance_logs.map((m) => (
+                      <tr key={m.id}>
+                        <td className="small">
+                          <div className="fw-semibold">{m.ticket_code}</div>
+                          <div className="text-secondary">{String(m.logged_at || '').slice(0, 10)}</div>
+                        </td>
+                        <td className="small">
+                          <div className="fw-semibold">{m.product_name || m.project_title}</div>
+                          <div className="text-secondary">{m.it_project_code}</div>
+                        </td>
+                        <td className="small">
+                          <div className="fw-semibold">{m.title}</div>
+                          <span className="badge bg-secondary-subtle text-secondary me-1">{String(m.ticket_type).replace(/_/g, ' ')}</span>
+                          <span className="badge bg-warning-subtle text-warning-emphasis">{m.priority}</span>
+                        </td>
+                        <td className="small">{m.developer_name || 'Dev Queue'}</td>
+                        <td>
+                          <span className={`badge ${['resolved', 'closed'].includes(m.status) ? 'bg-success' : m.status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'}`}>
+                            {String(m.status).replace(/_/g, ' ').toUpperCase()}
+                          </span>
+                          {m.resolution_notes && <div className="small text-secondary mt-1">{m.resolution_notes}</div>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'confirm_clients' && (
+        <div className="zippy-card bg-body p-4 mb-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h5 className="fw-bold mb-1">
+                <i className="bi bi-person-check-fill text-success me-2" />
+                Product Confirm Clients ({(data.confirmed_clients || []).length})
+              </h5>
+              <p className="text-secondary small mb-0">
+                Customers confirmed via Sales Executive Dashboard (<strong>Zippy Enterprises Startup Ideas</strong>) and direct Startup Product sales.
+                Customer support &amp; site bugs are managed separately inside <strong>Startup Product Clients Maintenance</strong>.
+              </p>
+            </div>
+            {hasAnyRole(['maintenance_manager', 'manager', 'sales_manager', 'sales_executive', 'developer', 'web_developer', 'app_developer', 'ai_agent_developer']) && (
+              <Link to="/startup-product-maintenance" className="btn btn-sm btn-danger fw-semibold">
+                <i className="bi bi-tools me-1" /> Go to Startup Product Clients Maintenance
+              </Link>
+            )}
+          </div>
+
+          {(data.confirmed_clients || []).length === 0 ? (
+            <div className="text-secondary small py-3">
+              No product confirmed clients saved yet. Sales executives can call ad leads under "Zippy Enterprises Startup Ideas" and click "Confirm Product Client" in Sales Dashboard.
+            </div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>Sale Code</th>
+                    <th>Confirmed Customer</th>
+                    <th>Product &amp; Source Ad</th>
+                    <th>Live Site / Deploy URL</th>
+                    <th>Plan &amp; Price</th>
+                    <th>Sold By</th>
+                    <th>Client Support Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.confirmed_clients.map((sc) => (
+                    <tr key={sc.id}>
+                      <td className="small">
+                        <div className="fw-bold">{sc.sale_code}</div>
+                        <div className="text-secondary">{String(sc.sold_at || '').slice(0, 10)}</div>
+                      </td>
+                      <td className="small">
+                        <div className="fw-semibold">{sc.buyer_business || sc.buyer_name}</div>
+                        <div className="text-secondary">{sc.buyer_name}{sc.buyer_phone ? ` · ${sc.buyer_phone}` : ''}</div>
+                        {sc.buyer_email && <div className="text-secondary">{sc.buyer_email}</div>}
+                      </td>
+                      <td className="small">
+                        <div className="fw-semibold">{sc.product_name}</div>
+                        <div className="text-secondary">{sc.product_code}{sc.campaign_name ? ` · ${sc.campaign_name}` : ''}</div>
+                      </td>
+                      <td className="small">
+                        {sc.customer_site_url ? (
+                          <a href={sc.customer_site_url} target="_blank" rel="noreferrer">{sc.customer_site_url}</a>
+                        ) : (
+                          <span className="text-secondary">Pending URL</span>
+                        )}
+                      </td>
+                      <td className="small">
+                        <div className="fw-bold text-success">{formatInr(sc.sale_amount)}</div>
+                        <div className="text-secondary">{String(sc.plan_type).replace(/_/g, ' ')} ({sc.seats_or_units}) · {String(sc.payment_status).toUpperCase()}</div>
+                      </td>
+                      <td className="small">{sc.sold_by_name || 'Sales Team'}</td>
+                      <td className="small">
+                        <span className={`badge ${sc.maintenance_status === 'active' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'} me-1`}>
+                          {String(sc.maintenance_status || 'active').toUpperCase()}
+                        </span>
+                        {Number(sc.open_tickets_count || 0) > 0 && (
+                          <span className="badge bg-warning text-dark">{sc.open_tickets_count} Open Issue</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Product Detail & Timeline Panel */}
       {detailData?.product && (
@@ -1035,6 +1594,7 @@ export default function StartupProductsPage() {
       )}
 
       {/* Buyer Leads from Digital Marketing & Recent Sales */}
+      {activeTab === 'products' && (
       <div className="row g-4">
         <div className="col-lg-6">
           <div className="zippy-card bg-body p-4 h-100">
@@ -1128,6 +1688,7 @@ export default function StartupProductsPage() {
           </div>
         </div>
       </div>
+      )}
     </Layout>
   );
 }

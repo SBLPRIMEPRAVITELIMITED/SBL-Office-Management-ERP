@@ -1,11 +1,19 @@
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
 body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: clip;
 }
 
 .zippy-sidebar {
   width: 268px;
   min-height: 100vh;
   border-right: 1px solid var(--bs-border-color);
+  flex-shrink: 0;
 }
 
 .zippy-nav-link {
@@ -18,7 +26,7 @@ body {
   align-items: center;
   gap: 0.65rem;
   text-decoration: none;
-  transition: all 0.15s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .zippy-nav-link:hover,
@@ -31,18 +39,92 @@ body {
   border: 1px solid var(--bs-border-color);
   border-radius: 1rem;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .zippy-module-box {
   border: 1px solid var(--bs-border-color);
   border-radius: 1.25rem;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
 .zippy-module-box:hover {
-  transform: translateY(-4px);
+  transform: translate3d(0, -2px, 0);
   border-color: #0d6efd;
-  box-shadow: 0 14px 30px rgba(13, 110, 253, 0.14);
+  box-shadow: 0 12px 24px rgba(13, 110, 253, 0.12);
+}
+
+/* Crisp React modal overlay (no Bootstrap backdrop freeze) */
+.zippy-react-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  background-color: rgba(15, 23, 42, 0.48);
+  overflow-y: auto;
+  padding: 1.5rem 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  animation: zippyFadeIn 0.12s ease-out;
+}
+
+.zippy-react-modal-dialog {
+  width: 100%;
+  max-width: 720px;
+  margin-top: 1.5rem;
+}
+
+.zippy-react-modal-dialog.modal-sm-custom {
+  max-width: 540px;
+}
+
+/* Subtle non-blocking page enter animation (opacity-only prevents subpixel text blur & sticky breakages) */
+.zippy-page-enter {
+  animation: zippyFadeIn 0.14s ease-out;
+}
+
+@keyframes zippyFadeIn {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+/* Smooth shimmer skeleton loader */
+.zippy-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.12) 25%,
+    rgba(148, 163, 184, 0.24) 37%,
+    rgba(148, 163, 184, 0.12) 63%
+  );
+  background-size: 400% 100%;
+  border-radius: 0.65rem;
+  animation: zippyShimmer 1.2s ease infinite;
+}
+
+@keyframes zippyShimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Thin top progress indicator during background network refreshes */
+.zippy-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 2000;
+  background: linear-gradient(90deg, transparent, #0d6efd 45%, #20c997 75%, transparent);
+  background-size: 200% 100%;
+  animation: zippyProgressSlide 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes zippyProgressSlide {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .sla-pulse {
@@ -52,4 +134,19 @@ body {
 @keyframes pulseBadge {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.65; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zippy-module-box,
+  .zippy-nav-link,
+  .zippy-card,
+  .zippy-page-enter,
+  .zippy-react-modal-backdrop,
+  .zippy-skeleton,
+  .zippy-top-progress,
+  .sla-pulse {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
 }

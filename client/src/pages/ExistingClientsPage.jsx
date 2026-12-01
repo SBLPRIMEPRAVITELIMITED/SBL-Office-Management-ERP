@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiFetch, formatInr } from '../api/client.js';
+import { apiFetch, formatInr, getCachedApi } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 import {
@@ -36,18 +36,23 @@ const EMPTY_EXISTING_FORM = {
 export default function ExistingClientsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTrack = searchParams.get('track') || '';
+  const initialTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'clients';
 
   const [data, setData] = useState({
     stats: {},
     projects: [],
+    internal_zippy_projects: [],
+    internal_zippy_tickets: [],
     developers: [],
     allowed_tracks: [],
     can_see_all_tracks: true,
   });
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [trackFilter, setTrackFilter] = useState(initialTrack);
   const [maintenanceFilter, setMaintenanceFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [form, setForm] = useState(EMPTY_EXISTING_FORM);
   const [saving, setSaving] = useState(false);
@@ -56,20 +61,33 @@ export default function ExistingClientsPage() {
 
   useEffect(() => {
     const paramTrack = searchParams.get('track') || '';
+    const paramTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'clients';
     if (paramTrack !== trackFilter) {
       setTrackFilter(paramTrack);
+    }
+    if (paramTab !== activeTab) {
+      setActiveTab(paramTab);
     }
   }, [searchParams]);
 
   const load = async (activeTrack = trackFilter, activeMaint = maintenanceFilter) => {
-    setLoading(true);
+    const params = new URLSearchParams();
+    if (activeTrack) params.set('track', activeTrack);
+    if (activeMaint) params.set('maintenance_status', activeMaint);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const path = `/existing-clients/dashboard${qs}`;
+    const cached = getCachedApi(path);
+    if (cached) {
+      setData(cached);
+      hasLoadedRef.current = true;
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     setErr('');
     try {
-      const params = new URLSearchParams();
-      if (activeTrack) params.set('track', activeTrack);
-      if (activeMaint) params.set('maintenance_status', activeMaint);
-      const qs = params.toString() ? `?${params.toString()}` : '';
-      const res = await apiFetch(`/existing-clients/dashboard${qs}`);
+      const res = await apiFetch(path);
+      hasLoadedRef.current = true;
       setData(res);
       if (!res.can_see_all_tracks && res.allowed_tracks?.length === 1) {
         const onlyTrack = res.allowed_tracks[0];
@@ -170,18 +188,160 @@ export default function ExistingClientsPage() {
             Track completed Websites, Mobile Apps, and AI Agent Automations with AMC plans, end dates, client search, and support history.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary fw-semibold"
-          onClick={() => setShowAddForm((prev) => !prev)}
-        >
-          <i className={`bi ${showAddForm ? 'bi-x-lg' : 'bi-plus-circle'} me-1`} />
-          {showAddForm ? 'Close Form' : 'Add Existing Client'}
-        </button>
+        <div className="d-flex flex-wrap gap-2">
+          <Link to="/startup-product-maintenance" className="btn btn-outline-danger fw-semibold">
+            <i className="bi bi-life-preserver me-1" /> Startup Product Clients Maint. (Separate)
+          </Link>
+          <button
+            type="button"
+            className="btn btn-primary fw-semibold"
+            onClick={() => setShowAddForm((prev) => !prev)}
+          >
+            <i className={`bi ${showAddForm ? 'bi-x-lg' : 'bi-plus-circle'} me-1`} />
+            {showAddForm ? 'Close Form' : 'Add Existing Client'}
+          </button>
+        </div>
       </div>
 
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
+
+      {/* Custom Client Maintenance vs Own Company (Zippy Pvt Ltd) Maintenance */}
+      <div className="d-flex flex-wrap gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('clients');
+            const np = new URLSearchParams(searchParams);
+            np.delete('tab');
+            setSearchParams(np, { replace: true });
+          }}
+          className={`btn ${activeTab === 'clients' ? 'btn-dark fw-semibold' : 'btn-outline-secondary'}`}
+        >
+          <i className="bi bi-shield-check me-1" />
+          Client Agency Maintenance ({s.total || 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('zippy_internal');
+            const np = new URLSearchParams(searchParams);
+            np.set('tab', 'zippy_internal');
+            setSearchParams(np, { replace: true });
+          }}
+          className={`btn ${activeTab === 'zippy_internal' ? 'btn-danger fw-semibold' : 'btn-outline-danger'}`}
+        >
+          <i className="bi bi-building-fill-gear me-1" />
+          Own Company Maintenance — Zippy Pvt Ltd ({(data.internal_zippy_projects || []).length})
+          {(data.internal_zippy_tickets || []).filter((t) => ['open', 'in_progress'].includes(t.status)).length > 0 && (
+            <span className="badge bg-warning text-dark ms-2">
+              {(data.internal_zippy_tickets || []).filter((t) => ['open', 'in_progress'].includes(t.status)).length} Open Checks
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === 'zippy_internal' && (
+        <div className="zippy-card bg-body p-4 mb-4 border border-danger-subtle">
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h5 className="fw-bold mb-0">
+                <i className="bi bi-building-fill-gear text-danger me-2" />
+                Zippy Enterprises Pvt Ltd — Own Websites, Apps &amp; AI Maintenance ({(data.internal_zippy_projects || []).length})
+              </h5>
+              <div className="small text-secondary">
+                Internal Zippy builds approved by CEO and flagged from Startup Product Maintenance Checking for Developer maintenance.
+              </div>
+            </div>
+            <Link to="/it-developers/zippy-projects" className="btn btn-sm btn-outline-danger">
+              Open Zippy Pvt Ltd Dev Projects
+            </Link>
+          </div>
+
+          <div className="table-responsive mb-4">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Zippy Asset / Website / App</th>
+                  <th>Live URL &amp; Developer</th>
+                  <th>Status &amp; Tickets</th>
+                  <th className="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.internal_zippy_projects || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="text-center text-secondary py-4">
+                      No CEO-approved internal Zippy websites/apps active in maintenance yet.
+                    </td>
+                  </tr>
+                ) : (
+                  (data.internal_zippy_projects || []).map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="fw-bold">{p.project_title}</div>
+                        <div className="small text-secondary">{p.project_code} · Zippy Enterprises Pvt Ltd</div>
+                      </td>
+                      <td className="small">
+                        <div>Dev: <strong>{p.developer_name || 'Developer Team'}</strong></div>
+                        {p.live_url && (
+                          <a href={p.live_url} target="_blank" rel="noreferrer" className="text-decoration-none">
+                            {p.live_url}
+                          </a>
+                        )}
+                      </td>
+                      <td className="small">
+                        <span className="badge bg-success-subtle text-success me-1">Active Own Maint.</span>
+                        {Number(p.open_tickets) > 0 && (
+                          <span className="badge bg-warning text-dark">{p.open_tickets} Open Checks</span>
+                        )}
+                      </td>
+                      <td className="text-end">
+                        <Link to={`/existing-clients/${p.id}`} className="btn btn-sm btn-danger fw-semibold">
+                          Maintain / Resolve Tickets
+                        </Link>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {(data.internal_zippy_tickets || []).length > 0 && (
+            <>
+              <h6 className="fw-bold mb-2">Maintenance Checks From Startup Portal ({data.internal_zippy_tickets.length})</h6>
+              <div className="table-responsive">
+                <table className="table table-sm table-hover align-middle mb-0">
+                  <thead className="table-light">
+                    <tr><th>Asset</th><th>Check / Issue</th><th>Priority</th><th>Status</th><th className="text-end">Workspace</th></tr>
+                  </thead>
+                  <tbody>
+                    {data.internal_zippy_tickets.map((t) => (
+                      <tr key={t.id}>
+                        <td className="small fw-semibold">{t.project_title} ({t.project_code})</td>
+                        <td className="small">
+                          <div className="fw-semibold">{t.title}</div>
+                          {t.description && <div className="text-secondary">{t.description}</div>}
+                        </td>
+                        <td><span className="badge bg-info-subtle text-info">{String(t.priority).toUpperCase()}</span></td>
+                        <td>
+                          <span className={`badge ${['resolved', 'closed'].includes(t.status) ? 'bg-success-subtle text-success' : 'bg-warning text-dark'}`}>
+                            {String(t.status).toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="text-end">
+                          <Link to={`/existing-clients/${t.it_project_id}`} className="btn btn-sm btn-outline-primary">Open</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Service Options Selector: Websites, Apps, AI Agent Services */}
       <div className="row g-3 mb-4">

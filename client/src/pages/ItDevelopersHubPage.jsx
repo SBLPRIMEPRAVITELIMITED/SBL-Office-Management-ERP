@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch } from '../api/client.js';
+import { apiFetch, getCachedApi, scrollToTopIfNeeded } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -40,6 +40,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const [data, setData] = useState({ stats: {}, projects: [], won_import_candidates: [], developers: [] });
   const [allProjectsForSubmit, setAllProjectsForSubmit] = useState([]);
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showSubmitForm, setShowSubmitForm] = useState(false);
   const [search, setSearch] = useState('');
@@ -49,14 +50,15 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const [startingId, setStartingId] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
-  const initialTrack = activeTrack !== 'all' ? activeTrack : 'web_developer';
+  const isZippyInternal = activeTrack === 'zippy_internal';
+  const initialTrack = activeTrack !== 'all' && !isZippyInternal ? activeTrack : 'web_developer';
   const [form, setForm] = useState({
     ...EMPTY_FORM,
     service_track: initialTrack,
     tech_stack: ALL_TRACK_META[initialTrack]?.defaultTech || '',
   });
   const [submitForm, setSubmitForm] = useState({
-    service_track: initialTrack,
+    service_track: isZippyInternal ? 'zippy_internal' : initialTrack,
     it_project_id: '',
     title: 'Final Production Delivery & Handover',
     deliverable_type: 'deployment',
@@ -66,19 +68,56 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   });
 
   const loadDashboard = async () => {
-    setLoading(true);
+    const qs = new URLSearchParams();
+    if (!isZippyInternal && activeTrack !== 'all') qs.set('track', activeTrack);
+    if (statusFilter) qs.set('status', statusFilter);
+    if (!isZippyInternal && maintFilter) qs.set('maintenance_status', maintFilter);
+    if (search.trim()) qs.set('search', search.trim());
+
+    const primaryPath = isZippyInternal
+      ? `/it-developers/zippy-projects?${qs.toString()}`
+      : `/it-developers/dashboard?${qs.toString()}`;
+    const cached = getCachedApi(primaryPath);
+    if (cached) {
+      if (isZippyInternal) {
+        setData({
+          stats: cached.stats || {},
+          projects: cached.projects || [],
+          won_import_candidates: [],
+          developers: cached.developers || [],
+        });
+        setAllProjectsForSubmit(cached.projects || []);
+      } else {
+        setData(cached);
+        setAllProjectsForSubmit(cached.projects || []);
+      }
+      hasLoadedRef.current = true;
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
+
     try {
-      const qs = new URLSearchParams();
-      if (activeTrack !== 'all') qs.set('track', activeTrack);
-      if (statusFilter) qs.set('status', statusFilter);
-      if (maintFilter) qs.set('maintenance_status', maintFilter);
-      if (search.trim()) qs.set('search', search.trim());
+      if (isZippyInternal) {
+        const res = await apiFetch(primaryPath);
+        hasLoadedRef.current = true;
+        setData({
+          stats: res.stats || {},
+          projects: res.projects || [],
+          won_import_candidates: [],
+          developers: res.developers || [],
+        });
+        setAllProjectsForSubmit(res.projects || []);
+        return;
+      }
+
       const [res, allRes] = await Promise.all([
-        apiFetch(`/it-developers/dashboard?${qs.toString()}`),
+        apiFetch(primaryPath),
         canSeeAllTracks && (activeTrack !== 'all' || statusFilter || maintFilter || search.trim())
           ? apiFetch('/it-developers/dashboard')
           : Promise.resolve(null),
       ]);
+      hasLoadedRef.current = true;
       setData(res);
       setAllProjectsForSubmit(allRes ? allRes.projects || [] : res.projects || []);
     } catch (err) {
@@ -89,15 +128,19 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   };
 
   useEffect(() => {
-    setForm((prev) => ({
-      ...prev,
-      service_track: activeTrack !== 'all' ? activeTrack : prev.service_track,
-      tech_stack:
-        activeTrack !== 'all' && (!prev.tech_stack || Object.values(ALL_TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
-          ? ALL_TRACK_META[activeTrack]?.defaultTech || prev.tech_stack
-          : prev.tech_stack,
-    }));
-    if (activeTrack !== 'all') {
+    if (!isZippyInternal) {
+      setForm((prev) => ({
+        ...prev,
+        service_track: activeTrack !== 'all' ? activeTrack : prev.service_track,
+        tech_stack:
+          activeTrack !== 'all' && (!prev.tech_stack || Object.values(ALL_TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
+            ? ALL_TRACK_META[activeTrack]?.defaultTech || prev.tech_stack
+            : prev.tech_stack,
+      }));
+    }
+    if (isZippyInternal) {
+      setSubmitForm((prev) => ({ ...prev, service_track: 'zippy_internal', it_project_id: '' }));
+    } else if (activeTrack !== 'all') {
       setSubmitForm((prev) => ({ ...prev, service_track: activeTrack, it_project_id: '' }));
     }
     loadDashboard();
@@ -112,8 +155,11 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   };
 
   const getTrackCandidates = (track) => {
-    const pool = (allProjectsForSubmit.length ? allProjectsForSubmit : data.projects || [])
-      .filter((p) => p.service_track === track);
+    const rawPool = allProjectsForSubmit.length ? allProjectsForSubmit : data.projects || [];
+    const pool =
+      track === 'zippy_internal'
+        ? rawPool.filter((p) => p.project_scope === 'zippy_internal')
+        : rawPool.filter((p) => p.service_track === track && p.project_scope !== 'zippy_internal');
     return pool.sort((a, b) => {
       const aDone = ['submitted_delivered', 'maintenance_active', 'completed'].includes(a.delivery_status) ? 1 : 0;
       const bDone = ['submitted_delivered', 'maintenance_active', 'completed'].includes(b.delivery_status) ? 1 : 0;
@@ -122,7 +168,8 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   };
 
   const openSubmitProjectForm = (proj = null) => {
-    const targetTrack = proj?.service_track || (activeTrack !== 'all' ? activeTrack : submitForm.service_track || 'web_developer');
+    const isInternalProj = proj?.project_scope === 'zippy_internal' || isZippyInternal;
+    const targetTrack = isInternalProj ? 'zippy_internal' : (proj?.service_track || (activeTrack !== 'all' ? activeTrack : submitForm.service_track || 'web_developer'));
     const candidates = getTrackCandidates(targetTrack);
     const picked = proj || candidates.find((p) => !['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status)) || candidates[0] || null;
     setShowCreateForm(false);
@@ -137,7 +184,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       notes: '',
     });
     if (proj) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopIfNeeded();
     }
   };
 
@@ -169,7 +216,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const handleSubmitClientProject = async (e) => {
     e.preventDefault();
     if (!submitForm.it_project_id) {
-      setFeedback({ type: 'danger', text: 'Please select a completed client project to submit.' });
+      setFeedback({ type: 'danger', text: 'Please select a completed project to submit.' });
       return;
     }
     setSaving(true);
@@ -182,7 +229,10 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       setShowSubmitForm(false);
       setFeedback({
         type: 'success',
-        text: `Submitted ${res.project.project_code} (${res.project.business_name}) to Manager Dashboard — ready for Manager to close deal money!`,
+        text:
+          res.project.project_scope === 'zippy_internal'
+            ? `Submitted Zippy Pvt Ltd build ${res.project.project_code} (${res.project.project_title}) to Manager Dashboard for internal expense review!`
+            : `Submitted ${res.project.project_code} (${res.project.business_name}) to Manager Dashboard — ready for Manager to close deal money!`,
       });
       await loadDashboard();
     } catch (err) {
@@ -263,23 +313,35 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   };
 
   const stats = data.stats || {};
-  const activeMeta = activeTrack !== 'all' ? (ALL_TRACK_META[activeTrack] || TRACK_META[activeTrack]) : null;
-  const pageTitle = activeMeta
-    ? `${activeMeta.label} — Confirmed Clients Dashboard`
-    : 'Developers Dashboard — Confirmed Clients Hub';
+  const activeMeta = !isZippyInternal && activeTrack !== 'all' ? (ALL_TRACK_META[activeTrack] || TRACK_META[activeTrack]) : null;
+  const pageTitle = isZippyInternal
+    ? 'Zippy Enterprises Private Limited Projects'
+    : activeMeta
+      ? `${activeMeta.label} — Confirmed Clients Dashboard`
+      : 'Developers Dashboard — Confirmed Clients Hub';
 
   return (
     <Layout title={pageTitle}>
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
-          <span className="badge bg-info-subtle text-info mb-1">DEVELOPERS WORKSPACE · CLIENTS SUCCESS DASHBOARD</span>
+          <span className={`badge mb-1 ${isZippyInternal ? 'bg-danger-subtle text-danger' : 'bg-info-subtle text-info'}`}>
+            {isZippyInternal
+              ? 'ZIPPY ENTERPRISES PRIVATE LIMITED · INTERNAL COMPANY PROJECTS'
+              : 'DEVELOPERS WORKSPACE · CLIENTS SUCCESS DASHBOARD'}
+          </span>
           <h3 className="fw-bold mb-1">
-            {activeMeta ? `${activeMeta.label} — Confirmed Clients` : 'Developers Dashboard — Main Confirmed Clients Hub'}
+            {isZippyInternal
+              ? 'Zippy Enterprises Private Limited Projects'
+              : activeMeta
+                ? `${activeMeta.label} — Confirmed Clients`
+                : 'Developers Dashboard — Main Confirmed Clients Hub'}
           </h3>
           <p className="text-secondary small mb-0">
-            {activeMeta
-              ? `${activeMeta.subtitle} · Review confirmed client requirements from Sales and click Start Project.`
-              : 'Main Clients Success dashboard for Web Developer, App Developer, AI Agent Automation & Startup Products — view confirmed clients, review requirements, start projects & manage maintenance.'}
+            {isZippyInternal
+              ? 'Internal company startup ideas, own websites & business apps sent from the Startup Ideas Portal — Start build, develop & submit to Manager for expense check.'
+              : activeMeta
+                ? `${activeMeta.subtitle} · Review confirmed client requirements from Sales and click Start Project.`
+                : 'Main Clients Success dashboard for Web Developer, App Developer, AI Agent Automation & Zippy Pvt Ltd Projects — review requirements, start projects & manage maintenance.'}
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -289,19 +351,21 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
             onClick={() => (showSubmitForm ? setShowSubmitForm(false) : openSubmitProjectForm())}
           >
             <i className={`bi ${showSubmitForm ? 'bi-x-lg' : 'bi-cloud-upload-fill'} me-1`} />
-            {showSubmitForm ? 'Close Submit Form' : 'Submit Client Project'}
+            {showSubmitForm ? 'Close Submit Form' : (isZippyInternal ? 'Submit Build to Manager' : 'Submit Client Project')}
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setShowSubmitForm(false);
-              setShowCreateForm((v) => !v);
-            }}
-          >
-            <i className={`bi ${showCreateForm ? 'bi-x-lg' : 'bi-plus-circle-fill'} me-1`} />
-            {showCreateForm ? 'Close Intake Form' : 'New Client Project'}
-          </button>
+          {!isZippyInternal && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setShowSubmitForm(false);
+                setShowCreateForm((v) => !v);
+              }}
+            >
+              <i className={`bi ${showCreateForm ? 'bi-x-lg' : 'bi-plus-circle-fill'} me-1`} />
+              {showCreateForm ? 'Close Intake Form' : 'New Client Project'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -312,17 +376,21 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         </div>
       )}
 
-      {/* Top Submit Client Project Form (Automatically Syncs to Manager Dashboard) */}
+      {/* Top Submit Project Form */}
       {showSubmitForm && (
         <div className="zippy-card bg-body p-4 mb-4 border border-success border-2">
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
               <h5 className="fw-bold text-success mb-0">
                 <i className="bi bi-cloud-check-fill me-2" />
-                Submit Completed Client Project to Manager Dashboard
+                {submitForm.service_track === 'zippy_internal'
+                  ? 'Submit Zippy Enterprises Pvt Ltd Project to Manager (Expense Check)'
+                  : 'Submit Completed Client Project to Manager Dashboard'}
               </h5>
               <div className="small text-secondary">
-                Select your developer role and the completed client project — submitting sends it directly to the Manager Dashboard to close deal money.
+                {submitForm.service_track === 'zippy_internal'
+                  ? 'Submitting sends this internal company website/app build directly to Manager Dashboard to check build expenses and forward to CEO.'
+                  : 'Select your developer role and the completed client project — submitting sends it directly to the Manager Dashboard to close deal money.'}
               </div>
             </div>
           </div>
@@ -338,17 +406,18 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                 {allowedTracks.map((t) => (
                   <option key={t.key} value={t.key}>{t.label}</option>
                 ))}
+                <option value="zippy_internal">Zippy Enterprises Pvt Ltd Projects (Internal)</option>
               </select>
             </div>
             <div className="col-md-8">
-              <label className="form-label small fw-semibold">Select Completed Client Project *</label>
+              <label className="form-label small fw-semibold">Select Completed Project *</label>
               <select
                 className="form-select"
                 value={submitForm.it_project_id}
                 onChange={(e) => handleSubmitSelectProject(e.target.value)}
                 required
               >
-                <option value="">-- Choose completed project in this developer role --</option>
+                <option value="">-- Choose project --</option>
                 {getTrackCandidates(submitForm.service_track).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.business_name} — {p.project_title} ({p.project_code}) [{DELIVERY_BADGE[p.delivery_status]?.label || p.delivery_status}]
@@ -402,11 +471,11 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               />
             </div>
             <div className="col-md-8">
-              <label className="form-label small fw-semibold">Completion & Handover Notes for Manager</label>
+              <label className="form-label small fw-semibold">Completion &amp; Handover Notes for Manager</label>
               <input
                 type="text"
                 className="form-control"
-                placeholder="Completed all client requirements, QA verified, ready for Manager payment closure..."
+                placeholder={submitForm.service_track === 'zippy_internal' ? 'Internal build completed; list tools/server costs if any for Manager...' : 'Completed all client requirements, QA verified, ready for Manager payment closure...'}
                 value={submitForm.notes}
                 onChange={(e) => setSubmitForm({ ...submitForm, notes: e.target.value })}
               />
@@ -417,7 +486,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               </button>
               <button type="submit" className="btn btn-success fw-semibold" disabled={saving}>
                 <i className="bi bi-send-check-fill me-1" />
-                {saving ? 'Submitting...' : 'Submit Client Project to Manager'}
+                {saving ? 'Submitting...' : (submitForm.service_track === 'zippy_internal' ? 'Submit Build to Manager' : 'Submit Client Project to Manager')}
               </button>
             </div>
           </form>
@@ -425,47 +494,68 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       )}
 
       {/* Dedicated Developer Service Track Cards (scoped by role) */}
-      {canSeeAllTracks && (
-        <div className="row g-3 mb-4">
-          <div className="col-md-3">
-            <button
-              type="button"
-              onClick={() => navigate('/it-developers')}
-              className={`w-100 text-start zippy-card p-3 bg-body border ${activeTrack === 'all' ? 'border-dark border-2 shadow-sm' : ''}`}
-            >
-              <div className="d-flex justify-content-between align-items-center mb-1">
-                <span className="fw-bold"><i className="bi bi-check2-circle me-2" />All Confirmed Clients</span>
-                <span className="badge bg-dark">{stats.total || 0}</span>
-              </div>
-              <div className="text-secondary small">
-                {stats.confirmed_pending_start || 0} ready · {stats.in_progress || 0} active · {stats.submitted || 0} delivered
-              </div>
-            </button>
-          </div>
+      <div className="row g-3 mb-4">
+        {canSeeAllTracks && (
+          <>
+            <div className="col-md-3">
+              <button
+                type="button"
+                onClick={() => navigate('/it-developers')}
+                className={`w-100 text-start zippy-card p-3 bg-body border ${activeTrack === 'all' ? 'border-dark border-2 shadow-sm' : ''}`}
+              >
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <span className="fw-bold"><i className="bi bi-check2-circle me-2" />All Confirmed Clients</span>
+                  <span className="badge bg-dark">{stats.total || 0}</span>
+                </div>
+                <div className="text-secondary small">
+                  {stats.confirmed_pending_start || 0} ready · {stats.in_progress || 0} active · {stats.submitted || 0} delivered
+                </div>
+              </button>
+            </div>
 
-          {SERVICE_TRACK_LIST.map((t) => {
-            const isSelected = activeTrack === t.key;
-            return (
-              <div className="col-md-3" key={t.key}>
-                <button
-                  type="button"
-                  onClick={() => navigate(t.devRoute || t.route)}
-                  className={`w-100 text-start zippy-card p-3 bg-body border ${isSelected ? `border-${t.color} border-2 shadow-sm` : ''}`}
-                >
-                  <div className="d-flex justify-content-between align-items-center mb-1">
-                    <span className="fw-bold">
-                      <i className={`bi ${t.icon} text-${t.color} me-2`} />
-                      {t.label}
-                    </span>
-                    <span className={`badge bg-${t.color}`}>{stats[t.key] || 0}</span>
-                  </div>
-                  <div className="text-secondary small text-truncate">{t.subtitle}</div>
-                </button>
-              </div>
-            );
-          })}
+            {TRACK_LIST.map((t) => {
+              const isSelected = activeTrack === t.key;
+              return (
+                <div className="col-md-3" key={t.key}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(t.devRoute || t.route)}
+                    className={`w-100 text-start zippy-card p-3 bg-body border ${isSelected ? `border-${t.color} border-2 shadow-sm` : ''}`}
+                  >
+                    <div className="d-flex justify-content-between align-items-center mb-1">
+                      <span className="fw-bold">
+                        <i className={`bi ${t.icon} text-${t.color} me-2`} />
+                        {t.label}
+                      </span>
+                      <span className={`badge bg-${t.color}`}>{stats[t.key] || 0}</span>
+                    </div>
+                    <div className="text-secondary small text-truncate">{t.subtitle}</div>
+                  </button>
+                </div>
+              );
+            })}
+          </>
+        )}
+
+        <div className={canSeeAllTracks ? 'col-md-3' : 'col-md-6'}>
+          <button
+            type="button"
+            onClick={() => navigate('/it-developers/zippy-projects')}
+            className={`w-100 text-start zippy-card p-3 bg-body border ${isZippyInternal ? 'border-danger border-2 shadow-sm' : ''}`}
+          >
+            <div className="d-flex justify-content-between align-items-center mb-1">
+              <span className="fw-bold">
+                <i className="bi bi-building-fill-gear text-danger me-2" />
+                Zippy Enterprises Pvt Ltd Projects
+              </span>
+              <span className="badge bg-danger">{isZippyInternal ? (stats.total || 0) : (stats.zippy_internal || 0)}</span>
+            </div>
+            <div className="text-secondary small text-truncate">
+              Own Company Websites, Startup Apps &amp; AI Builds
+            </div>
+          </button>
         </div>
-      )}
+      </div>
 
       {/* Quick KPI Strip */}
       <div className="row g-3 mb-4">
@@ -792,12 +882,19 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
                   const isReadyToStart = ['confirmed_pending_start', 'intake'].includes(p.delivery_status);
                   const isSubmitted = ['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status);
+                  const isZippyInternal = p.project_scope === 'zippy_internal';
                   return (
                     <tr key={p.id} className={isReadyToStart ? 'table-info bg-opacity-10' : ''}>
                       <td>
-                        <div className="fw-semibold">{p.project_title}</div>
+                        <div className="fw-semibold">
+                          {p.project_title}
+                          {isZippyInternal && (
+                            <span className="badge bg-danger text-white ms-2">Zippy Pvt Ltd</span>
+                          )}
+                        </div>
                         <div className="text-secondary small">
                           {p.project_code}
+                          {p.product_code && <span className="badge bg-purple-subtle text-dark border ms-1">{p.product_code}</span>}
                           {p.sales_project_code && <span className="badge bg-success-subtle text-success ms-1">Sales: {p.sales_project_code}</span>}
                         </div>
                         {p.milestones_total > 0 && (
@@ -819,6 +916,9 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                           <i className={`bi ${tm.icon} me-1`} />
                           {tm.shortLabel}
                         </span>
+                        {isZippyInternal && (
+                          <div className="small text-danger fw-semibold mt-1">Own Company Build</div>
+                        )}
                       </td>
                       <td style={{ maxWidth: '280px' }}>
                         <div className="fw-semibold">{p.business_name}</div>
@@ -830,7 +930,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                         </div>
                         {p.confirmed_by_name && (
                           <div className="text-secondary" style={{ fontSize: '.72rem' }}>
-                            Confirmed by: {p.confirmed_by_name}
+                            {isZippyInternal ? 'Submitted by' : 'Confirmed by'}: {p.confirmed_by_name}
                           </div>
                         )}
                       </td>
@@ -841,6 +941,20 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                           <div className="mt-1">
                             <span className="badge bg-success-subtle text-success">
                               Submitted to Manager
+                            </span>
+                          </div>
+                        )}
+                        {isZippyInternal && p.manager_expense_status === 'checked' && (
+                          <div className="mt-1">
+                            <span className="badge bg-warning-subtle text-warning-emphasis">
+                              Mgr Expense Checked{p.internal_expense_amount != null ? ` (₹${Number(p.internal_expense_amount).toLocaleString('en-IN')})` : ''}
+                            </span>
+                          </div>
+                        )}
+                        {isZippyInternal && p.ceo_review_status === 'approved' && (
+                          <div className="mt-1">
+                            <span className="badge bg-info-subtle text-info-emphasis">
+                              CEO Approved · Maint. Active
                             </span>
                           </div>
                         )}

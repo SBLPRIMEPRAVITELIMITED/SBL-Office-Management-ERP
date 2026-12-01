@@ -1,6 +1,8 @@
 import { Router } from 'express';
-import { getDb } from '../db/client.js';
+import { getDb, withTransaction } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
+import { confirmOrSaveDsaLoanClient, getDsaAppUrl, normalizeDsaCaseRow, pushConfirmedClientToDsaApp } from '../services/dsaLoanService.js';
+import { createStartupProductSale } from '../services/startupProductService.js';
 import {
   confirmDirectClient,
   finalizeSalesLead,
@@ -8,6 +10,7 @@ import {
   sendProjectToDeveloper,
 } from '../services/salesFinalizationService.js';
 import {
+  DSA_LOAN_TRACK,
   VALID_SERVICE_TRACKS,
   VALID_TRACKS,
   canAccessSalesTrack,
@@ -18,7 +21,7 @@ import {
 const router = Router();
 router.use(
   authenticate,
-  requireRole('sales_executive', 'sales_manager', 'web_sales', 'app_sales', 'ai_agent_sales')
+  requireRole('sales_executive', 'sales_manager', 'web_sales', 'app_sales', 'ai_agent_sales', 'dsa_loan_officer')
 );
 
 const CONFIRMED_PROJECTS_SQL = `
@@ -125,6 +128,10 @@ router.get('/dashboard', async (req, res, next) => {
       app_developer: scopedLeads.filter((l) => l.resolved_service_track === 'app_developer').length,
       ai_agent_developer: scopedLeads.filter((l) => l.resolved_service_track === 'ai_agent_developer').length,
       startup_product: allowedTracks === null ? scopedLeads.filter((l) => l.resolved_service_track === 'startup_product').length : 0,
+      dsa_loan:
+        allowedTracks === null || allowedTracks.includes(DSA_LOAN_TRACK)
+          ? scopedLeads.filter((l) => l.resolved_service_track === DSA_LOAN_TRACK).length
+          : 0,
       unassigned: scopedLeads.filter((l) => !l.resolved_service_track).length,
     };
 
@@ -137,15 +144,59 @@ router.get('/dashboard', async (req, res, next) => {
         ? scopedLeads.filter((l) => !l.resolved_service_track)
         : scopedLeads;
 
+    const canAccessDsaLoans = allowedTracks === null || allowedTracks.includes(DSA_LOAN_TRACK);
+
+    const [startupProducts, startupConfirmedClients, dsaLoanCasesRaw, dsaStaff] = await Promise.all([
+      allowedTracks === null
+        ? db.query('SELECT id, product_code, product_name, product_type, stage, pricing_model, selling_price, monthly_price, landing_page_url, demo_url FROM startup_products ORDER BY id DESC')
+        : Promise.resolve([]),
+      allowedTracks === null
+        ? db.query(
+            `SELECT s.*, sp.product_name, sp.product_code, sp.product_type, u.name AS sold_by_name
+             FROM startup_product_sales s
+             INNER JOIN startup_products sp ON sp.id = s.startup_product_id
+             LEFT JOIN users u ON u.id = s.sold_by_user_id
+             ORDER BY s.sold_at DESC, s.id DESC
+             LIMIT 100`
+          )
+        : Promise.resolve([]),
+      canAccessDsaLoans
+        ? db.query(
+            `SELECT c.*, u.name AS confirmed_by_name, hu.name AS assigned_handler_name
+             FROM dsa_loan_cases c
+             LEFT JOIN users u ON u.id = c.confirmed_by_user_id
+             LEFT JOIN users hu ON hu.id = c.assigned_handler_id
+             WHERE c.confirmed_by_sales = 1
+             ORDER BY c.updated_at DESC, c.id DESC
+             LIMIT 100`
+          )
+        : Promise.resolve([]),
+      canAccessDsaLoans
+        ? db.query(
+            `SELECT DISTINCT u.id, u.name, r.slug AS role_slug, r.name AS role_name
+             FROM users u
+             INNER JOIN role_user ru ON ru.user_id = u.id
+             INNER JOIN roles r ON r.id = ru.role_id
+             WHERE u.is_active = 1 AND r.slug IN ('dsa_loan_officer', 'sales_executive', 'sales_manager')
+             ORDER BY u.name ASC`
+          )
+        : Promise.resolve([]),
+    ]);
+
     res.json({
       can_see_all_tracks: allowedTracks === null,
-      allowed_tracks: allowedTracks || VALID_TRACKS,
+      allowed_tracks: allowedTracks || VALID_SERVICE_TRACKS,
       active_track: effectiveTrackFilter || null,
       pipeline_leads: filteredLeads,
       role_counts: roleCounts,
       overdue_escalations: overdueEscalations,
       projects: filterProjectsForTracks(allProjects, allowedTracks, effectiveTrackFilter),
       developers: filterDevsForTracks(allDevelopers, allowedTracks),
+      startup_products: startupProducts,
+      startup_confirmed_clients: startupConfirmedClients,
+      dsa_loan_cases: dsaLoanCasesRaw.map(normalizeDsaCaseRow),
+      dsa_staff: dsaStaff,
+      dsa_app_url: getDsaAppUrl(),
     });
   } catch (err) {
     next(err);
@@ -330,6 +381,69 @@ router.post('/projects/:id/send-to-developer', async (req, res, next) => {
     }
     const result = await sendProjectToDeveloper(Number(req.params.id), req.user, body);
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/startup-product-clients', async (req, res, next) => {
+  try {
+    const allowedTracks = getAllowedSalesTracksForUser(req.user);
+    if (allowedTracks !== null) {
+      return denyTrackError(res, 'Only Sales Executive, Sales Manager, or CEO can confirm Startup Product buyers.');
+    }
+
+    const b = req.body || {};
+    const productId = Number(b.startup_product_id);
+    if (!productId) {
+      return res.status(422).json({ error: 'Please select a Startup Product / App / Website.' });
+    }
+
+    const result = await withTransaction(async (tx) => {
+      const product = await tx.queryOne('SELECT * FROM startup_products WHERE id = ?', [productId]);
+      if (!product) {
+        const err = new Error('Selected Startup Product not found.');
+        err.status = 404;
+        throw err;
+      }
+
+      const sale = await createStartupProductSale(tx, {
+        product,
+        body: b,
+        actorUser: req.user,
+        req,
+      });
+
+      return { sale, product };
+    });
+
+    res.status(201).json({
+      sale: result.sale,
+      product: result.product,
+      message: `Confirmed product client ${result.sale.sale_code} (${result.sale.buyer_business || result.sale.buyer_name}) for ${result.product.product_name} — saved in Startup Product Confirm Clients & Startup Product Clients Maintenance.`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/dsa-loan-clients', async (req, res, next) => {
+  try {
+    if (!canAccessSalesTrack(req.user, DSA_LOAN_TRACK)) {
+      return denyTrackError(res, 'Only DSA Loan Sales Executive, Sales Executive, Sales Manager, or CEO can confirm DSA Loan clients.');
+    }
+
+    const saved = await withTransaction(async (tx) => confirmOrSaveDsaLoanClient(tx, req.body || {}, req.user, req));
+    const syncResult = await pushConfirmedClientToDsaApp(saved);
+    const dsaAppUrl = getDsaAppUrl();
+    res.status(201).json({
+      case: saved,
+      dsa_app_url: dsaAppUrl,
+      dsa_sync: syncResult,
+      message: syncResult.pushed
+        ? `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & pushed live to Zippy DSA Software App -> Loan Confirm Clients.`
+        : `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & queued for Zippy DSA Software App -> Loan Confirm Clients.`,
+    });
   } catch (err) {
     next(err);
   }

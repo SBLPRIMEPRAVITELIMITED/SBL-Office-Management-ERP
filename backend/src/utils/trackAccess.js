@@ -1,6 +1,7 @@
 export const STARTUP_PRODUCT_TRACK = 'startup_product';
+export const DSA_LOAN_TRACK = 'dsa_loan';
 export const VALID_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer', STARTUP_PRODUCT_TRACK];
-export const VALID_SERVICE_TRACKS = VALID_TRACKS;
+export const VALID_SERVICE_TRACKS = [...VALID_TRACKS, DSA_LOAN_TRACK];
 
 export const TRACK_PREFIX = {
   web_developer: 'WEB',
@@ -80,6 +81,7 @@ export const PRICING_ALLOWED_ROLES = [
   'manager',
   'sales_manager',
   'sales_executive',
+  'dsa_loan_officer',
   'web_sales',
   'app_sales',
   'ai_agent_sales',
@@ -87,18 +89,20 @@ export const PRICING_ALLOWED_ROLES = [
   'maintenance_manager',
 ];
 
-export const SALES_TRACK_ROLES = ['web_sales', 'app_sales', 'ai_agent_sales'];
+export const SALES_TRACK_ROLES = ['web_sales', 'app_sales', 'ai_agent_sales', 'dsa_loan_officer'];
 
 export const SALES_ROLE_TO_TRACK = {
   web_sales: 'web_developer',
   app_sales: 'app_developer',
   ai_agent_sales: 'ai_agent_developer',
+  dsa_loan_officer: DSA_LOAN_TRACK,
 };
 
 export const TRACK_TO_SALES_ROLE = {
   web_developer: 'web_sales',
   app_developer: 'app_sales',
   ai_agent_developer: 'ai_agent_sales',
+  dsa_loan: 'dsa_loan_officer',
 };
 
 export function canUserViewPricing(user) {
@@ -149,11 +153,17 @@ export function inferLeadServiceTrack({
   if (div === 'SOFTWARE_PRODUCTS' || ['LOAN_CONNECTOR', 'DSA_LOAN_SW', 'RICE_MILL_SW', 'CONSTRUCTION_SW', 'STARTUP_IDEAS'].includes(model)) {
     return STARTUP_PRODUCT_TRACK;
   }
+  if (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model)) {
+    return DSA_LOAN_TRACK;
+  }
   if (model === 'WEB_DEV') return 'web_developer';
   if (model === 'APP_DEV') return 'app_developer';
   if (model === 'AI_AGENT') return 'ai_agent_developer';
 
   const text = String(requirementsSummary || '').toLowerCase();
+  if (/(home loan|personal loan|business loan|loan against property|mortgage loan|dsa loan|vehicle loan|car loan|education loan|balance transfer|cibil|mudra loan|gold loan|msme loan)/.test(text) && !/(software|connector|app|website|saas)/.test(text)) {
+    return DSA_LOAN_TRACK;
+  }
   if (/(ai agent|automation|chatbot|whatsapp bot|llm|workflow|voice bot|bot )/.test(text)) {
     return 'ai_agent_developer';
   }
@@ -211,8 +221,10 @@ export function denyTrackError(res, message = 'You are not authorized to access 
 
 export async function canAccessItProjectId(db, user, itProjectId, unrestrictedRoles = ['developer']) {
   if (getAllowedTracksForUser(user, unrestrictedRoles) === null) return true;
-  const parent = await db.queryOne('SELECT service_track FROM it_projects WHERE id = ?', [itProjectId]);
-  return parent ? canAccessTrack(user, parent.service_track, unrestrictedRoles) : false;
+  const parent = await db.queryOne('SELECT service_track, project_scope FROM it_projects WHERE id = ?', [itProjectId]);
+  if (!parent) return false;
+  if (parent.project_scope === 'zippy_internal') return true;
+  return canAccessTrack(user, parent.service_track, unrestrictedRoles);
 }
 
 export async function generateItProjectCode(db, track) {

@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { getDb, withTransaction } from '../db/client.js';
-import { authenticate, requireRole } from '../middleware/auth.js';
-import { logAudit } from '../services/auditLogger.js';
+import { authenticate, invalidateAuthCache, requireRole } from '../middleware/auth.js';
+import { logAudit, notifyRole } from '../services/auditLogger.js';
 import { hashPassword } from '../utils/crypto.js';
-import { enrichMaintenanceComputedFields } from '../utils/trackAccess.js';
+import { getDsaAppUrl } from '../services/dsaLoanService.js';
+import { enrichMaintenanceComputedFields, nowSql } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('ceo'));
@@ -32,6 +33,8 @@ router.get('/dashboard', async (req, res, next) => {
       divisionBreakdown,
       startupProductsAll,
       startupSalesRow,
+      startupConfirmedClients,
+      dsaLoanCasesAll,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
@@ -110,15 +113,50 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN leads l ON l.business_division_id = bd.id
          GROUP BY bd.id, bd.name ORDER BY bd.sort_order ASC`
       ),
-      db.query('SELECT id, stage FROM startup_products'),
+      db.query(
+        `SELECT sp.*, ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status,
+                ip.internal_expense_amount, ip.manager_expense_status, ip.ceo_review_status, ip.ceo_reviewed_at,
+                du.name AS lead_developer_name,
+                (SELECT COUNT(*) FROM startup_product_sales s WHERE s.startup_product_id = sp.id) AS sales_count,
+                COALESCE((SELECT SUM(s.sale_amount) FROM startup_product_sales s WHERE s.startup_product_id = sp.id AND s.payment_status = 'paid'), 0) AS revenue_total
+         FROM startup_products sp
+         LEFT JOIN it_projects ip ON ip.id = sp.linked_it_project_id
+         LEFT JOIN users du ON du.id = sp.lead_developer_id
+         ORDER BY sp.updated_at DESC, sp.id DESC`
+      ),
       db.queryOne("SELECT COALESCE(SUM(sale_amount), 0) AS total FROM startup_product_sales WHERE payment_status = 'paid'"),
+      db.query(
+        `SELECT s.*, sp.product_code, sp.product_name, sp.product_type, u.name AS sold_by_name
+         FROM startup_product_sales s
+         INNER JOIN startup_products sp ON sp.id = s.startup_product_id
+         LEFT JOIN users u ON u.id = s.sold_by_user_id
+         ORDER BY s.sold_at DESC, s.id DESC
+         LIMIT 100`
+      ),
+      db.query(
+        `SELECT d.*, cu.name AS confirmed_by_name, hu.name AS assigned_handler_name
+         FROM dsa_loan_cases d
+         LEFT JOIN users cu ON cu.id = d.confirmed_by_user_id
+         LEFT JOIN users hu ON hu.id = d.assigned_handler_id
+         ORDER BY d.updated_at DESC, d.id DESC
+         LIMIT 150`
+      ),
     ]);
 
     const src = Object.fromEntries(sourceRows.map((r) => [r.code, Number(r.total)]));
     const totalLeads = Number(totalLeadsRow.cnt);
 
+    // Split custom client IT projects from Zippy Enterprises Private Limited internal startup builds
+    const customItProjects = allItProjects.filter((r) => r.project_scope !== 'zippy_internal');
+    const zippyInternalProjects = allItProjects
+      .filter((r) => r.project_scope === 'zippy_internal')
+      .map((r) => ({
+        ...r,
+        internal_expense_amount: r.internal_expense_amount !== null && r.internal_expense_amount !== undefined ? Number(r.internal_expense_amount) : 0,
+      }));
+
     // Enrich IT projects
-    const enrichedIt = allItProjects.map((r) => {
+    const enrichedIt = customItProjects.map((r) => {
       const dealAmt = Number(r.deal_amount || 0);
       const paidAmt = Number(r.paid_amount || 0);
       return enrichMaintenanceComputedFields({
@@ -225,10 +263,35 @@ router.get('/dashboard', async (req, res, next) => {
 
     const wonCount = confirmedClientsList.length;
     const startupProductRevenue = Number(startupSalesRow?.total || 0);
+    const dsaLoanConfirmedList = (dsaLoanCasesAll || []).filter((d) => Boolean(d.confirmed_by_sales));
+    const dsaCommissionRevenue = dsaLoanConfirmedList
+      .filter((d) => d.commission_status === 'received')
+      .reduce((sum, d) => sum + Number(d.net_commission_amount ?? d.dsa_commission_amount ?? 0), 0);
     const totalConfirmedRevenue = confirmedClientsList.reduce((sum, p) => sum + Number(p.confirmed_amount || 0), 0);
-    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0) + startupProductRevenue;
+    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0) + startupProductRevenue + dsaCommissionRevenue;
     const totalOfficeExpenses = Number(officeExpensesRow?.total || 0);
     const managerPendingBalance = managerPendingDealsList.reduce((sum, d) => sum + Number(d.balance_amount || 0), 0);
+
+    const dsaLoanOverviewStats = {
+      confirmed_clients: dsaLoanConfirmedList.length,
+      sanctioned: dsaLoanConfirmedList.filter((d) => d.case_status === 'sanctioned').length,
+      disbursed: dsaLoanConfirmedList.filter((d) => ['disbursed', 'closed'].includes(d.case_status)).length,
+      requested_volume: dsaLoanConfirmedList.reduce((sum, d) => sum + Number(d.requested_amount || 0), 0),
+      disbursed_volume: dsaLoanConfirmedList.reduce((sum, d) => sum + Number(d.disbursed_amount || 0), 0),
+      expected_commission: dsaLoanConfirmedList.reduce((sum, d) => sum + Number(d.net_commission_amount ?? d.dsa_commission_amount ?? 0), 0),
+      received_commission: dsaCommissionRevenue,
+    };
+
+    const startupOverviewStats = {
+      total_products: startupProductsAll.length,
+      own_websites: startupProductsAll.filter((p) => p.product_type === 'company_website').length,
+      awaiting_ceo_check: zippyInternalProjects.filter((p) => p.manager_expense_status === 'checked' && p.ceo_review_status !== 'approved').length,
+      in_dev_or_manager: zippyInternalProjects.filter((p) => p.ceo_review_status !== 'approved').length,
+      ceo_approved: zippyInternalProjects.filter((p) => p.ceo_review_status === 'approved').length,
+      total_internal_expense: zippyInternalProjects.reduce((sum, p) => sum + Number(p.internal_expense_amount || 0), 0),
+      confirmed_clients_count: (startupConfirmedClients || []).length,
+      startup_sales_revenue: startupProductRevenue,
+    };
 
     res.json({
       stats: {
@@ -255,6 +318,11 @@ router.get('/dashboard', async (req, res, next) => {
         startup_products_total: startupProductsAll.length,
         startup_products_selling: startupProductsAll.filter((p) => ['ready_to_sell', 'live_selling', 'scaling'].includes(p.stage)).length,
         startup_product_revenue: startupProductRevenue,
+        startup_awaiting_ceo_check: startupOverviewStats.awaiting_ceo_check,
+        startup_confirmed_clients_count: startupOverviewStats.confirmed_clients_count,
+        dsa_loan_confirmed: dsaLoanOverviewStats.confirmed_clients,
+        dsa_loan_disbursed: dsaLoanOverviewStats.disbursed,
+        dsa_loan_commission_received: dsaCommissionRevenue,
         projects_won: wonCount,
         projects_lost: Number(lostRow.cnt),
         expected_revenue: Number(expectedRevRow.total),
@@ -272,6 +340,17 @@ router.get('/dashboard', async (req, res, next) => {
       developers_pending_list: developersPendingList,
       manager_pending_deals_list: managerPendingDealsList,
       completed_maintenance_list: completedMaintenanceList,
+      startup_overview: {
+        stats: startupOverviewStats,
+        products: startupProductsAll,
+        internal_projects: zippyInternalProjects,
+        confirmed_clients: startupConfirmedClients || [],
+      },
+      dsa_app_url: getDsaAppUrl(),
+      dsa_loan_overview: {
+        stats: dsaLoanOverviewStats,
+        cases: dsaLoanConfirmedList,
+      },
     });
   } catch (err) {
     next(err);
@@ -470,6 +549,7 @@ router.post('/employees/:id/toggle', async (req, res, next) => {
     if (!target) return res.status(404).json({ error: 'Employee not found.' });
     const nextVal = target.is_active ? 0 : 1;
     await db.execute('UPDATE users SET is_active = ? WHERE id = ?', [nextVal, target.id]);
+    invalidateAuthCache(target.id);
     await logAudit({ userId: req.user.id, action: 'employee.toggled', auditableType: 'User', auditableId: target.id, newValues: { is_active: nextVal }, req });
     res.json({ is_active: Boolean(nextVal) });
   } catch (err) {
@@ -536,6 +616,112 @@ router.get('/audit-logs', async (req, res, next) => {
        ORDER BY al.id DESC LIMIT 100`
     );
     res.json({ logs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/startup-projects/:id/approve', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const result = await withTransaction(async (tx) => {
+      const itProject = await tx.queryOne(
+        "SELECT * FROM it_projects WHERE id = ? AND project_scope = 'zippy_internal'",
+        [req.params.id]
+      );
+      if (!itProject) {
+        const err = new Error('Zippy Enterprises internal startup project not found.');
+        err.status = 404;
+        throw err;
+      }
+
+      const now = nowSql();
+      await tx.execute(
+        `UPDATE it_projects
+         SET ceo_review_status = 'approved',
+             ceo_reviewed_at = ?,
+             ceo_reviewed_by_user_id = ?,
+             ceo_review_notes = ?,
+             delivery_status = 'maintenance_active',
+             maintenance_status = 'active',
+             maintenance_plan = CASE WHEN maintenance_plan = 'none' THEN 'annual' ELSE maintenance_plan END,
+             updated_at = ?
+         WHERE id = ?`,
+        [
+          now,
+          req.user.id,
+          body.ceo_review_notes?.trim() || 'Approved by CEO — Maintenance Checking Active',
+          now,
+          itProject.id,
+        ]
+      );
+
+      if (itProject.startup_product_id) {
+        const sp = await tx.queryOne('SELECT * FROM startup_products WHERE id = ?', [itProject.startup_product_id]);
+        if (sp) {
+          const nextStage = ['idea', 'validation', 'mvp_building'].includes(sp.stage) ? 'ready_to_sell' : sp.stage;
+          await tx.execute(
+            `UPDATE startup_products
+             SET stage = ?,
+                 maintenance_check_enabled = 1,
+                 launched_at = COALESCE(launched_at, ?),
+                 updated_at = ?
+             WHERE id = ?`,
+            [nextStage, now, now, sp.id]
+          );
+          await tx.execute(
+            `INSERT INTO startup_product_activities (startup_product_id, actor_user_id, activity_type, title, notes, created_at)
+             VALUES (?, ?, 'ceo_approved', ?, ?, ?)`,
+            [
+              sp.id,
+              req.user.id,
+              `CEO Approved Build & Enabled Startup Maintenance Checking (${itProject.project_code})`,
+              body.ceo_review_notes?.trim() || `Expense checked: ₹${Number(itProject.internal_expense_amount || 0).toLocaleString('en-IN')}`,
+              now,
+            ]
+          );
+        }
+      }
+
+      await notifyRole(
+        'developer',
+        {
+          category: 'zippy_startup_ceo_approved',
+          title: `CEO Approved Startup Project: ${itProject.project_title}`,
+          message: `${itProject.project_code} approved by CEO — active for Startup Maintenance Checking & Developer Maintenance.`,
+          actionUrl: '/existing-clients?tab=zippy_internal',
+          meta: { it_project_id: itProject.id, startup_product_id: itProject.startup_product_id },
+        },
+        tx
+      );
+      await notifyRole(
+        'digital_marketing_manager',
+        {
+          category: 'startup_product_ready_for_marketing',
+          title: `Company Startup Product Approved by CEO: ${itProject.project_title}`,
+          message: `Ready to launch Digital Marketing campaigns & capture buyer leads.`,
+          actionUrl: '/marketing?track=startup_product',
+          meta: { it_project_id: itProject.id, startup_product_id: itProject.startup_product_id },
+        },
+        tx
+      );
+
+      await logAudit({
+        userId: req.user.id,
+        action: 'ceo.startup_project_approved',
+        auditableType: 'ItProject',
+        auditableId: itProject.id,
+        newValues: { project_code: itProject.project_code, ceo_review_status: 'approved' },
+        req,
+      });
+
+      return tx.queryOne('SELECT * FROM it_projects WHERE id = ?', [itProject.id]);
+    });
+
+    res.json({
+      project: result,
+      message: `CEO approved ${result.project_code} — Maintenance Checking enabled & synced to Developer Maintenance.`,
+    });
   } catch (err) {
     next(err);
   }

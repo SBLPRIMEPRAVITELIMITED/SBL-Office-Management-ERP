@@ -352,7 +352,7 @@ router.get('/dashboard', async (req, res, next) => {
     const trackCond = track ? 'AND p.service_track = ?' : '';
     const trackParams = track ? [track] : [];
 
-    const [submittedProjects, activeDevProjects, nonItDeals, recentPayments] = await Promise.all([
+    const [submittedProjects, activeDevProjects, nonItDeals, recentPayments, zippyInternalRaw] = await Promise.all([
       db.query(
         `SELECT p.*,
                 du.name AS developer_name,
@@ -379,11 +379,12 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN users cu ON cu.id = p.confirmed_by_user_id
          LEFT JOIN users su ON su.id = sp.sales_executive_id
          LEFT JOIN users c ON c.id = p.created_by_user_id
-         WHERE (
-           p.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed')
-           OR p.submitted_at IS NOT NULL
-           OR EXISTS (SELECT 1 FROM it_project_deliverables d WHERE d.it_project_id = p.id)
-         )
+         WHERE COALESCE(p.project_scope, 'client') != 'zippy_internal'
+           AND (
+             p.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed')
+             OR p.submitted_at IS NOT NULL
+             OR EXISTS (SELECT 1 FROM it_project_deliverables d WHERE d.it_project_id = p.id)
+           )
          ${trackCond}
          ORDER BY CASE WHEN COALESCE(sp.advance_payment_status, 'unpaid') != 'paid' THEN 0 ELSE 1 END ASC,
                   COALESCE(p.submitted_at, p.updated_at) DESC, p.id DESC`,
@@ -404,7 +405,8 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN users cu ON cu.id = p.confirmed_by_user_id
          LEFT JOIN users su ON su.id = sp.sales_executive_id
          LEFT JOIN users c ON c.id = p.created_by_user_id
-         WHERE p.delivery_status NOT IN ('submitted_delivered', 'maintenance_active', 'completed')
+         WHERE COALESCE(p.project_scope, 'client') != 'zippy_internal'
+           AND p.delivery_status NOT IN ('submitted_delivered', 'maintenance_active', 'completed')
            AND p.submitted_at IS NULL
          ${trackCond}
          ORDER BY p.updated_at DESC, p.id DESC`,
@@ -430,7 +432,30 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN users u ON u.id = pay.recorded_by_user_id
          ORDER BY pay.paid_at DESC, pay.id DESC LIMIT 20`
       ),
+      db.query(
+        `SELECT p.*,
+                du.name AS developer_name,
+                pr.product_code, pr.product_type, pr.stage AS product_stage, pr.landing_page_url, pr.demo_url,
+                mc.name AS manager_checked_by_name,
+                cr.name AS ceo_reviewed_by_name,
+                (SELECT d.title FROM it_project_deliverables d WHERE d.it_project_id = p.id ORDER BY d.submitted_at DESC, d.id DESC LIMIT 1) AS latest_deliverable_title,
+                (SELECT d.artifact_url FROM it_project_deliverables d WHERE d.it_project_id = p.id ORDER BY d.submitted_at DESC, d.id DESC LIMIT 1) AS latest_deliverable_url,
+                (SELECT d.notes FROM it_project_deliverables d WHERE d.it_project_id = p.id ORDER BY d.submitted_at DESC, d.id DESC LIMIT 1) AS latest_deliverable_notes
+         FROM it_projects p
+         LEFT JOIN users du ON du.id = p.assigned_developer_id
+         LEFT JOIN startup_products pr ON pr.id = p.startup_product_id
+         LEFT JOIN users mc ON mc.id = p.manager_checked_by_user_id
+         LEFT JOIN users cr ON cr.id = p.ceo_reviewed_by_user_id
+         WHERE p.project_scope = 'zippy_internal'
+         ORDER BY CASE WHEN COALESCE(p.manager_expense_status, 'pending_review') != 'checked' AND (p.delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR p.submitted_at IS NOT NULL) THEN 0 ELSE 1 END ASC,
+                  p.updated_at DESC, p.id DESC`
+      ),
     ]);
+
+    const zippyInternalProjects = zippyInternalRaw.map((r) => ({
+      ...r,
+      internal_expense_amount: r.internal_expense_amount !== null && r.internal_expense_amount !== undefined ? Number(r.internal_expense_amount) : 0,
+    }));
 
     const enrichBalance = (rows, amountKey = 'deal_amount') =>
       rows.map((r) => {
@@ -445,7 +470,7 @@ router.get('/dashboard', async (req, res, next) => {
     const enrichedNonIt = enrichBalance(nonItDeals, 'confirmed_amount');
 
     const roleCountsRows = await db.query(
-      `SELECT service_track, COUNT(*) AS cnt FROM it_projects GROUP BY service_track`
+      `SELECT service_track, COUNT(*) AS cnt FROM it_projects WHERE COALESCE(project_scope, 'client') != 'zippy_internal' GROUP BY service_track`
     );
     const roleCounts = {
       all: roleCountsRows.reduce((s, r) => s + Number(r.cnt || 0), 0),
@@ -467,6 +492,16 @@ router.get('/dashboard', async (req, res, next) => {
       (r) => r.maintenance_expiry_state === 'active' || r.maintenance_expiry_state === 'expiring_soon'
     ).length;
 
+    const zippyInternalStats = {
+      total: zippyInternalProjects.length,
+      pending_expense_check: zippyInternalProjects.filter(
+        (p) => (p.delivery_status === 'submitted_delivered' || p.submitted_at) && p.manager_expense_status !== 'checked'
+      ).length,
+      checked: zippyInternalProjects.filter((p) => p.manager_expense_status === 'checked').length,
+      ceo_approved: zippyInternalProjects.filter((p) => p.ceo_review_status === 'approved').length,
+      total_internal_expense: zippyInternalProjects.reduce((sum, p) => sum + Number(p.internal_expense_amount || 0), 0),
+    };
+
     res.json({
       stats: {
         submitted_pending_close: submittedPendingClose,
@@ -482,6 +517,8 @@ router.get('/dashboard', async (req, res, next) => {
       active_dev_projects: enrichedActiveDev,
       non_it_deals: enrichedNonIt,
       recent_payments: recentPayments,
+      zippy_internal_projects: zippyInternalProjects,
+      zippy_internal_stats: zippyInternalStats,
     });
   } catch (err) {
     next(err);
@@ -610,6 +647,104 @@ router.post('/sales-projects/:projectId/close-deal', async (req, res, next) => {
     });
 
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/internal-projects/:id/check-expense', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const expenseAmount = Number(body.internal_expense_amount ?? 0);
+    if (!Number.isFinite(expenseAmount) || expenseAmount < 0) {
+      return res.status(422).json({ error: 'A valid non-negative internal_expense_amount is required.' });
+    }
+
+    const result = await withTransaction(async (tx) => {
+      const itProject = await tx.queryOne(
+        "SELECT * FROM it_projects WHERE id = ? AND project_scope = 'zippy_internal'",
+        [req.params.id]
+      );
+      if (!itProject) {
+        const err = new Error('Zippy Enterprises Private Limited internal project not found.');
+        err.status = 404;
+        throw err;
+      }
+
+      const now = nowSql();
+      await tx.execute(
+        `UPDATE it_projects
+         SET internal_expense_amount = ?,
+             internal_expense_notes = ?,
+             manager_expense_status = 'checked',
+             manager_checked_at = ?,
+             manager_checked_by_user_id = ?,
+             ceo_review_status = COALESCE(ceo_review_status, 'pending_review'),
+             updated_at = ?
+         WHERE id = ?`,
+        [
+          expenseAmount,
+          body.internal_expense_notes?.trim() || null,
+          now,
+          req.user.id,
+          now,
+          itProject.id,
+        ]
+      );
+
+      if (body.record_office_expense && expenseAmount > 0) {
+        await tx.execute(
+          `INSERT INTO office_expenses
+           (expense_group, category_label, department_role, recipient_user_id, recipient_name, expense_month, amount, expense_date, payment_method, reference_number, notes, recorded_by_user_id)
+           VALUES ('startup_product_build', ?, 'startup_product', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            `Zippy Startup Build Expense: ${itProject.project_title}`,
+            itProject.assigned_developer_id || null,
+            'Zippy Enterprises Pvt Ltd',
+            now.slice(0, 7),
+            expenseAmount,
+            now.slice(0, 10),
+            body.payment_method || 'Internal Transfer',
+            itProject.project_code,
+            body.internal_expense_notes?.trim() || `Verified by Manager ${req.user.name}`,
+            req.user.id,
+          ]
+        );
+      }
+
+      if (itProject.startup_product_id) {
+        await tx.execute(
+          `INSERT INTO startup_product_activities (startup_product_id, actor_user_id, activity_type, title, notes, created_at)
+           VALUES (?, ?, 'manager_expense_checked', ?, ?, ?)`,
+          [
+            itProject.startup_product_id,
+            req.user.id,
+            `Manager Checked Build Expense: ₹${expenseAmount.toLocaleString('en-IN')}`,
+            body.internal_expense_notes?.trim() || `Reviewed by ${req.user.name} — Sent to CEO Startup Review`,
+            now,
+          ]
+        );
+      }
+
+      await notifyRole(
+        'ceo',
+        {
+          category: 'zippy_internal_expense_checked',
+          title: `CEO Startup Review Needed: ${itProject.project_title}`,
+          message: `Manager ${req.user.name} checked build expense ₹${expenseAmount.toLocaleString('en-IN')} for ${itProject.project_code}. Ready for CEO review & maintenance activation.`,
+          actionUrl: '/ceo?stage=startup',
+          meta: { it_project_id: itProject.id, startup_product_id: itProject.startup_product_id, internal_expense_amount: expenseAmount },
+        },
+        tx
+      );
+
+      return tx.queryOne('SELECT * FROM it_projects WHERE id = ?', [itProject.id]);
+    });
+
+    res.json({
+      project: result,
+      message: `Checked internal build expense ₹${Number(result.internal_expense_amount || 0).toLocaleString('en-IN')} for ${result.project_code} and sent to CEO Dashboard.`,
+    });
   } catch (err) {
     next(err);
   }

@@ -1,28 +1,50 @@
+import { env } from '../config/env.js';
 import { getDb } from '../db/client.js';
 import { verifyJwt } from '../utils/crypto.js';
 
-export async function loadUserWithRoles(userId) {
+const AUTH_CACHE_TTL_MS = 8000;
+const authUserCache = new Map();
+
+export function invalidateAuthCache(userId = null) {
+  if (userId === null || userId === undefined) {
+    authUserCache.clear();
+    return;
+  }
+  authUserCache.delete(Number(userId));
+}
+
+export async function loadUserWithRoles(userId, { bypassCache = false } = {}) {
+  const uid = Number(userId);
+  const useCache = !bypassCache && env.nodeEnv !== 'test';
+  if (useCache) {
+    const hit = authUserCache.get(uid);
+    if (hit && hit.expiresAt > Date.now()) {
+      return hit.value;
+    }
+  }
+
   const db = await getDb();
-  const user = await db.queryOne(
-    'SELECT id, name, email, phone, is_active, preferred_theme, last_login_at FROM users WHERE id = ?',
-    [userId]
-  );
-  if (!user || !user.is_active) return null;
+  const [user, roles, employee] = await Promise.all([
+    db.queryOne(
+      'SELECT id, name, email, phone, is_active, preferred_theme, last_login_at FROM users WHERE id = ?',
+      [uid]
+    ),
+    db.query(
+      `SELECT r.id, r.slug, r.name, r.dashboard_route
+       FROM roles r
+       INNER JOIN role_user ru ON ru.role_id = r.id
+       WHERE ru.user_id = ?`,
+      [uid]
+    ),
+    db.queryOne('SELECT * FROM employees WHERE user_id = ?', [uid]),
+  ]);
 
-  const roles = await db.query(
-    `SELECT r.id, r.slug, r.name, r.dashboard_route
-     FROM roles r
-     INNER JOIN role_user ru ON ru.role_id = r.id
-     WHERE ru.user_id = ?`,
-    [user.id]
-  );
+  if (!user || !user.is_active) {
+    authUserCache.delete(uid);
+    return null;
+  }
 
-  const employee = await db.queryOne(
-    'SELECT * FROM employees WHERE user_id = ?',
-    [user.id]
-  );
-
-  return {
+  const hydrated = {
     ...user,
     is_active: Boolean(user.is_active),
     roles,
@@ -31,6 +53,11 @@ export async function loadUserWithRoles(userId) {
     isCeo: roles.some((r) => r.slug === 'ceo'),
     hasAnyRole: (slugs) => roles.some((r) => r.slug === 'ceo' || slugs.includes(r.slug)),
   };
+
+  if (useCache) {
+    authUserCache.set(uid, { expiresAt: Date.now() + AUTH_CACHE_TTL_MS, value: hydrated });
+  }
+  return hydrated;
 }
 
 export async function authenticate(req, res, next) {

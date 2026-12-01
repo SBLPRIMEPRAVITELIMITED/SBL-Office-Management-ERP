@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
+import { ALL_TRACK_META, MARKETING_SALES_TRACK_LIST } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function MarketingDashboardPage() {
@@ -34,10 +34,21 @@ export default function MarketingDashboardPage() {
     requirements_summary: '',
     trigger_10min_sla: true,
   });
+  const [showCampModal, setShowCampModal] = useState(false);
+  const [savingCamp, setSavingCamp] = useState(false);
   const [showLeadDrawer, setShowLeadDrawer] = useState(false);
   const [savingLead, setSavingLead] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!showCampModal) return undefined;
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') setShowCampModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCampModal]);
 
   const load = async (activeTrack = trackFilter) => {
     try {
@@ -60,6 +71,7 @@ export default function MarketingDashboardPage() {
 
   const createCampaign = async (e) => {
     e.preventDefault();
+    setSavingCamp(true);
     setMsg(''); setErr('');
     try {
       await apiFetch('/marketing/campaigns', {
@@ -71,6 +83,7 @@ export default function MarketingDashboardPage() {
         },
       });
       setMsg('Campaign created with Project Role auto-routing for incoming ad leads.');
+      setShowCampModal(false);
       setForm({
         name: '',
         platform: 'facebook',
@@ -85,6 +98,8 @@ export default function MarketingDashboardPage() {
       await load(trackFilter);
     } catch (e2) {
       setErr(e2.message);
+    } finally {
+      setSavingCamp(false);
     }
   };
 
@@ -153,12 +168,17 @@ export default function MarketingDashboardPage() {
     app_developer: s.app_leads || 0,
     ai_agent_developer: s.ai_agent_leads || 0,
     startup_product: s.startup_product_leads || 0,
+    dsa_loan: s.dsa_loan_leads || 0,
   };
 
   const findDivisionIdForTrack = (trackKey, fallbackId) => {
     if (trackKey === 'startup_product') {
       const swDiv = (data.divisions || []).find((d) => d.code === 'SOFTWARE_PRODUCTS');
       if (swDiv) return String(swDiv.id);
+    }
+    if (trackKey === 'dsa_loan') {
+      const dsaDiv = (data.divisions || []).find((d) => d.code === 'DSA_LOAN');
+      if (dsaDiv) return String(dsaDiv.id);
     }
     return fallbackId;
   };
@@ -183,7 +203,7 @@ export default function MarketingDashboardPage() {
             <i className={`bi ${showLeadDrawer ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
             {showLeadDrawer ? 'Close Lead Form' : 'Add Ad Customer Lead'}
           </button>
-          <button className="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newCampModal">
+          <button type="button" className="btn btn-primary fw-semibold" onClick={() => setShowCampModal(true)}>
             <i className="bi bi-megaphone-fill me-1" /> Create Campaign
           </button>
         </div>
@@ -251,9 +271,9 @@ export default function MarketingDashboardPage() {
                   }));
                 }}
               >
-                {SERVICE_TRACK_LIST.map((t) => (
+                {MARKETING_SALES_TRACK_LIST.map((t) => (
                   <option key={t.key} value={t.key}>
-                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : 'Auto-Route to Sales'})
+                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : t.key === 'dsa_loan' ? 'DSA Loan Service -> Sales' : 'Auto-Route to Sales'})
                   </option>
                 ))}
                 <option value="none">General / Non-IT Lead</option>
@@ -389,7 +409,7 @@ export default function MarketingDashboardPage() {
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to view all leads</div>
           </button>
         </div>
-        {SERVICE_TRACK_LIST.map((t) => (
+        {MARKETING_SALES_TRACK_LIST.map((t) => (
           <div className="col-6 col-md-4 col-xl" key={t.key}>
             <button
               type="button"
@@ -401,7 +421,11 @@ export default function MarketingDashboardPage() {
               </div>
               <div className={`fs-4 fw-bold text-${t.color}`}>{roleLeadCounts[t.key] || 0}</div>
               <div className="text-secondary" style={{ fontSize: '.72rem' }}>
-                {t.key === 'startup_product' ? 'Synced to Startup Products & Sales' : `Auto-synced to ${t.shortLabel} in Sales`}
+                {t.key === 'startup_product'
+                  ? 'Synced to Startup Products & Sales'
+                  : t.key === 'dsa_loan'
+                    ? 'Auto-routed to Sales DSA Loan'
+                    : `Auto-synced to ${t.shortLabel} in Sales`}
               </div>
             </button>
           </div>
@@ -538,82 +562,110 @@ export default function MarketingDashboardPage() {
         </div>
       </div>
 
-      <div className="modal fade" id="newCampModal" tabIndex="-1">
-        <div className="modal-dialog">
-          <form onSubmit={createCampaign} className="modal-content">
-            <div className="modal-header"><h5 className="modal-title fw-bold">Create Ad Campaign</h5><button type="button" className="btn-close" data-bs-dismiss="modal" /></div>
-            <div className="modal-body row g-3">
-              <div className="col-12"><label className="form-label">Campaign Name *</label><input className="form-control" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
-              <div className="col-md-6">
-                <label className="form-label">Platform *</label>
-                <select className="form-select" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>
-                  <option value="facebook">Facebook Ads</option>
-                  <option value="instagram">Instagram Ads / Reels</option>
-                  <option value="google_ads">Google Ads</option>
-                  <option value="website">Company Website</option>
-                  <option value="whatsapp">WhatsApp Click-to-Chat</option>
-                </select>
+      {showCampModal && (
+        <div
+          className="zippy-react-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCampModal(false);
+          }}
+        >
+          <div className="zippy-react-modal-dialog modal-sm-custom card bg-body shadow-lg border-0 rounded-4 overflow-hidden">
+            <form onSubmit={createCampaign}>
+              <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom">
+                <h5 className="fw-bold mb-0">Create Ad Campaign</h5>
+                <button type="button" className="btn-close" onClick={() => setShowCampModal(false)} aria-label="Close" />
               </div>
-              <div className="col-md-6">
-                <label className="form-label">Target Project Role (Auto-Route to Sales) *</label>
-                <select
-                  className="form-select fw-semibold"
-                  value={form.service_track}
-                  onChange={(e) => {
-                    const nextTrack = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      service_track: nextTrack,
-                      business_division_id: findDivisionIdForTrack(nextTrack, prev.business_division_id),
-                    }));
-                  }}
-                >
-                  {SERVICE_TRACK_LIST.map((t) => (
-                    <option key={t.key} value={t.key}>{t.label}</option>
-                  ))}
-                  <option value="none">General / Non-IT Division</option>
-                </select>
-              </div>
-              {form.service_track === 'startup_product' && (
+              <div className="p-4 row g-3">
                 <div className="col-12">
-                  <label className="form-label">Zippy Software Product / App</label>
-                  <select
-                    className="form-select"
-                    value={form.startup_product_id}
-                    onChange={(e) => setForm({ ...form, startup_product_id: e.target.value })}
-                  >
-                    <option value="">General Software Product Campaign</option>
-                    {(data.startup_products || []).map((sp) => (
-                      <option key={sp.id} value={sp.id}>{sp.product_name} ({sp.product_code})</option>
-                    ))}
+                  <label className="form-label">Campaign Name *</label>
+                  <input
+                    className="form-control"
+                    value={form.name}
+                    placeholder={form.service_track === 'startup_product' ? 'e.g. Zippy Enterprises Pvt Ltd — Product Campaign' : 'Campaign Name'}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    required
+                  />
+                  {form.service_track === 'startup_product' && (
+                    <div className="form-text">
+                      Company-named ad campaigns for Startup Products route leads to Sales Executive under <strong>Zippy Enterprises Startup Ideas</strong>.
+                    </div>
+                  )}
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Platform *</label>
+                  <select className="form-select" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>
+                    <option value="facebook">Facebook Ads</option>
+                    <option value="instagram">Instagram Ads / Reels</option>
+                    <option value="google_ads">Google Ads</option>
+                    <option value="website">Company Website</option>
+                    <option value="whatsapp">WhatsApp Click-to-Chat</option>
                   </select>
                 </div>
-              )}
-              <div className="col-md-6">
-                <label className="form-label">Target Division</label>
-                <select className="form-select" value={form.business_division_id} onChange={(e) => setForm({ ...form, business_division_id: e.target.value })}>
-                  <option value="">All Divisions</option>
-                  {data.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
+                <div className="col-md-6">
+                  <label className="form-label">Target Project Role (Auto-Route to Sales) *</label>
+                  <select
+                    className="form-select fw-semibold"
+                    value={form.service_track}
+                    onChange={(e) => {
+                      const nextTrack = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        service_track: nextTrack,
+                        business_division_id: findDivisionIdForTrack(nextTrack, prev.business_division_id),
+                      }));
+                    }}
+                  >
+                    {MARKETING_SALES_TRACK_LIST.map((t) => (
+                      <option key={t.key} value={t.key}>{t.label}</option>
+                    ))}
+                    <option value="none">General / Non-IT Division</option>
+                  </select>
+                </div>
+                {form.service_track === 'startup_product' && (
+                  <div className="col-12">
+                    <label className="form-label">Zippy Software Product / App</label>
+                    <select
+                      className="form-select"
+                      value={form.startup_product_id}
+                      onChange={(e) => setForm({ ...form, startup_product_id: e.target.value })}
+                    >
+                      <option value="">General Software Product Campaign</option>
+                      {(data.startup_products || []).map((sp) => (
+                        <option key={sp.id} value={sp.id}>{sp.product_name} ({sp.product_code})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="col-md-6">
+                  <label className="form-label">Target Division</label>
+                  <select className="form-select" value={form.business_division_id} onChange={(e) => setForm({ ...form, business_division_id: e.target.value })}>
+                    <option value="">All Divisions</option>
+                    {data.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Assign Employee</label>
+                  <select className="form-select" value={form.assigned_employee_id} onChange={(e) => setForm({ ...form, assigned_employee_id: e.target.value })}>
+                    <option value="">Unassigned</option>
+                    {data.employees.map((em) => <option key={em.id} value={em.id}>{em.name}</option>)}
+                  </select>
+                </div>
+                <div className="col-md-6"><label className="form-label">Budget (INR)</label><input type="number" className="form-control" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></div>
+                <div className="col-md-6"><label className="form-label">UTM Campaign</label><input className="form-control" value={form.utm_campaign} onChange={(e) => setForm({ ...form, utm_campaign: e.target.value })} /></div>
+                <div className="col-12"><label className="form-label">External Campaign ID</label><input className="form-control" value={form.external_campaign_id} onChange={(e) => setForm({ ...form, external_campaign_id: e.target.value })} /></div>
               </div>
-              <div className="col-md-6">
-                <label className="form-label">Assign Employee</label>
-                <select className="form-select" value={form.assigned_employee_id} onChange={(e) => setForm({ ...form, assigned_employee_id: e.target.value })}>
-                  <option value="">Unassigned</option>
-                  {data.employees.map((em) => <option key={em.id} value={em.id}>{em.name}</option>)}
-                </select>
+              <div className="d-flex justify-content-end gap-2 px-4 py-3 border-top bg-body-tertiary">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setShowCampModal(false)}>Close</button>
+                <button type="submit" disabled={savingCamp} className="btn btn-primary fw-semibold">
+                  {savingCamp ? 'Saving...' : 'Save Campaign'}
+                </button>
               </div>
-              <div className="col-md-6"><label className="form-label">Budget (INR)</label><input type="number" className="form-control" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></div>
-              <div className="col-md-6"><label className="form-label">UTM Campaign</label><input className="form-control" value={form.utm_campaign} onChange={(e) => setForm({ ...form, utm_campaign: e.target.value })} /></div>
-              <div className="col-12"><label className="form-label">External Campaign ID</label><input className="form-control" value={form.external_campaign_id} onChange={(e) => setForm({ ...form, external_campaign_id: e.target.value })} /></div>
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-              <button type="submit" className="btn btn-primary" data-bs-dismiss="modal">Save Campaign</button>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </Layout>
   );
 }

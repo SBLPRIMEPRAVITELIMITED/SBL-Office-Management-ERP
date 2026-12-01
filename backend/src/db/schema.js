@@ -721,6 +721,114 @@ const TABLES_DDL = [
     FOREIGN KEY (startup_product_id) REFERENCES startup_products(id) ON DELETE CASCADE,
     FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS startup_product_client_tickets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    ticket_code VARCHAR(40) NOT NULL UNIQUE,
+    sale_id BIGINT UNSIGNED NOT NULL,
+    startup_product_id BIGINT UNSIGNED NOT NULL,
+    issue_type VARCHAR(40) NOT NULL DEFAULT 'site_issue',
+    priority VARCHAR(20) NOT NULL DEFAULT 'medium',
+    title VARCHAR(220) NOT NULL,
+    description TEXT NULL,
+    site_url VARCHAR(500) NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'open',
+    assigned_developer_id BIGINT UNSIGNED NULL,
+    resolution_notes TEXT NULL,
+    reported_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    FOREIGN KEY (sale_id) REFERENCES startup_product_sales(id) ON DELETE CASCADE,
+    FOREIGN KEY (startup_product_id) REFERENCES startup_products(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_developer_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (reported_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS dsa_loan_cases (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    case_code VARCHAR(40) NOT NULL UNIQUE,
+    linked_lead_id BIGINT UNSIGNED NULL,
+    confirmed_by_sales TINYINT(1) NOT NULL DEFAULT 0,
+    confirmed_by_user_id BIGINT UNSIGNED NULL,
+    confirmed_at DATETIME NULL,
+    customer_name VARCHAR(160) NOT NULL,
+    customer_phone VARCHAR(40) NOT NULL,
+    customer_email VARCHAR(190) NULL,
+    city_location VARCHAR(120) NULL,
+    employment_type VARCHAR(40) NULL,
+    business_or_employer_name VARCHAR(200) NULL,
+    loan_type VARCHAR(50) NOT NULL DEFAULT 'personal_loan',
+    requested_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    monthly_income DECIMAL(14,2) NULL,
+    cibil_score INT UNSIGNED NULL,
+    requirements_notes TEXT NULL,
+    required_docs_summary TEXT NULL,
+    pan_number VARCHAR(20) NULL,
+    aadhaar_last4 VARCHAR(12) NULL,
+    date_of_birth DATE NULL,
+    residential_address TEXT NULL,
+    co_applicant_name VARCHAR(160) NULL,
+    co_applicant_phone VARCHAR(40) NULL,
+    collateral_details TEXT NULL,
+    bank_nbfc_partner VARCHAR(150) NULL,
+    bank_application_ref VARCHAR(120) NULL,
+    interest_rate DECIMAL(5,2) NULL,
+    tenure_months INT UNSIGNED NULL,
+    sanctioned_amount DECIMAL(14,2) NULL,
+    sanction_letter_ref VARCHAR(120) NULL,
+    sanctioned_at DATETIME NULL,
+    disbursed_amount DECIMAL(14,2) NULL,
+    lan_account_no VARCHAR(120) NULL,
+    disbursed_at DATETIME NULL,
+    dsa_commission_pct DECIMAL(5,2) NULL,
+    dsa_commission_amount DECIMAL(14,2) NULL,
+    tds_deduction_amount DECIMAL(14,2) NULL,
+    net_commission_amount DECIMAL(14,2) NULL,
+    commission_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    commission_payment_method VARCHAR(50) NULL,
+    commission_utr VARCHAR(120) NULL,
+    commission_received_at DATETIME NULL,
+    case_status VARCHAR(40) NOT NULL DEFAULT 'confirmed_client',
+    assigned_handler_id BIGINT UNSIGNED NULL,
+    source_channel VARCHAR(60) NULL,
+    internal_notes TEXT NULL,
+    logged_in_at DATETIME NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (linked_lead_id) REFERENCES leads(id) ON DELETE SET NULL,
+    FOREIGN KEY (confirmed_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_handler_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS dsa_loan_documents (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    dsa_loan_case_id BIGINT UNSIGNED NOT NULL,
+    doc_type VARCHAR(50) NOT NULL DEFAULT 'other',
+    doc_label VARCHAR(160) NOT NULL,
+    doc_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    file_url VARCHAR(500) NULL,
+    notes TEXT NULL,
+    updated_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (dsa_loan_case_id) REFERENCES dsa_loan_cases(id) ON DELETE CASCADE,
+    FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS dsa_loan_activities (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    dsa_loan_case_id BIGINT UNSIGNED NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    activity_type VARCHAR(50) NOT NULL DEFAULT 'update',
+    title VARCHAR(200) NOT NULL,
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (dsa_loan_case_id) REFERENCES dsa_loan_cases(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef = mysqlColDef) {
@@ -742,6 +850,25 @@ async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef
   }
 }
 
+async function ensureIndex(db, tableName, indexName, columnsSql) {
+  if (db.dialect === 'sqlite') {
+    const indexes = await db.query(`PRAGMA index_list(${tableName})`);
+    if (!indexes.some((idx) => idx.name === indexName)) {
+      await db.execRaw(`CREATE INDEX ${indexName} ON ${tableName} (${columnsSql})`);
+    }
+    return;
+  }
+
+  const row = await db.queryOne(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+    [tableName, indexName]
+  );
+  if (!row) {
+    await db.execRaw(`CREATE INDEX ${indexName} ON ${tableName} (${columnsSql})`);
+  }
+}
+
 export async function runSchemaMigrations() {
   const db = await getDb();
   for (const ddl of TABLES_DDL) {
@@ -759,8 +886,65 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'it_projects', 'confirmed_at', 'DATETIME NULL', 'TEXT NULL');
   await ensureColumn(db, 'it_projects', 'started_at', 'DATETIME NULL', 'TEXT NULL');
   await ensureColumn(db, 'it_projects', 'maintenance_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
+  await ensureColumn(db, 'it_projects', 'project_scope', "VARCHAR(30) NOT NULL DEFAULT 'client'", "TEXT NOT NULL DEFAULT 'client'");
+  await ensureColumn(db, 'it_projects', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'it_projects', 'internal_expense_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
+  await ensureColumn(db, 'it_projects', 'internal_expense_notes', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'manager_expense_status', 'VARCHAR(30) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'manager_checked_at', 'DATETIME NULL', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'manager_checked_by_user_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'it_projects', 'ceo_review_status', 'VARCHAR(30) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'ceo_reviewed_at', 'DATETIME NULL', 'TEXT NULL');
+  await ensureColumn(db, 'it_projects', 'ceo_reviewed_by_user_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'it_projects', 'ceo_review_notes', 'TEXT NULL');
+
   await ensureColumn(db, 'campaigns', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
   await ensureColumn(db, 'campaigns', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
   await ensureColumn(db, 'leads', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
   await ensureColumn(db, 'leads', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+
+  await ensureColumn(db, 'startup_products', 'linked_it_project_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'startup_products', 'maintenance_check_enabled', 'TINYINT(1) NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0');
+
+  await ensureColumn(db, 'startup_product_sales', 'customer_site_url', 'VARCHAR(500) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'startup_product_sales', 'maintenance_status', "VARCHAR(30) NOT NULL DEFAULT 'active'", "TEXT NOT NULL DEFAULT 'active'");
+  await ensureColumn(db, 'startup_product_sales', 'maintenance_renewal_date', 'DATE NULL', 'TEXT NULL');
+
+  // Performance indexes for snappy dashboards & zero full-table scans
+  const indexes = [
+    ['leads', 'idx_leads_enquired_at', 'enquired_at'],
+    ['leads', 'idx_leads_updated_at', 'updated_at'],
+    ['leads', 'idx_leads_track_div', 'service_track, business_division_id'],
+    ['leads', 'idx_leads_startup_prod', 'startup_product_id'],
+    ['leads', 'idx_leads_campaign', 'campaign_id'],
+    ['calling_tasks', 'idx_calling_tasks_status_due', 'status, due_at'],
+    ['calling_tasks', 'idx_calling_tasks_lead', 'lead_id'],
+    ['campaigns', 'idx_campaigns_track_prod', 'service_track, startup_product_id'],
+    ['projects', 'idx_projects_lead_track', 'lead_id, service_track'],
+    ['projects', 'idx_projects_confirmed', 'confirmed_at'],
+    ['payments', 'idx_payments_proj_status', 'project_id, status'],
+    ['it_projects', 'idx_it_proj_scope_track', 'project_scope, service_track, delivery_status'],
+    ['it_projects', 'idx_it_proj_linked', 'linked_project_id'],
+    ['it_projects', 'idx_it_proj_startup', 'startup_product_id'],
+    ['it_projects', 'idx_it_proj_maint', 'maintenance_status, maintenance_renewal_date'],
+    ['it_project_deliverables', 'idx_it_deliv_proj', 'it_project_id, submitted_at'],
+    ['it_maintenance_logs', 'idx_it_maint_proj_status', 'it_project_id, status'],
+    ['notifications', 'idx_notif_user_read', 'user_id, read_at, id'],
+    ['role_user', 'idx_role_user_uid', 'user_id, role_id'],
+    ['startup_products', 'idx_sp_stage_type', 'stage, product_type'],
+    ['startup_product_sales', 'idx_sp_sales_prod_paid', 'startup_product_id, payment_status'],
+    ['startup_product_sales', 'idx_sp_sales_lead', 'linked_lead_id'],
+    ['startup_product_client_tickets', 'idx_sp_tickets_sale_status', 'sale_id, status'],
+    ['office_expenses', 'idx_office_exp_group_date', 'expense_group, expense_date'],
+    ['audit_logs', 'idx_audit_logs_created', 'created_at'],
+    ['dsa_loan_cases', 'idx_dsa_cases_status_conf', 'confirmed_by_sales, case_status, commission_status'],
+    ['dsa_loan_cases', 'idx_dsa_cases_lead', 'linked_lead_id'],
+    ['dsa_loan_cases', 'idx_dsa_cases_type', 'loan_type'],
+    ['dsa_loan_documents', 'idx_dsa_docs_case', 'dsa_loan_case_id, doc_status'],
+    ['dsa_loan_activities', 'idx_dsa_act_case', 'dsa_loan_case_id, created_at'],
+  ];
+
+  for (const [tableName, indexName, colsSql] of indexes) {
+    await ensureIndex(db, tableName, indexName, colsSql);
+  }
 }

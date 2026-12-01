@@ -95,6 +95,7 @@ router.get('/dashboard', async (req, res, next) => {
       app_leads: allAdLeads.filter((l) => l.service_track === 'app_developer').length,
       ai_agent_leads: allAdLeads.filter((l) => l.service_track === 'ai_agent_developer').length,
       startup_product_leads: allAdLeads.filter((l) => l.service_track === 'startup_product').length,
+      dsa_loan_leads: allAdLeads.filter((l) => l.service_track === 'dsa_loan').length,
     };
 
     res.json({ campaigns, accounts, divisions, employees, stats, ad_leads: adLeads, startup_products: startupProducts });
@@ -164,6 +165,10 @@ router.post('/leads', async (req, res, next) => {
     if (!divisionId && (b.service_track === 'startup_product' || b.startup_product_id || campaign?.service_track === 'startup_product')) {
       const swDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'SOFTWARE_PRODUCTS' AND is_active = 1 LIMIT 1");
       divisionId = swDiv?.id || null;
+    }
+    if (!divisionId && (b.service_track === 'dsa_loan' || campaign?.service_track === 'dsa_loan')) {
+      const dsaDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'DSA_LOAN' AND is_active = 1 LIMIT 1");
+      divisionId = dsaDiv?.id || null;
     }
     if (!divisionId) {
       const defDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'IT_SERVICES' AND is_active = 1 LIMIT 1")
