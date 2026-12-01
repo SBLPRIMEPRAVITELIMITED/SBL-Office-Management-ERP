@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 import {
   EXISTING_CATEGORY_CARDS,
   MAINTENANCE_PLANS,
@@ -76,7 +76,7 @@ export default function ExistingClientsPage() {
         setForm((prev) => ({
           ...prev,
           service_track: onlyTrack,
-          tech_stack: TRACK_META[onlyTrack]?.defaultTech || prev.tech_stack,
+          tech_stack: ALL_TRACK_META[onlyTrack]?.defaultTech || prev.tech_stack,
         }));
       }
     } catch (e) {
@@ -133,7 +133,7 @@ export default function ExistingClientsPage() {
       setForm({
         ...EMPTY_EXISTING_FORM,
         service_track: trackFilter || (data.allowed_tracks?.[0] || 'web_developer'),
-        tech_stack: TRACK_META[trackFilter || data.allowed_tracks?.[0] || 'web_developer']?.defaultTech || '',
+        tech_stack: ALL_TRACK_META[trackFilter || data.allowed_tracks?.[0] || 'web_developer']?.defaultTech || '',
       });
       await load(trackFilter, maintenanceFilter);
     } catch (e2) {
@@ -153,6 +153,7 @@ export default function ExistingClientsPage() {
     web_developer: s.websites || 0,
     app_developer: s.apps || 0,
     ai_agent_developer: s.ai_agents || 0,
+    startup_product: s.startup_products || 0,
   };
 
   const planLabel = (planVal) => MAINTENANCE_PLANS.find((m) => m.value === planVal)?.label || planVal || 'None';
@@ -306,7 +307,7 @@ export default function ExistingClientsPage() {
                   setForm({
                     ...form,
                     service_track: next,
-                    tech_stack: TRACK_META[next]?.defaultTech || form.tech_stack,
+                    tech_stack: ALL_TRACK_META[next]?.defaultTech || form.tech_stack,
                   });
                 }}
               >
@@ -563,7 +564,7 @@ export default function ExistingClientsPage() {
               </thead>
               <tbody>
                 {visibleProjects.map((p) => {
-                  const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+                  const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
                   const catCard = EXISTING_CATEGORY_CARDS.find((c) => c.key === p.service_track);
                   const expBadge = getMaintenanceExpiryBadge(p);
                   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.completed;

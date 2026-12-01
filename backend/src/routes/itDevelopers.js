@@ -131,6 +131,7 @@ router.get('/dashboard', ...IT_DEV_GUARD, async (req, res, next) => {
       web_developer: allStatsRows.filter((r) => r.service_track === 'web_developer').length,
       app_developer: allStatsRows.filter((r) => r.service_track === 'app_developer').length,
       ai_agent_developer: allStatsRows.filter((r) => r.service_track === 'ai_agent_developer').length,
+      startup_product: allStatsRows.filter((r) => r.service_track === 'startup_product').length,
       confirmed_pending_start: allStatsRows.filter((r) => ['confirmed_pending_start', 'intake'].includes(r.delivery_status)).length,
       in_progress: allStatsRows.filter((r) => ['in_development', 'testing_qa', 'client_review'].includes(r.delivery_status)).length,
       submitted: allStatsRows.filter((r) => ['submitted_delivered', 'maintenance_active', 'completed'].includes(r.delivery_status)).length,
@@ -182,7 +183,7 @@ router.post('/projects', ...IT_DEV_GUARD, async (req, res, next) => {
     } = req.body;
 
     if (!VALID_TRACKS.includes(serviceTrack)) {
-      return res.status(400).json({ error: 'service_track must be web_developer, app_developer, or ai_agent_developer.' });
+      return res.status(400).json({ error: 'service_track must be web_developer, app_developer, ai_agent_developer, or startup_product.' });
     }
     if (!canAccessTrack(req.user, serviceTrack)) {
       return denyTrackError(res, 'You can only create projects within your assigned developer track.');

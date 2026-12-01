@@ -23,6 +23,14 @@ export const EXISTING_CATEGORY_CARDS = [
     color: 'info',
     description: 'Deployed AI agents, bots & workflow automations',
   },
+  {
+    key: 'startup_product',
+    label: 'Startup Products',
+    shortLabel: 'Startup Product',
+    icon: 'bi-rocket-takeoff-fill',
+    color: 'danger',
+    description: 'Productized SaaS apps, internal software builds & client deployments',
+  },
 ];
 
 export const MAINTENANCE_PLANS = [

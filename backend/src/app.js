@@ -18,6 +18,7 @@ import leadsRoutes from './routes/leads.js';
 import managerRoutes from './routes/manager.js';
 import marketingRoutes from './routes/marketing.js';
 import salesRoutes from './routes/sales.js';
+import startupProductsRoutes from './routes/startupProducts.js';
 import telecallerRoutes from './routes/telecaller.js';
 import webhookRoutes from './routes/webhooks.js';
 
@@ -56,6 +57,7 @@ export function createApp() {
   app.use('/api/v1/integrations', integrationRoutes);
   app.use('/api/v1/it-developers', itDevelopersRoutes);
   app.use('/api/v1/existing-clients', existingClientsRoutes);
+  app.use('/api/v1/startup-products', startupProductsRoutes);
 
   // Serve built React frontend SPA in production / full-stack mode
   const clientDist = path.resolve('client/dist');

@@ -7,6 +7,7 @@ const TRACK_LABELS = {
   web_developer: 'Web Developer',
   app_developer: 'App Developer',
   ai_agent_developer: 'AI Agent Automation',
+  startup_product: 'IT Startup Ideas & Products',
 };
 
 export function normalizePhone(rawPhone) {
@@ -48,13 +49,23 @@ export async function captureLead(data, externalTx = null) {
       divisionId = campaign.business_division_id;
     }
 
+    const divRow = divisionId
+      ? await tx.queryOne('SELECT code FROM business_divisions WHERE id = ?', [divisionId])
+      : null;
+
     const modelRow = data.business_model_id
       ? await tx.queryOne('SELECT code FROM business_models WHERE id = ?', [data.business_model_id])
       : null;
 
+    const startupProductId = data.startup_product_id
+      ? Number(data.startup_product_id)
+      : campaign?.startup_product_id || null;
+
     const serviceTrack = inferLeadServiceTrack({
       explicitTrack: data.service_track,
       campaignTrack: campaign?.service_track,
+      startupProductId,
+      divisionCode: data.division_code || divRow?.code,
       modelCode: modelRow?.code,
       requirementsSummary: data.requirements_summary || campaign?.name || null,
     });
@@ -100,10 +111,11 @@ export async function captureLead(data, externalTx = null) {
            business_division_id = COALESCE(business_division_id, ?),
            campaign_id = COALESCE(campaign_id, ?),
            service_track = COALESCE(service_track, ?),
+           startup_product_id = COALESCE(startup_product_id, ?),
            requirements_summary = COALESCE(NULLIF(requirements_summary, ''), ?),
            updated_at = ?
          WHERE id = ?`,
-        [divisionId, campaign?.id || null, serviceTrack, data.requirements_summary || null, nowSql(), existing.id]
+        [divisionId, campaign?.id || null, serviceTrack, startupProductId, data.requirements_summary || null, nowSql(), existing.id]
       );
 
       await logLeadActivity(
@@ -128,10 +140,10 @@ export async function captureLead(data, externalTx = null) {
     const insertRes = await tx.execute(
       `INSERT INTO leads
        (lead_code, customer_name, phone_raw, phone_e164, email, preferred_language,
-        business_division_id, business_model_id, service_id, lead_source_id, campaign_id, service_track,
+        business_division_id, business_model_id, service_id, lead_source_id, campaign_id, service_track, startup_product_id,
         external_lead_id, gclid, requirements_summary, expected_budget_range, expected_budget_amount,
         preferred_contact_time, qualification_status, lead_status, consent_status, enquired_at, qualified_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         leadCode,
         data.customer_name || 'WhatsApp Customer',
@@ -145,6 +157,7 @@ export async function captureLead(data, externalTx = null) {
         source.id,
         campaign?.id || null,
         serviceTrack,
+        startupProductId,
         data.external_lead_id || null,
         data.gclid || null,
         data.requirements_summary || null,

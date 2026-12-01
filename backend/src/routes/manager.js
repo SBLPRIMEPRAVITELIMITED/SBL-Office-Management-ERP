@@ -452,6 +452,7 @@ router.get('/dashboard', async (req, res, next) => {
       web_developer: Number(roleCountsRows.find((r) => r.service_track === 'web_developer')?.cnt || 0),
       app_developer: Number(roleCountsRows.find((r) => r.service_track === 'app_developer')?.cnt || 0),
       ai_agent_developer: Number(roleCountsRows.find((r) => r.service_track === 'ai_agent_developer')?.cnt || 0),
+      startup_product: Number(roleCountsRows.find((r) => r.service_track === 'startup_product')?.cnt || 0),
     };
 
     const submittedPendingClose = enrichedSubmitted.filter((r) => r.payment_status !== 'paid').length;

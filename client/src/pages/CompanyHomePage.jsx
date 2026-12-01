@@ -69,6 +69,20 @@ export default function CompanyHomePage() {
     'ai_agent_developer',
   ]);
   const canAccessAccountant = hasAnyRole(['accountant', 'finance_employee']);
+  const canAccessStartupProducts = hasAnyRole([
+    'digital_marketing_manager',
+    'digital_marketing_employee',
+    'sales_manager',
+    'sales_executive',
+    'sales_telecaller',
+    'developer',
+    'web_developer',
+    'app_developer',
+    'ai_agent_developer',
+    'manager',
+    'accountant',
+    'finance_employee',
+  ]);
   const canAccessCeo = Boolean(user?.isCeo);
   const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
   const itStats = summary.it_developers || {
@@ -125,6 +139,15 @@ export default function CompanyHomePage() {
       : '/telecaller';
 
   const acctStats = summary.accountant || { client_revenue: 0, office_expenses: 0, net_remaining: 0 };
+  const spStats = summary.startup_products || {
+    total: 0,
+    ideas: 0,
+    building: 0,
+    selling: 0,
+    product_leads: 0,
+    sales_count: 0,
+    revenue: 0,
+  };
 
   const visibleMainCount =
     (canAccessMarketing ? 1 : 0) +
@@ -132,6 +155,7 @@ export default function CompanyHomePage() {
     (canAccessItDevelopers ? 1 : 0) +
     (canAccessManager ? 1 : 0) +
     (canAccessExistingClients ? 1 : 0) +
+    (canAccessStartupProducts ? 1 : 0) +
     (canAccessAccountant ? 1 : 0) +
     (canAccessCeo ? 1 : 0) +
     enabledExtraModules.length;
@@ -291,7 +315,7 @@ export default function CompanyHomePage() {
                       <i className={`bi ${singleTrackMeta ? singleTrackMeta.icon : 'bi-code-square'} fs-3`} />
                     </div>
                     <span className="badge bg-info-subtle text-info fs-6">
-                      {singleTrackMeta ? singleTrackMeta.label : '3 Developers · Clients Success'}
+                      {singleTrackMeta ? singleTrackMeta.label : '4 Tracks · Clients Success'}
                     </span>
                   </div>
                   <h4 className="fw-bold mb-2">
@@ -300,7 +324,7 @@ export default function CompanyHomePage() {
                   <p className="text-secondary mb-3">
                     {singleTrackMeta
                       ? `${singleTrackMeta.subtitle} — review confirmed client requirements, start project, submit completed work & manage maintenance.`
-                      : 'Main Confirmed Clients workspace for Web Developer, App Developer & AI Agent Automation — start projects & submit completed work.'}
+                      : 'Main Confirmed Clients workspace for Web Developer, App Developer, AI Agent Automation & Startup Products — start projects & submit completed work.'}
                   </p>
                   {singleTrackMeta ? (
                     <div className="row g-2 text-center mb-3">
@@ -355,9 +379,12 @@ export default function CompanyHomePage() {
                     <span className="text-info fw-semibold">
                       Open {singleTrackMeta ? singleTrackMeta.shortLabel : 'Developers'} Dashboard <i className="bi bi-arrow-right" />
                     </span>
-                    <div className="d-flex gap-2">
+                    <div className="d-flex flex-wrap gap-2">
                       {itStats.open_maintenance > 0 && !singleTrackMeta && (
                         <span className="badge bg-warning text-dark">{itStats.open_maintenance} Tickets</span>
+                      )}
+                      {!singleTrackMeta && (
+                        <span className="badge bg-danger-subtle text-danger">{itStats.startup_product || 0} Startup Apps</span>
                       )}
                       {!singleTrackMeta && (
                         <span className="badge bg-body-secondary text-body">{itStats.total || 0} Confirmed</span>
@@ -442,7 +469,7 @@ export default function CompanyHomePage() {
                   </div>
                   <h4 className="fw-bold mb-2">Existing Clients &amp; Maintenance</h4>
                   <p className="text-secondary mb-3">
-                    Track completed Websites, Mobile Apps &amp; AI Agent Automations with AMC end dates, renewal status &amp; client search.
+                    Track completed Websites, Mobile Apps, AI Agent Automations &amp; Startup Products with AMC end dates, renewal status &amp; client search.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
@@ -474,11 +501,74 @@ export default function CompanyHomePage() {
                     <span className="text-warning fw-semibold">
                       Open Existing Clients <i className="bi bi-arrow-right" />
                     </span>
-                    <div className="d-flex gap-2">
+                    <div className="d-flex flex-wrap gap-2">
                       {(existingStats.expiring_soon || 0) > 0 && (
                         <span className="badge bg-warning text-dark">{existingStats.expiring_soon} Expiring &lt;30d</span>
                       )}
+                      <span className="badge bg-danger-subtle text-danger">{existingStats.startup_products || 0} Startup Apps</span>
                       <span className="badge bg-body-secondary text-body">{existingStats.total || 0} Total</span>
+                    </div>
+                  </div>
+                </div>
+              </Link>
+            </div>
+          )}
+
+          {/* Module 5: IT Software Startup Ideas & Business Products */}
+          {canAccessStartupProducts && (
+            <div className={colCls}>
+              <Link to="/startup-products" className="text-decoration-none text-body">
+                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-2" style={{ borderColor: '#6f42c1' }}>
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <div
+                      className="rounded-4 text-white d-flex align-items-center justify-content-center"
+                      style={{ width: '56px', height: '56px', backgroundColor: '#6f42c1' }}
+                    >
+                      <i className="bi bi-rocket-takeoff-fill fs-3" />
+                    </div>
+                    <span className="badge fs-6 text-white" style={{ backgroundColor: '#6f42c1' }}>
+                      Own Sites, Apps &amp; Ideas
+                    </span>
+                  </div>
+                  <h4 className="fw-bold mb-2">IT Software Startup Ideas &amp; Products</h4>
+                  <p className="text-secondary mb-3">
+                    Manage our own company websites, IT startup ideas &amp; business apps for ourselves, promote via Digital Marketing &amp; sell licenses.
+                  </p>
+                  <div className="row g-2 text-center mb-3">
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5" style={{ color: '#6f42c1' }}>{spStats.total || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Products</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-warning">{spStats.building || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Building</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold fs-5 text-primary">{spStats.selling || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Selling</div>
+                      </div>
+                    </div>
+                    <div className="col-3">
+                      <div className="p-2 rounded-3 bg-body-tertiary">
+                        <div className="fw-bold small text-success">{formatInr(spStats.revenue || 0)}</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Sales Rev</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <span className="fw-semibold" style={{ color: '#6f42c1' }}>
+                      Open Startup Ideas &amp; Products <i className="bi bi-arrow-right" />
+                    </span>
+                    <div className="d-flex gap-2">
+                      {(spStats.product_leads || 0) > 0 && (
+                        <span className="badge bg-info-subtle text-info">{spStats.product_leads} Buyer Leads</span>
+                      )}
+                      <span className="badge bg-body-secondary text-body">{spStats.sales_count || 0} Sold</span>
                     </div>
                   </div>
                 </div>

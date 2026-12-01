@@ -1,9 +1,12 @@
-export const VALID_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer'];
+export const STARTUP_PRODUCT_TRACK = 'startup_product';
+export const VALID_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer', STARTUP_PRODUCT_TRACK];
+export const VALID_SERVICE_TRACKS = VALID_TRACKS;
 
 export const TRACK_PREFIX = {
   web_developer: 'WEB',
   app_developer: 'APP',
   ai_agent_developer: 'AI',
+  startup_product: 'PRD',
 };
 
 export const VALID_DELIVERY_STATUSES = [
@@ -126,19 +129,26 @@ export function sanitizeProjectForViewer(project, allowPricing) {
 }
 
 /**
- * Infers the IT service project role (web_developer, app_developer, ai_agent_developer)
- * from explicit selection, linked campaign role, business model code, or requirements keywords.
+ * Infers the service project role (web_developer, app_developer, ai_agent_developer, or startup_product)
+ * from explicit selection, linked campaign role, startup product link, business division/model code, or keywords.
  */
 export function inferLeadServiceTrack({
   explicitTrack = null,
   campaignTrack = null,
+  startupProductId = null,
+  divisionCode = null,
   modelCode = null,
   requirementsSummary = null,
 } = {}) {
-  if (explicitTrack && VALID_TRACKS.includes(explicitTrack)) return explicitTrack;
-  if (campaignTrack && VALID_TRACKS.includes(campaignTrack)) return campaignTrack;
+  if (explicitTrack && VALID_SERVICE_TRACKS.includes(explicitTrack)) return explicitTrack;
+  if (campaignTrack && VALID_SERVICE_TRACKS.includes(campaignTrack)) return campaignTrack;
+  if (startupProductId) return STARTUP_PRODUCT_TRACK;
 
+  const div = String(divisionCode || '').toUpperCase();
   const model = String(modelCode || '').toUpperCase();
+  if (div === 'SOFTWARE_PRODUCTS' || ['LOAN_CONNECTOR', 'DSA_LOAN_SW', 'RICE_MILL_SW', 'CONSTRUCTION_SW', 'STARTUP_IDEAS'].includes(model)) {
+    return STARTUP_PRODUCT_TRACK;
+  }
   if (model === 'WEB_DEV') return 'web_developer';
   if (model === 'APP_DEV') return 'app_developer';
   if (model === 'AI_AGENT') return 'ai_agent_developer';
@@ -150,8 +160,11 @@ export function inferLeadServiceTrack({
   if (/(mobile app|android|ios|flutter|react native|play store|app store|\bapp\b)/.test(text)) {
     return 'app_developer';
   }
-  if (/(website|web app|ecommerce|e-commerce|web portal|landing page|\bweb\b)/.test(text)) {
+  if (/(website|web app|web platform|ecommerce|e-commerce|web portal|landing page|\bweb\b)/.test(text)) {
     return 'web_developer';
+  }
+  if (/(startup product|saas product|software license|product demo|zippy product)/.test(text)) {
+    return STARTUP_PRODUCT_TRACK;
   }
   return null;
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import {
   MAINTENANCE_PLANS,
   MAINTENANCE_PLAN_MONTHS,
@@ -225,7 +225,7 @@ export default function ManagerDashboardPage() {
             <div className="text-secondary" style={{ fontSize: '.74rem' }}>All Web, App &amp; AI Projects</div>
           </button>
         </div>
-        {TRACK_LIST.map((t) => {
+        {SERVICE_TRACK_LIST.map((t) => {
           const isSelected = trackFilter === t.key;
           return (
             <div className="col-6 col-lg-3" key={t.key}>
@@ -358,7 +358,7 @@ export default function ManagerDashboardPage() {
                   value={closeForm.service_track}
                   onChange={(e) => setCloseForm({ ...closeForm, service_track: e.target.value })}
                 >
-                  {TRACK_LIST.map((t) => (
+                  {SERVICE_TRACK_LIST.map((t) => (
                     <option key={t.key} value={t.key}>{t.label}</option>
                   ))}
                 </select>
@@ -504,7 +504,7 @@ export default function ManagerDashboardPage() {
           <div className="d-flex flex-wrap gap-2">
             <select className="form-select form-select-sm" style={{ width: 'auto' }} value={trackFilter} onChange={(e) => selectTrack(e.target.value)}>
               <option value="">All Developer Roles</option>
-              {TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+              {SERVICE_TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
             </select>
             <select className="form-select form-select-sm" style={{ width: 'auto' }} value={payFilter} onChange={(e) => setPayFilter(e.target.value)}>
               <option value="">All Deal Statuses</option>
@@ -537,7 +537,7 @@ export default function ManagerDashboardPage() {
               </thead>
               <tbody>
                 {submitted.map((p) => {
-                  const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+                  const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
                   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.submitted_delivered;
                   const expBadge = getMaintenanceExpiryBadge(p);
                   const liveUrl = p.latest_deliverable_url || p.live_url;
@@ -658,7 +658,7 @@ export default function ManagerDashboardPage() {
               <div className="text-secondary small">No ongoing projects with pending developer completion.</div>
             ) : (
               (data.active_dev_projects || []).map((p) => {
-                const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+                const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
                 const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
                 return (
                   <div key={p.id} className="d-flex justify-content-between align-items-center border-bottom py-2 small gap-2">

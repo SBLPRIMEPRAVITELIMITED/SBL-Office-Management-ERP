@@ -128,6 +128,7 @@ router.get('/dashboard', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
       websites: allCompleted.filter((p) => p.service_track === 'web_developer').length,
       apps: allCompleted.filter((p) => p.service_track === 'app_developer').length,
       ai_agents: allCompleted.filter((p) => p.service_track === 'ai_agent_developer').length,
+      startup_products: allCompleted.filter((p) => p.service_track === 'startup_product').length,
       active_maintenance: allCompleted.filter(
         (p) => p.maintenance_expiry_state === 'active' || p.maintenance_expiry_state === 'expiring_soon'
       ).length,
@@ -211,7 +212,7 @@ router.post('/projects', ...EXISTING_CLIENTS_GUARD, async (req, res, next) => {
     } = req.body || {};
 
     if (!VALID_TRACKS.includes(serviceTrack)) {
-      return res.status(400).json({ error: 'service_track must be web_developer, app_developer, or ai_agent_developer.' });
+      return res.status(400).json({ error: 'service_track must be web_developer, app_developer, ai_agent_developer, or startup_product.' });
     }
     if (!canAccessTrack(req.user, serviceTrack, ALL_TRACK_ROLES)) {
       return denyTrackError(res, 'You can only add existing clients within your assigned track.');

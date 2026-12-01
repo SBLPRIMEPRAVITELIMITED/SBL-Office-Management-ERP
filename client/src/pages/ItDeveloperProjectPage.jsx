@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function ItDeveloperProjectPage() {
@@ -275,7 +275,7 @@ export default function ItDeveloperProjectPage() {
     );
   }
 
-  const tm = TRACK_META[project.service_track] || TRACK_META.web_developer;
+  const tm = ALL_TRACK_META[project.service_track] || TRACK_META.web_developer;
   const dbadge = DELIVERY_BADGE[project.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
   const isReadyToStart = ['confirmed_pending_start', 'intake'].includes(project.delivery_status);
   const doneCount = milestones.filter((m) => m.status === 'done').length;
@@ -286,7 +286,7 @@ export default function ItDeveloperProjectPage() {
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
           <div className="d-flex align-items-center gap-2 mb-1">
-            <Link to={tm.route} className="btn btn-sm btn-outline-secondary">
+            <Link to={tm.devRoute || tm.route} className="btn btn-sm btn-outline-secondary">
               <i className="bi bi-arrow-left" /> {tm.label}
             </Link>
             <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>
@@ -350,9 +350,9 @@ export default function ItDeveloperProjectPage() {
                   onChange={(e) => setForm({ ...form, service_track: e.target.value })}
                   disabled={!canSeeAllTracks}
                 >
-                  <option value="web_developer">Web Developer</option>
-                  <option value="app_developer">App Developer</option>
-                  <option value="ai_agent_developer">AI Agent Automation Developer</option>
+                  {SERVICE_TRACK_LIST.map((t) => (
+                    <option key={t.key} value={t.key}>{t.label}</option>
+                  ))}
                 </select>
               </div>
               <div className="col-md-6">

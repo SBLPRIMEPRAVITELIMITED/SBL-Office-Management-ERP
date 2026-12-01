@@ -32,7 +32,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
   if (pathname.startsWith('/it-developers/projects/')) {
     return !canAllDevTracks && resolvedExistingTrack ? `/it-developers/${resolvedExistingTrack === 'ai_agent_developer' ? 'ai-agent' : resolvedExistingTrack === 'app_developer' ? 'app' : 'web'}` : '/it-developers';
   }
-  if (/^\/it-developers\/(web|app|ai-agent)/.test(pathname)) {
+  if (/^\/it-developers\/(web|app|ai-agent|startup-products)/.test(pathname)) {
     return isCeo || canAllDevTracks ? '/it-developers' : '/home';
   }
   if (/^\/existing-clients\/[^/]+/.test(pathname)) {
@@ -42,6 +42,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
     return singleSalesTrack ? `/sales?track=${singleSalesTrack}` : '/sales';
   }
   if (pathname.startsWith('/telecaller/leads/')) return '/telecaller';
+  if (pathname.startsWith('/startup-products')) return '/home';
   if (/^\/leads\/[^/]+/.test(pathname)) return '/leads';
   if (pathname.startsWith('/integrations')) return '/marketing';
   if (pathname.startsWith('/developer/assignments/')) return '/it-developers';
@@ -88,6 +89,7 @@ export default function Layout({
   const inDevelopersArea = pathname.startsWith('/it-developers');
   const inManagerArea = pathname.startsWith('/manager');
   const inExistingClientsArea = pathname.startsWith('/existing-clients');
+  const inStartupProductsArea = pathname.startsWith('/startup-products');
   const inAccountantArea = pathname.startsWith('/accountant') || pathname.startsWith('/finance');
   const inAdminArea = pathname.startsWith('/ceo');
   const inMarketingArea =
@@ -106,6 +108,20 @@ export default function Layout({
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
+  const canStartupProducts = inStartupProductsArea && hasAnyRole([
+    'digital_marketing_manager',
+    'digital_marketing_employee',
+    'sales_manager',
+    'sales_executive',
+    'sales_telecaller',
+    'developer',
+    'web_developer',
+    'app_developer',
+    'ai_agent_developer',
+    'manager',
+    'accountant',
+    'finance_employee',
+  ]);
   const canAccountant = inAccountantArea && hasAnyRole(['accountant', 'finance_employee']);
   const canAdmin = inAdminArea && Boolean(user?.isCeo);
 
@@ -243,6 +259,15 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Ad Leads
                   </Link>
                 )}
+                {hasAnyRole(['sales_manager', 'sales_executive']) && (
+                  <Link
+                    to="/sales?track=startup_product"
+                    className={`zippy-nav-link ${pathname === '/sales' && activeTrack === 'startup_product' ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-rocket-takeoff-fill" /> Startup Products Leads
+                  </Link>
+                )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (
                   <NavLink
                     to={singleSalesTrack ? `/sales/confirm-clients?track=${singleSalesTrack}` : '/sales/confirm-clients'}
@@ -285,6 +310,11 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Automation
                   </NavLink>
                 )}
+                {hasAnyRole(['developer']) && (
+                  <NavLink to="/it-developers/startup-products" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
+                    <i className="bi bi-rocket-takeoff-fill" /> Startup Ideas &amp; Products
+                  </NavLink>
+                )}
               </nav>
             </>
           )}
@@ -320,6 +350,13 @@ export default function Layout({
                   {...dismissProps}
                 >
                   <i className="bi bi-robot" /> AI Agent Projects
+                </Link>
+                <Link
+                  to="/manager?track=startup_product"
+                  className={`zippy-nav-link ${activeTrack === 'startup_product' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-rocket-takeoff-fill" /> Startup Products
                 </Link>
               </nav>
             </>
@@ -365,6 +402,51 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Automation
                   </Link>
                 )}
+                {canAllExistingTracks && (
+                  <Link
+                    to="/existing-clients?track=startup_product"
+                    className={`zippy-nav-link ${resolvedExistingTrack === 'startup_product' ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-rocket-takeoff-fill" /> Startup Products
+                  </Link>
+                )}
+              </nav>
+            </>
+          )}
+
+          {canStartupProducts && (
+            <>
+              <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Startup Ideas &amp; Products</div>
+              <nav className="d-flex flex-column gap-1 mb-3">
+                <Link
+                  to="/startup-products"
+                  className={`zippy-nav-link ${pathname === '/startup-products' && !activeSearchParams.get('stage') ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-rocket-takeoff-fill" /> All Ideas &amp; Products
+                </Link>
+                <Link
+                  to="/startup-products?stage=idea"
+                  className={`zippy-nav-link ${activeSearchParams.get('stage') === 'idea' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-lightbulb-fill" /> Startup Ideas
+                </Link>
+                <Link
+                  to="/startup-products?stage=mvp_building"
+                  className={`zippy-nav-link ${activeSearchParams.get('stage') === 'mvp_building' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-tools" /> Building App / MVP
+                </Link>
+                <Link
+                  to="/startup-products?stage=live_selling"
+                  className={`zippy-nav-link ${activeSearchParams.get('stage') === 'live_selling' ? 'active' : ''}`}
+                  {...dismissProps}
+                >
+                  <i className="bi bi-megaphone-fill" /> Live Marketing &amp; Sales
+                </Link>
               </nav>
             </>
           )}

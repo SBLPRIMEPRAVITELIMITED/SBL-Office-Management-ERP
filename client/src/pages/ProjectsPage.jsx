@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   MAINTENANCE_PLANS,
@@ -43,7 +43,7 @@ export default function ProjectsPage() {
   const lockedTrack = salesScope !== null && salesScope.length === 1 ? salesScope[0] : '';
   const urlTrack = searchParams.get('track') || '';
   const activeTrack = urlTrack || lockedTrack;
-  const availableTracks = lockedTrack ? [TRACK_META[lockedTrack]].filter(Boolean) : TRACK_LIST;
+  const availableTracks = lockedTrack ? [ALL_TRACK_META[lockedTrack]].filter(Boolean) : SERVICE_TRACK_LIST;
   const defaultTrack = lockedTrack || 'web_developer';
 
   const [data, setData] = useState({ projects: [], developers: [], divisions: [], can_see_all_tracks: salesScope === null });
@@ -51,7 +51,7 @@ export default function ProjectsPage() {
   const [form, setForm] = useState({
     ...EMPTY_DIRECT_FORM,
     service_track: defaultTrack,
-    tech_stack: TRACK_META[defaultTrack]?.defaultTech || '',
+    tech_stack: ALL_TRACK_META[defaultTrack]?.defaultTech || '',
   });
   const [sendTarget, setSendTarget] = useState(null);
   const [sendForm, setSendForm] = useState({
@@ -60,7 +60,7 @@ export default function ProjectsPage() {
     project_title: '',
     total_requirements: '',
     assigned_developer_id: '',
-    tech_stack: TRACK_META[defaultTrack]?.defaultTech || '',
+    tech_stack: ALL_TRACK_META[defaultTrack]?.defaultTech || '',
     delivery_timeline: '',
     maintenance_plan: 'none',
     maintenance_status: 'inactive',
@@ -90,7 +90,7 @@ export default function ProjectsPage() {
     setForm((prev) => ({
       ...prev,
       service_track: lockedTrack || prev.service_track,
-      tech_stack: lockedTrack ? TRACK_META[lockedTrack]?.defaultTech || prev.tech_stack : prev.tech_stack,
+      tech_stack: lockedTrack ? ALL_TRACK_META[lockedTrack]?.defaultTech || prev.tech_stack : prev.tech_stack,
     }));
   }, [lockedTrack]);
 
@@ -100,7 +100,7 @@ export default function ProjectsPage() {
     setForm((prev) => ({
       ...prev,
       service_track: nextTrack,
-      tech_stack: nextTrack === 'none' ? '' : (TRACK_META[nextTrack]?.defaultTech || prev.tech_stack),
+      tech_stack: nextTrack === 'none' ? '' : (ALL_TRACK_META[nextTrack]?.defaultTech || prev.tech_stack),
     }));
   };
 
@@ -121,12 +121,12 @@ export default function ProjectsPage() {
       setForm({
         ...EMPTY_DIRECT_FORM,
         service_track: defaultTrack,
-        tech_stack: TRACK_META[defaultTrack]?.defaultTech || '',
+        tech_stack: ALL_TRACK_META[defaultTrack]?.defaultTech || '',
         business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
       });
       setMsg(
         res.it_project
-          ? `Confirmed client ${res.project.project_code} and sent directly to ${TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard (${res.it_project.project_code})!`
+          ? `Confirmed client ${res.project.project_code} and sent directly to ${ALL_TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard (${res.it_project.project_code})!`
           : `Confirmed client ${res.project.project_code} saved.`
       );
       await load();
@@ -164,7 +164,7 @@ export default function ProjectsPage() {
       project_title: proj.project_name || '',
       total_requirements: proj.it_total_requirements || proj.requirements_summary || proj.lead_requirements || proj.project_name || '',
       assigned_developer_id: '',
-      tech_stack: TRACK_META[track]?.defaultTech || '',
+      tech_stack: ALL_TRACK_META[track]?.defaultTech || '',
       delivery_timeline: '',
       maintenance_plan: proj.it_maintenance_plan || 'none',
       maintenance_status: proj.it_maintenance_status || 'inactive',
@@ -190,7 +190,7 @@ export default function ProjectsPage() {
       });
       setSendTarget(null);
       setMsg(
-        `Sent ${res.project.project_code} directly to ${TRACK_META[res.it_project.service_track]?.label} Dashboard (${res.it_project.project_code}).`
+        `Sent ${res.project.project_code} directly to ${ALL_TRACK_META[res.it_project.service_track]?.label} Dashboard (${res.it_project.project_code}).`
       );
       await load();
     } catch (e2) {
@@ -244,7 +244,7 @@ export default function ProjectsPage() {
           >
             All Project Roles
           </button>
-          {TRACK_LIST.map((t) => (
+          {SERVICE_TRACK_LIST.map((t) => (
             <button
               key={t.key}
               type="button"
@@ -496,7 +496,7 @@ export default function ProjectsPage() {
                 onChange={(e) => setSendForm({
                   ...sendForm,
                   service_track: e.target.value,
-                  tech_stack: TRACK_META[e.target.value]?.defaultTech || sendForm.tech_stack,
+                  tech_stack: ALL_TRACK_META[e.target.value]?.defaultTech || sendForm.tech_stack,
                 })}
                 disabled={Boolean(lockedTrack)}
               >
@@ -568,7 +568,7 @@ export default function ProjectsPage() {
                 <tr><td colSpan={7} className="text-center text-secondary py-4">No confirmed clients yet.</td></tr>
               ) : (
                 projects.map((p) => {
-                  const tm = p.it_service_track ? TRACK_META[p.it_service_track] : null;
+                  const tm = p.it_service_track ? (ALL_TRACK_META[p.it_service_track] || TRACK_META[p.it_service_track]) : null;
                   const dbadge = p.it_delivery_status ? DELIVERY_BADGE[p.it_delivery_status] : null;
                   return (
                     <tr key={p.id}>

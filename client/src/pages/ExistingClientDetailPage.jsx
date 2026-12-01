@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 import {
   ENV_TYPES,
   EXISTING_CATEGORY_CARDS,
@@ -204,7 +204,7 @@ export default function ExistingClientDetailPage() {
 
   const p = data.project;
   const canViewPricing = data.can_view_pricing !== false;
-  const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+  const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
   const catCard = EXISTING_CATEGORY_CARDS.find((c) => c.key === p.service_track);
   const expBadge = getMaintenanceExpiryBadge(p);
   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.completed;

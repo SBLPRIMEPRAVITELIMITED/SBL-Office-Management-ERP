@@ -3,7 +3,7 @@ import Chart from 'chart.js/auto';
 import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
 import { formatDateShort, getMaintenanceExpiryBadge } from '../config/maintenanceHelpers.js';
 
 const STAGE_TABS = [
@@ -97,6 +97,7 @@ export default function CeoDashboardPage() {
           <Link to="/it-developers" className="btn btn-sm btn-outline-info">Developers</Link>
           <Link to="/manager" className="btn btn-sm btn-outline-success">Manager</Link>
           <Link to="/existing-clients" className="btn btn-sm btn-outline-warning">Maintenance</Link>
+          <Link to="/startup-products" className="btn btn-sm btn-outline-primary">Startup Products</Link>
           <Link to="/accountant" className="btn btn-sm btn-outline-danger">Accountant</Link>
         </div>
       </div>
@@ -152,7 +153,7 @@ export default function CeoDashboardPage() {
             <div className="small text-secondary fw-semibold">4. Developers Pending</div>
             <div className="fs-4 fw-bold text-warning">{s.developers_pending_projects || 0}</div>
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>
-              W:{s.developers_pending_web || 0} · A:{s.developers_pending_app || 0} · AI:{s.developers_pending_ai || 0}
+              W:{s.developers_pending_web || 0} · A:{s.developers_pending_app || 0} · AI:{s.developers_pending_ai || 0} · SP:{s.developers_pending_startup || 0}
             </div>
           </button>
         </div>
@@ -259,7 +260,7 @@ export default function CeoDashboardPage() {
                 </thead>
                 <tbody>
                   {interestedList.map((l) => {
-                    const tm = l.resolved_service_track ? TRACK_META[l.resolved_service_track] : null;
+                    const tm = l.resolved_service_track ? ALL_TRACK_META[l.resolved_service_track] : null;
                     return (
                       <tr key={l.id}>
                         <td className="fw-semibold">{l.lead_code}</td>
@@ -303,7 +304,7 @@ export default function CeoDashboardPage() {
                 </thead>
                 <tbody>
                   {confirmedList.map((p) => {
-                    const tm = p.resolved_service_track ? TRACK_META[p.resolved_service_track] : null;
+                    const tm = p.resolved_service_track ? ALL_TRACK_META[p.resolved_service_track] : null;
                     const dbadge = p.it_delivery_status ? DELIVERY_BADGE[p.it_delivery_status] : null;
                     return (
                       <tr key={p.id}>
@@ -353,7 +354,7 @@ export default function CeoDashboardPage() {
                 </thead>
                 <tbody>
                   {devPendingList.map((p) => {
-                    const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+                    const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
                     const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
                     const pct = p.milestones_total > 0 ? Math.round((p.milestones_done / p.milestones_total) * 100) : 0;
                     return (
@@ -401,7 +402,7 @@ export default function CeoDashboardPage() {
                 </thead>
                 <tbody>
                   {mgrPendingList.map((d) => {
-                    const tm = d.service_track ? TRACK_META[d.service_track] : null;
+                    const tm = d.service_track ? ALL_TRACK_META[d.service_track] : null;
                     return (
                       <tr key={`${d.kind}_${d.id}`}>
                         <td className="fw-bold small">{d.project_code}</td>
@@ -451,7 +452,7 @@ export default function CeoDashboardPage() {
                 </thead>
                 <tbody>
                   {maintList.map((p) => {
-                    const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+                    const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
                     const expBadge = getMaintenanceExpiryBadge(p);
                     return (
                       <tr key={p.id}>

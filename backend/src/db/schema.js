@@ -652,6 +652,75 @@ const TABLES_DDL = [
     FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (recorded_by_user_id) REFERENCES users(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS startup_products (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    product_code VARCHAR(40) NOT NULL UNIQUE,
+    product_name VARCHAR(200) NOT NULL,
+    tagline VARCHAR(240) NULL,
+    product_type VARCHAR(40) NOT NULL DEFAULT 'web_saas',
+    stage VARCHAR(40) NOT NULL DEFAULT 'idea',
+    target_audience VARCHAR(200) NULL,
+    problem_statement TEXT NULL,
+    core_features TEXT NULL,
+    tech_stack VARCHAR(255) NULL,
+    pricing_model VARCHAR(40) NOT NULL DEFAULT 'subscription',
+    selling_price DECIMAL(14,2) NULL,
+    monthly_price DECIMAL(14,2) NULL,
+    demo_url VARCHAR(500) NULL,
+    landing_page_url VARCHAR(500) NULL,
+    repository_url VARCHAR(500) NULL,
+    play_store_url VARCHAR(500) NULL,
+    lead_developer_id BIGINT UNSIGNED NULL,
+    marketing_owner_id BIGINT UNSIGNED NULL,
+    sales_owner_id BIGINT UNSIGNED NULL,
+    launched_at DATETIME NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lead_developer_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (marketing_owner_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (sales_owner_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS startup_product_sales (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    sale_code VARCHAR(40) NOT NULL UNIQUE,
+    startup_product_id BIGINT UNSIGNED NOT NULL,
+    linked_lead_id BIGINT UNSIGNED NULL,
+    campaign_id BIGINT UNSIGNED NULL,
+    buyer_name VARCHAR(160) NOT NULL,
+    buyer_business VARCHAR(200) NULL,
+    buyer_phone VARCHAR(40) NOT NULL,
+    buyer_email VARCHAR(190) NULL,
+    plan_type VARCHAR(50) NOT NULL DEFAULT 'subscription',
+    seats_or_units INT UNSIGNED NOT NULL DEFAULT 1,
+    sale_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    payment_status VARCHAR(30) NOT NULL DEFAULT 'paid',
+    payment_method VARCHAR(50) NULL,
+    reference_number VARCHAR(100) NULL,
+    sold_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sold_by_user_id BIGINT UNSIGNED NULL,
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (startup_product_id) REFERENCES startup_products(id) ON DELETE CASCADE,
+    FOREIGN KEY (linked_lead_id) REFERENCES leads(id) ON DELETE SET NULL,
+    FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE SET NULL,
+    FOREIGN KEY (sold_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS startup_product_activities (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    startup_product_id BIGINT UNSIGNED NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    activity_type VARCHAR(50) NOT NULL DEFAULT 'update',
+    title VARCHAR(200) NOT NULL,
+    notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (startup_product_id) REFERENCES startup_products(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef = mysqlColDef) {
@@ -691,5 +760,7 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'it_projects', 'started_at', 'DATETIME NULL', 'TEXT NULL');
   await ensureColumn(db, 'it_projects', 'maintenance_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
   await ensureColumn(db, 'campaigns', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'campaigns', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
   await ensureColumn(db, 'leads', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'leads', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
 }

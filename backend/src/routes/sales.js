@@ -8,6 +8,7 @@ import {
   sendProjectToDeveloper,
 } from '../services/salesFinalizationService.js';
 import {
+  VALID_SERVICE_TRACKS,
   VALID_TRACKS,
   canAccessSalesTrack,
   denyTrackError,
@@ -123,13 +124,14 @@ router.get('/dashboard', async (req, res, next) => {
       web_developer: scopedLeads.filter((l) => l.resolved_service_track === 'web_developer').length,
       app_developer: scopedLeads.filter((l) => l.resolved_service_track === 'app_developer').length,
       ai_agent_developer: scopedLeads.filter((l) => l.resolved_service_track === 'ai_agent_developer').length,
+      startup_product: allowedTracks === null ? scopedLeads.filter((l) => l.resolved_service_track === 'startup_product').length : 0,
       unassigned: scopedLeads.filter((l) => !l.resolved_service_track).length,
     };
 
     const effectiveTrackFilter =
       trackFilter || (allowedTracks !== null && allowedTracks.length === 1 ? allowedTracks[0] : '');
 
-    const filteredLeads = VALID_TRACKS.includes(effectiveTrackFilter)
+    const filteredLeads = VALID_SERVICE_TRACKS.includes(effectiveTrackFilter)
       ? scopedLeads.filter((l) => l.resolved_service_track === effectiveTrackFilter)
       : effectiveTrackFilter === 'unassigned'
         ? scopedLeads.filter((l) => !l.resolved_service_track)

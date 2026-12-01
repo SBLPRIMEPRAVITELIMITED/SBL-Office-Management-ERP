@@ -30,6 +30,8 @@ router.get('/dashboard', async (req, res, next) => {
       collectedPaymentsRow,
       officeExpensesRow,
       divisionBreakdown,
+      startupProductsAll,
+      startupSalesRow,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
@@ -108,6 +110,8 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN leads l ON l.business_division_id = bd.id
          GROUP BY bd.id, bd.name ORDER BY bd.sort_order ASC`
       ),
+      db.query('SELECT id, stage FROM startup_products'),
+      db.queryOne("SELECT COALESCE(SUM(sale_amount), 0) AS total FROM startup_product_sales WHERE payment_status = 'paid'"),
     ]);
 
     const src = Object.fromEntries(sourceRows.map((r) => [r.code, Number(r.total)]));
@@ -220,8 +224,9 @@ router.get('/dashboard', async (req, res, next) => {
     });
 
     const wonCount = confirmedClientsList.length;
+    const startupProductRevenue = Number(startupSalesRow?.total || 0);
     const totalConfirmedRevenue = confirmedClientsList.reduce((sum, p) => sum + Number(p.confirmed_amount || 0), 0);
-    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0);
+    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0) + startupProductRevenue;
     const totalOfficeExpenses = Number(officeExpensesRow?.total || 0);
     const managerPendingBalance = managerPendingDealsList.reduce((sum, d) => sum + Number(d.balance_amount || 0), 0);
 
@@ -242,10 +247,14 @@ router.get('/dashboard', async (req, res, next) => {
         developers_pending_web: developersPendingList.filter((p) => p.service_track === 'web_developer').length,
         developers_pending_app: developersPendingList.filter((p) => p.service_track === 'app_developer').length,
         developers_pending_ai: developersPendingList.filter((p) => p.service_track === 'ai_agent_developer').length,
+        developers_pending_startup: developersPendingList.filter((p) => p.service_track === 'startup_product').length,
         manager_pending_deals_count: managerPendingDealsList.length,
         manager_pending_ready_to_close: managerPendingDealsList.filter((d) => d.submitted_for_closure).length,
         manager_pending_balance_amount: managerPendingBalance,
         completed_and_maintenance_count: completedMaintenanceList.length,
+        startup_products_total: startupProductsAll.length,
+        startup_products_selling: startupProductsAll.filter((p) => ['ready_to_sell', 'live_selling', 'scaling'].includes(p.stage)).length,
+        startup_product_revenue: startupProductRevenue,
         projects_won: wonCount,
         projects_lost: Number(lostRow.cnt),
         expected_revenue: Number(expectedRevRow.total),

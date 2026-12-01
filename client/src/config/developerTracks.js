@@ -1,3 +1,5 @@
+import { STARTUP_PRODUCT_META } from './startupProducts.js';
+
 export const TRACK_META = {
   web_developer: {
     key: 'web_developer',
@@ -32,6 +34,9 @@ export const TRACK_META = {
 };
 
 export const TRACK_LIST = Object.values(TRACK_META);
+export const SERVICE_TRACK_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META];
+export const ALL_TRACK_META = { ...TRACK_META, [STARTUP_PRODUCT_META.key]: STARTUP_PRODUCT_META };
+export { STARTUP_PRODUCT_META };
 
 export const SALES_ROLE_TO_TRACK = {
   web_sales: 'web_developer',
@@ -68,10 +73,13 @@ export const DELIVERY_BADGE = {
 export function inferTrackFromLead(modelCode, divisionCode) {
   const model = String(modelCode || '').toUpperCase();
   const div = String(divisionCode || '').toUpperCase();
+  if (div === 'SOFTWARE_PRODUCTS' || ['LOAN_CONNECTOR', 'DSA_LOAN_SW', 'RICE_MILL_SW', 'CONSTRUCTION_SW', 'STARTUP_IDEAS'].includes(model)) {
+    return 'startup_product';
+  }
   if (div === 'DSA_LOAN' || div === 'RICE_EXPORTER') return 'none';
   if (model.includes('APP')) return 'app_developer';
   if (model.includes('AI')) return 'ai_agent_developer';
-  if (model.includes('WEB') || div === 'IT_SERVICES' || div === 'INNOVATION_HUB' || div === 'SOFTWARE_PRODUCTS') {
+  if (model.includes('WEB') || div === 'IT_SERVICES' || div === 'INNOVATION_HUB') {
     return 'web_developer';
   }
   return 'web_developer';

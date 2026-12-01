@@ -4,6 +4,7 @@ import {
   MAINTENANCE_PLAN_MONTHS,
   VALID_MAINTENANCE_PLANS,
   VALID_MAINTENANCE_STATUSES,
+  VALID_TRACKS,
   addMonthsIso,
   normalizeDateStr,
   parseNullableNumber,
@@ -11,24 +12,27 @@ import {
 import { logLeadActivity, notifyRole, notifyUser } from './auditLogger.js';
 import { captureLead } from './leadCaptureService.js';
 
-export const VALID_IT_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer'];
+export const VALID_IT_TRACKS = VALID_TRACKS;
 
 export const TRACK_LABELS = {
   web_developer: 'Web Developer',
   app_developer: 'App Developer',
   ai_agent_developer: 'AI Agent Automation Developer',
+  startup_product: 'IT Startup Ideas & Products',
 };
 
 const TRACK_PREFIX = {
   web_developer: 'WEB',
   app_developer: 'APP',
   ai_agent_developer: 'AI',
+  startup_product: 'PRD',
 };
 
 const TRACK_DEFAULT_TECH = {
   web_developer: 'React.js + Node.js + MySQL 8',
   app_developer: 'Flutter / React Native + REST API',
   ai_agent_developer: 'Gemini / LLM Agents + Node.js / Python + Webhooks',
+  startup_product: 'React.js + Node.js + MySQL / SaaS Product Stack',
 };
 
 export async function listTrackDevelopers(db) {
@@ -510,7 +514,7 @@ export async function finalizeSalesLead(leadId, salesExec, data, externalTx = nu
 
 export async function sendProjectToDeveloper(projectId, salesUser, data) {
   if (!VALID_IT_TRACKS.includes(data.service_track)) {
-    const err = new Error('service_track must be web_developer, app_developer, or ai_agent_developer.');
+    const err = new Error('service_track must be web_developer, app_developer, ai_agent_developer, or startup_product.');
     err.status = 422;
     throw err;
   }
@@ -595,6 +599,7 @@ export async function confirmDirectClient(salesUser, data) {
         phone,
         email: data.client_email || data.email || null,
         business_division_id: divisionId,
+        service_track: data.service_track && VALID_IT_TRACKS.includes(data.service_track) ? data.service_track : null,
         source_code: 'manual',
         requirements_summary: totalRequirements,
         expected_budget_amount: confirmedAmount,

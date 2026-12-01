@@ -7,7 +7,7 @@ import { syncGoogleAdsCampaigns } from '../services/integrations/googleAdsClient
 import { syncMetaCampaigns } from '../services/integrations/metaClient.js';
 import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
-import { VALID_TRACKS } from '../utils/trackAccess.js';
+import { VALID_SERVICE_TRACKS } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('digital_marketing_manager', 'digital_marketing_employee'));
@@ -23,17 +23,19 @@ const PLATFORM_SOURCE_MAP = {
 router.get('/dashboard', async (req, res, next) => {
   try {
     const db = await getDb();
-    const trackFilter = req.query.track && VALID_TRACKS.includes(String(req.query.track))
+    const trackFilter = req.query.track && VALID_SERVICE_TRACKS.includes(String(req.query.track))
       ? String(req.query.track)
       : '';
 
-    const [campaigns, accounts, divisions, employees, sourceStats, allAdLeads] = await Promise.all([
+    const [campaigns, accounts, divisions, employees, sourceStats, allAdLeads, startupProducts] = await Promise.all([
       db.query(
-        `SELECT c.*, d.name AS division_name, u.name AS assigned_employee_name, ma.account_name
+        `SELECT c.*, d.name AS division_name, u.name AS assigned_employee_name, ma.account_name,
+                sp.product_name AS startup_product_name, sp.product_code AS startup_product_code
          FROM campaigns c
          LEFT JOIN business_divisions d ON d.id = c.business_division_id
          LEFT JOIN users u ON u.id = c.assigned_employee_id
          LEFT JOIN marketing_accounts ma ON ma.id = c.marketing_account_id
+         LEFT JOIN startup_products sp ON sp.id = c.startup_product_id
          ORDER BY c.id DESC`
       ),
       db.query(
@@ -56,14 +58,22 @@ router.get('/dashboard', async (req, res, next) => {
       db.query(
         `SELECT l.*, ls.code AS source_code, ls.name AS source_name,
                 c.name AS campaign_name, c.platform AS campaign_platform,
-                d.name AS division_name, p.project_code AS confirmed_project_code
+                d.name AS division_name, p.project_code AS confirmed_project_code,
+                sp.product_name AS startup_product_name, sp.product_code AS startup_product_code
          FROM leads l
          LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
          LEFT JOIN campaigns c ON c.id = l.campaign_id
          LEFT JOIN business_divisions d ON d.id = l.business_division_id
          LEFT JOIN projects p ON p.lead_id = l.id
+         LEFT JOIN startup_products sp ON sp.id = l.startup_product_id
          ORDER BY l.enquired_at DESC, l.id DESC
          LIMIT 100`
+      ),
+      db.query(
+        `SELECT id, product_code, product_name, product_type, stage, selling_price, monthly_price
+         FROM startup_products
+         WHERE stage != 'paused'
+         ORDER BY id DESC`
       ),
     ]);
 
@@ -84,9 +94,10 @@ router.get('/dashboard', async (req, res, next) => {
       web_leads: allAdLeads.filter((l) => l.service_track === 'web_developer').length,
       app_leads: allAdLeads.filter((l) => l.service_track === 'app_developer').length,
       ai_agent_leads: allAdLeads.filter((l) => l.service_track === 'ai_agent_developer').length,
+      startup_product_leads: allAdLeads.filter((l) => l.service_track === 'startup_product').length,
     };
 
-    res.json({ campaigns, accounts, divisions, employees, stats, ad_leads: adLeads });
+    res.json({ campaigns, accounts, divisions, employees, stats, ad_leads: adLeads, startup_products: startupProducts });
   } catch (err) {
     next(err);
   }
@@ -101,6 +112,7 @@ router.post('/campaigns', async (req, res, next) => {
       business_division_id,
       assigned_employee_id,
       service_track,
+      startup_product_id,
       utm_campaign,
       external_campaign_id,
       budget,
@@ -109,18 +121,19 @@ router.post('/campaigns', async (req, res, next) => {
       return res.status(422).json({ error: 'Campaign name and platform are required.' });
     }
 
-    const safeTrack = service_track && VALID_TRACKS.includes(service_track) ? service_track : null;
+    const safeTrack = service_track && VALID_SERVICE_TRACKS.includes(service_track) ? service_track : null;
 
     const ins = await db.execute(
       `INSERT INTO campaigns
-       (name, platform, business_division_id, assigned_employee_id, service_track, utm_campaign, external_campaign_id, budget, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+       (name, platform, business_division_id, assigned_employee_id, service_track, startup_product_id, utm_campaign, external_campaign_id, budget, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
       [
         name,
         platform,
         business_division_id || null,
         assigned_employee_id || null,
         safeTrack,
+        startup_product_id ? Number(startup_product_id) : null,
         utm_campaign || null,
         external_campaign_id || null,
         Number(budget || 0),
@@ -148,6 +161,10 @@ router.post('/leads', async (req, res, next) => {
       : null;
 
     let divisionId = b.business_division_id ? Number(b.business_division_id) : campaign?.business_division_id || null;
+    if (!divisionId && (b.service_track === 'startup_product' || b.startup_product_id || campaign?.service_track === 'startup_product')) {
+      const swDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'SOFTWARE_PRODUCTS' AND is_active = 1 LIMIT 1");
+      divisionId = swDiv?.id || null;
+    }
     if (!divisionId) {
       const defDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'IT_SERVICES' AND is_active = 1 LIMIT 1")
         || await db.queryOne('SELECT id FROM business_divisions WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 1');
@@ -166,6 +183,7 @@ router.post('/leads', async (req, res, next) => {
       email: b.email || null,
       business_division_id: divisionId,
       campaign_id: campaign?.id || null,
+      startup_product_id: b.startup_product_id ? Number(b.startup_product_id) : campaign?.startup_product_id || null,
       service_track: b.service_track || campaign?.service_track || null,
       source_code: sourceCode,
       requirements_summary: b.requirements_summary || null,

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   MAINTENANCE_PLANS,
@@ -17,7 +17,7 @@ export default function SalesLeadPage() {
   const { user } = useAuth();
   const salesScope = resolveSalesTrackScope(user);
   const lockedTrack = salesScope !== null && salesScope.length === 1 ? salesScope[0] : '';
-  const availableTracks = lockedTrack ? [TRACK_META[lockedTrack]].filter(Boolean) : TRACK_LIST;
+  const availableTracks = lockedTrack ? [ALL_TRACK_META[lockedTrack] || TRACK_META[lockedTrack]].filter(Boolean) : SERVICE_TRACK_LIST;
   const salesBackUrl = lockedTrack ? `/sales?track=${lockedTrack}` : '/sales';
   const confirmUrl = lockedTrack ? `/sales/confirm-clients?track=${lockedTrack}` : '/sales/confirm-clients';
   const [data, setData] = useState(null);
@@ -85,7 +85,7 @@ export default function SalesLeadPage() {
         service_track: defaultTrack,
         assigned_developer_id: itProj?.assigned_developer_id ? String(itProj.assigned_developer_id) : '',
         total_requirements: combinedReqs,
-        tech_stack: itProj?.tech_stack || TRACK_META[defaultTrack]?.defaultTech || '',
+        tech_stack: itProj?.tech_stack || ALL_TRACK_META[defaultTrack]?.defaultTech || '',
         delivery_timeline: itProj?.delivery_timeline || '',
         maintenance_plan: itProj?.maintenance_plan || 'none',
         maintenance_status: itProj?.maintenance_status || 'inactive',
@@ -126,8 +126,8 @@ export default function SalesLeadPage() {
       service_track: nextTrack,
       tech_stack: nextTrack === 'none'
         ? ''
-        : (!prev.tech_stack || Object.values(TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
-          ? TRACK_META[nextTrack]?.defaultTech || ''
+        : (!prev.tech_stack || Object.values(ALL_TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
+          ? ALL_TRACK_META[nextTrack]?.defaultTech || ''
           : prev.tech_stack,
       handover_status: nextTrack !== 'none' && prev.final_sales_status === 'project_won' ? 'handed_over' : prev.handover_status,
     }));
@@ -167,7 +167,7 @@ export default function SalesLeadPage() {
       const res = await apiFetch(`/sales/leads/${id}/finalize`, { method: 'POST', body: payload });
       if (res.it_project) {
         setMsg(
-          `Saved ${res.project.project_code} (${res.it_project.project_code}): Requirements routed privately to ${TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard (price hidden), and Price + Maintenance synced straight to Manager Dashboard!`
+          `Saved ${res.project.project_code} (${res.it_project.project_code}): Requirements routed privately to ${ALL_TRACK_META[res.it_project.service_track]?.label || 'Developer'} Dashboard (price hidden), and Price + Maintenance synced straight to Manager Dashboard!`
         );
       } else {
         setMsg(`Quotation ${res.quotation.quotation_number} saved (${res.quotation.final_sales_status}).`);
@@ -180,7 +180,7 @@ export default function SalesLeadPage() {
     }
   };
 
-  const trackBadge = itProject?.service_track ? TRACK_META[itProject.service_track] : null;
+  const trackBadge = itProject?.service_track ? ALL_TRACK_META[itProject.service_track] : null;
   const devStatusBadge = itProject?.delivery_status ? DELIVERY_BADGE[itProject.delivery_status] : null;
 
   return (
@@ -218,6 +218,16 @@ export default function SalesLeadPage() {
                   {devStatusBadge && <span className={`badge ${devStatusBadge.cls}`}>{devStatusBadge.label}</span>}
                 </div>
                 {itProject.assigned_dev_name && <div>Assigned Developer: {itProject.assigned_dev_name}</div>}
+              </div>
+            )}
+
+            {(lead.service_track === 'startup_product' || lead.division_code === 'SOFTWARE_PRODUCTS') && (
+              <div className="alert alert-info py-2 small mb-3 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                  <strong><i className="bi bi-rocket-takeoff-fill me-1" />Zippy Startup Product / Software Buyer Lead</strong>
+                  <div className="text-secondary">Record license/subscription sale &amp; link to Marketing inside Startup Ideas &amp; Products.</div>
+                </div>
+                <Link to="/startup-products" className="btn btn-sm btn-primary flex-shrink-0">Open Product Hub</Link>
               </div>
             )}
 

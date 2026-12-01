@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function LeadDetailPage() {
@@ -17,7 +17,7 @@ export default function LeadDetailPage() {
   if (!data) return <Layout title="Lead Details"><div className="text-secondary">Loading lead timeline...</div></Layout>;
 
   const { lead, activities, whatsapp_messages: waMsgs, project } = data;
-  const tm = project?.it_service_track ? TRACK_META[project.it_service_track] : null;
+  const tm = project?.it_service_track ? ALL_TRACK_META[project.it_service_track] : null;
   const dbadge = project?.it_delivery_status ? DELIVERY_BADGE[project.it_delivery_status] : null;
 
   const leadsBackPath = hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']) ? '/leads' : '/sales';

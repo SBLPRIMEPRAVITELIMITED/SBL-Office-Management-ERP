@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { DELIVERY_BADGE, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, DELIVERY_BADGE, SERVICE_TRACK_LIST, TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export { DELIVERY_BADGE, TRACK_META };
@@ -35,7 +35,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const roleSlugs = (user?.roles || []).map((r) => r.slug);
   const canSeeAllTracks = Boolean(user?.isCeo || roleSlugs.includes('developer'));
   const allowedTracks = canSeeAllTracks
-    ? TRACK_LIST
+    ? SERVICE_TRACK_LIST
     : TRACK_LIST.filter((t) => roleSlugs.includes(t.key));
   const [data, setData] = useState({ stats: {}, projects: [], won_import_candidates: [], developers: [] });
   const [allProjectsForSubmit, setAllProjectsForSubmit] = useState([]);
@@ -53,7 +53,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const [form, setForm] = useState({
     ...EMPTY_FORM,
     service_track: initialTrack,
-    tech_stack: TRACK_META[initialTrack]?.defaultTech || '',
+    tech_stack: ALL_TRACK_META[initialTrack]?.defaultTech || '',
   });
   const [submitForm, setSubmitForm] = useState({
     service_track: initialTrack,
@@ -93,8 +93,8 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       ...prev,
       service_track: activeTrack !== 'all' ? activeTrack : prev.service_track,
       tech_stack:
-        activeTrack !== 'all' && (!prev.tech_stack || Object.values(TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
-          ? TRACK_META[activeTrack].defaultTech
+        activeTrack !== 'all' && (!prev.tech_stack || Object.values(ALL_TRACK_META).some((m) => m.defaultTech === prev.tech_stack))
+          ? ALL_TRACK_META[activeTrack]?.defaultTech || prev.tech_stack
           : prev.tech_stack,
     }));
     if (activeTrack !== 'all') {
@@ -107,7 +107,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
     setForm((prev) => ({
       ...prev,
       service_track: nextTrack,
-      tech_stack: TRACK_META[nextTrack]?.defaultTech || prev.tech_stack,
+      tech_stack: ALL_TRACK_META[nextTrack]?.defaultTech || prev.tech_stack,
     }));
   };
 
@@ -211,10 +211,13 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
 
   const handleImportWonProject = (cand) => {
     const model = (cand.model_code || '').toUpperCase();
-    let inferredTrack = activeTrack !== 'all' ? activeTrack : 'web_developer';
-    if (model.includes('APP')) inferredTrack = 'app_developer';
-    else if (model.includes('AI')) inferredTrack = 'ai_agent_developer';
-    else if (model.includes('WEB')) inferredTrack = 'web_developer';
+    let inferredTrack = cand.service_track || (activeTrack !== 'all' ? activeTrack : 'web_developer');
+    if (!cand.service_track) {
+      if (model.includes('STARTUP') || model.includes('PRODUCT')) inferredTrack = 'startup_product';
+      else if (model.includes('APP')) inferredTrack = 'app_developer';
+      else if (model.includes('AI')) inferredTrack = 'ai_agent_developer';
+      else if (model.includes('WEB')) inferredTrack = 'web_developer';
+    }
 
     const reqLines = [cand.requirement_summary, cand.additional_requirements].filter(Boolean).join('\n\n');
     setForm({
@@ -226,7 +229,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       client_email: cand.email || '',
       project_title: cand.project_name || '',
       total_requirements: reqLines || cand.project_name || '',
-      tech_stack: TRACK_META[inferredTrack]?.defaultTech || '',
+      tech_stack: ALL_TRACK_META[inferredTrack]?.defaultTech || '',
       linked_project_id: String(cand.id),
     });
     setShowCreateForm(true);
@@ -248,7 +251,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
       setForm({
         ...EMPTY_FORM,
         service_track: initialTrack,
-        tech_stack: TRACK_META[initialTrack]?.defaultTech || '',
+        tech_stack: ALL_TRACK_META[initialTrack]?.defaultTech || '',
       });
       setFeedback({ type: 'success', text: `Created ${res.project.project_code} for ${res.project.business_name}.` });
       await loadDashboard();
@@ -260,7 +263,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   };
 
   const stats = data.stats || {};
-  const activeMeta = activeTrack !== 'all' ? TRACK_META[activeTrack] : null;
+  const activeMeta = activeTrack !== 'all' ? (ALL_TRACK_META[activeTrack] || TRACK_META[activeTrack]) : null;
   const pageTitle = activeMeta
     ? `${activeMeta.label} — Confirmed Clients Dashboard`
     : 'Developers Dashboard — Confirmed Clients Hub';
@@ -276,7 +279,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
           <p className="text-secondary small mb-0">
             {activeMeta
               ? `${activeMeta.subtitle} · Review confirmed client requirements from Sales and click Start Project.`
-              : 'Main Clients Success dashboard for Web Developer, App Developer & AI Agent Automation teams — view confirmed clients, review requirements, start projects & manage maintenance.'}
+              : 'Main Clients Success dashboard for Web Developer, App Developer, AI Agent Automation & Startup Products — view confirmed clients, review requirements, start projects & manage maintenance.'}
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -440,13 +443,13 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
             </button>
           </div>
 
-          {TRACK_LIST.map((t) => {
+          {SERVICE_TRACK_LIST.map((t) => {
             const isSelected = activeTrack === t.key;
             return (
               <div className="col-md-3" key={t.key}>
                 <button
                   type="button"
-                  onClick={() => navigate(t.route)}
+                  onClick={() => navigate(t.devRoute || t.route)}
                   className={`w-100 text-start zippy-card p-3 bg-body border ${isSelected ? `border-${t.color} border-2 shadow-sm` : ''}`}
                 >
                   <div className="d-flex justify-content-between align-items-center mb-1">
@@ -785,7 +788,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               </thead>
               <tbody>
                 {data.projects.map((p) => {
-                  const tm = TRACK_META[p.service_track] || TRACK_META.web_developer;
+                  const tm = ALL_TRACK_META[p.service_track] || TRACK_META.web_developer;
                   const dbadge = DELIVERY_BADGE[p.delivery_status] || DELIVERY_BADGE.confirmed_pending_start;
                   const isReadyToStart = ['confirmed_pending_start', 'intake'].includes(p.delivery_status);
                   const isSubmitted = ['submitted_delivered', 'maintenance_active', 'completed'].includes(p.delivery_status);

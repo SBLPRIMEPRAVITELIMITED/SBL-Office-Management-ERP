@@ -1469,4 +1469,308 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(okFinalize.status, 200);
     assert.equal(okFinalize.json.it_project.service_track, 'web_developer');
   });
+
+  it('supports IT Software Startup Ideas & Business Products from idea -> build -> Digital Marketing campaign -> buyer lead -> sale -> Accountant sync', async () => {
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const salesMgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    const webDevCookie = await loginAs('web.dev@zippyenterprises.in');
+    const acctCookie = await loginAs('accountant@zippyenterprises.in');
+    const maintCookie = await loginAs('maintenance@zippyenterprises.in');
+
+    // RBAC check
+    assert.equal((await req('/api/v1/startup-products/dashboard', { cookie: mktCookie })).status, 200);
+    assert.equal((await req('/api/v1/startup-products/dashboard', { cookie: webDevCookie })).status, 200);
+    assert.equal((await req('/api/v1/startup-products/dashboard', { cookie: maintCookie })).status, 403);
+
+    // 1. Developer/Team logs an IT Startup Idea & moves it through MVP Building -> Ready to Sell
+    const createProd = await req('/api/v1/startup-products/products', {
+      method: 'POST',
+      cookie: webDevCookie,
+      body: {
+        product_name: 'Zippy Smart Clinic SaaS',
+        tagline: 'AI appointment & billing software for clinics',
+        product_type: 'web_saas',
+        stage: 'idea',
+        target_audience: 'Multi-specialty clinics',
+        tech_stack: 'React + Node.js + MySQL',
+        pricing_model: 'subscription',
+        selling_price: 25000,
+        monthly_price: 2500,
+      },
+    });
+    assert.equal(createProd.status, 201);
+    const prodId = createProd.json.product.id;
+
+    const buildPatch = await req(`/api/v1/startup-products/products/${prodId}`, {
+      method: 'PATCH',
+      cookie: webDevCookie,
+      body: { stage: 'mvp_building', activity_note: 'Core patient & billing modules built' },
+    });
+    assert.equal(buildPatch.status, 200);
+    assert.equal(buildPatch.json.product.stage, 'mvp_building');
+
+    // 2. Launch Digital Marketing Campaign directly from Startup Product -> auto-moves to live_selling
+    const campRes = await req(`/api/v1/startup-products/products/${prodId}/launch-campaign`, {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        name: 'Smart Clinic SaaS FB Launch',
+        platform: 'facebook',
+        budget: 20000,
+      },
+    });
+    assert.equal(campRes.status, 201);
+    assert.equal(campRes.json.campaign.service_track, 'startup_product');
+    assert.equal(campRes.json.campaign.startup_product_id, prodId);
+
+    // 3. Digital Marketing captures Buyer Ad Lead for that product -> appears in Sales + Startup Products
+    const buyerLeadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Sunrise Dental Care',
+        phone: '+919848011223',
+        email: 'admin@sunrisedental.example.com',
+        campaign_id: campRes.json.campaign.id,
+        service_track: 'startup_product',
+        startup_product_id: prodId,
+        expected_budget_amount: 45000,
+        requirements_summary: 'Need annual license + 5 doctor seats for Zippy Smart Clinic SaaS',
+        trigger_10min_sla: true,
+      },
+    });
+    assert.equal(buyerLeadRes.status, 201);
+    assert.equal(buyerLeadRes.json.service_track, 'startup_product');
+    const buyerLeadId = buyerLeadRes.json.lead.id;
+
+    const salesSp = await req('/api/v1/sales/dashboard?track=startup_product', { cookie: salesMgrCookie });
+    assert.equal(salesSp.status, 200);
+    assert.ok(salesSp.json.role_counts.startup_product >= 1);
+    assert.ok(salesSp.json.pipeline_leads.some((l) => l.customer_name === 'Sunrise Dental Care'));
+
+    // 4. Record Product Sale -> syncs revenue to Accountant & Home Summary
+    const saleRes = await req(`/api/v1/startup-products/products/${prodId}/sales`, {
+      method: 'POST',
+      cookie: salesMgrCookie,
+      body: {
+        linked_lead_id: buyerLeadId,
+        buyer_name: 'Dr. Kiran Kumar',
+        buyer_business: 'Sunrise Dental Care',
+        buyer_phone: '+919848011223',
+        plan_type: 'annual',
+        seats_or_units: 5,
+        sale_amount: 45000,
+        payment_status: 'paid',
+        payment_method: 'UPI / Razorpay',
+      },
+    });
+    assert.equal(saleRes.status, 201);
+    assert.equal(Number(saleRes.json.sale.sale_amount), 45000);
+
+    const acctSp = await req('/api/v1/accountant/dashboard?track=startup_product', { cookie: acctCookie });
+    assert.equal(acctSp.status, 200);
+    assert.ok(acctSp.json.clients_revenue.role_revenue.startup_product >= 45000);
+    assert.ok(acctSp.json.clients_revenue.deals.some((d) => d.client_display_name === 'Sunrise Dental Care' && d.total_paid_amount === 45000));
+
+    const homeRes = await req('/api/v1/home/summary', { cookie: mktCookie });
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.json.summary.startup_products.total >= 1);
+    assert.ok(homeRes.json.summary.startup_products.selling >= 1);
+    assert.ok(homeRes.json.summary.startup_products.revenue >= 45000);
+    assert.ok(homeRes.json.summary.startup_products.product_leads >= 1);
+  });
+
+  it('runs full Startup Product operations flow from Digital Marketing Ads -> Telecaller 10m SLA -> Sales Confirm -> Developer Build -> Manager Deal Close -> Existing Clients Maintenance -> Accountant & CEO', async () => {
+    const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
+    const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
+    const telCookie = await loginAs('telecaller@zippyenterprises.in');
+    const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
+    const devCookie = await loginAs('developer@zippyenterprises.in');
+    const webDevCookie = await loginAs('web.dev@zippyenterprises.in');
+    const mgrCookie = await loginAs('sales.manager@zippyenterprises.in');
+    const maintCookie = await loginAs('maintenance@zippyenterprises.in');
+    const acctCookie = await loginAs('accountant@zippyenterprises.in');
+
+    // 1. Create Startup Product & Own Company Website, and launch Digital Marketing campaign
+    const ownSiteRes = await req('/api/v1/startup-products/products', {
+      method: 'POST',
+      cookie: ceoCookie,
+      body: {
+        product_name: 'Zippy Tech Official Website',
+        product_type: 'company_website',
+        stage: 'live_selling',
+        pricing_model: 'internal_company',
+        landing_page_url: 'https://zippytech.in',
+      },
+    });
+    assert.equal(ownSiteRes.status, 201);
+    assert.equal(ownSiteRes.json.product.product_type, 'company_website');
+    assert.equal(ownSiteRes.json.product.pricing_model, 'internal_company');
+
+    const prodRes = await req('/api/v1/startup-products/products', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        product_name: 'Zippy Agro ERP Suite',
+        product_type: 'web_saas',
+        stage: 'live_selling',
+        pricing_model: 'subscription',
+        selling_price: 90000,
+        monthly_price: 4500,
+      },
+    });
+    assert.equal(prodRes.status, 201);
+    const prodId = prodRes.json.product.id;
+
+    const campRes = await req(`/api/v1/startup-products/products/${prodId}/launch-campaign`, {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        name: 'YouTube Agro ERP Product Ads',
+        platform: 'google',
+        budget: 18000,
+      },
+    });
+    assert.equal(campRes.status, 201);
+    assert.equal(campRes.json.campaign.service_track, 'startup_product');
+
+    // 2. Capture Ad Lead -> auto-creates Telecaller 10-min SLA task
+    const leadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Kisan Agro Mills Pvt Ltd',
+        phone: '+919849099887',
+        campaign_id: campRes.json.campaign.id,
+        requirements_summary: 'Need multi-branch billing + GST module in Zippy Agro ERP',
+        expected_budget_amount: 95000,
+      },
+    });
+    assert.equal(leadRes.status, 201);
+    assert.equal(leadRes.json.service_track, 'startup_product');
+    const leadId = leadRes.json.lead.id;
+
+    const telDash = await req('/api/v1/telecaller/dashboard', { cookie: telCookie });
+    assert.equal(telDash.status, 200);
+    const task = (telDash.json.due_within_10min || []).find((t) => t.lead_id === leadId);
+    assert.ok(task, 'Expected 10-min calling task for startup_product ad lead');
+
+    // 3. Telecaller completes 10-Min SLA call
+    const startCall = await req(`/api/v1/telecaller/tasks/${task.id}/start`, { method: 'POST', cookie: telCookie });
+    assert.equal(startCall.status, 200);
+    const completeCall = await req(`/api/v1/telecaller/tasks/${task.id}/complete`, {
+      method: 'POST',
+      cookie: telCookie,
+      body: {
+        outcome: 'highly_interested',
+        is_project_interested: 1,
+        is_price_acceptable: 1,
+        expected_budget: 90000,
+        additional_requirements: 'Cloud backup + Annual AMC requested',
+        notes: 'Client ready to buy Startup Product deployment',
+      },
+    });
+    assert.equal(completeCall.status, 200);
+
+    // 4. Sales confirms client under startup_product track -> sends to Developer Dashboard
+    const salesSp = await req('/api/v1/sales/dashboard?track=startup_product', { cookie: salesExecCookie });
+    assert.equal(salesSp.status, 200);
+    assert.ok(salesSp.json.pipeline_leads.some((l) => l.id === leadId));
+
+    const finRes = await req(`/api/v1/sales/leads/${leadId}/finalize`, {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        business_name: 'Kisan Agro Mills Pvt Ltd',
+        project_name: 'Zippy Agro ERP Deployment',
+        proposed_amount: 95000,
+        final_amount: 90000,
+        negotiation_status: 'agreed',
+        customer_approval_status: 'approved',
+        final_sales_status: 'project_won',
+        service_track: 'startup_product',
+        total_requirements: 'Multi-branch billing + GST + Cloud AMC',
+        delivery_timeline: '3 Weeks',
+        maintenance_plan: 'annual',
+        maintenance_status: 'active',
+        maintenance_amount: 12000,
+        advance_payment_status: 'partial',
+        handover_status: 'handed_over',
+        advance_amount: 30000,
+      },
+    });
+    assert.equal(finRes.status, 200);
+    assert.ok(finRes.json.it_project);
+    assert.equal(finRes.json.it_project.service_track, 'startup_product');
+    assert.equal(finRes.json.it_project.delivery_status, 'confirmed_pending_start');
+    const itProjectId = finRes.json.it_project.id;
+
+    // 5. Single-track Web Dev stays isolated (403); Lead Developer sees, starts & submits Startup Product project
+    assert.equal((await req('/api/v1/it-developers/dashboard?track=startup_product', { cookie: webDevCookie })).status, 403);
+    const devSp = await req('/api/v1/it-developers/dashboard?track=startup_product', { cookie: devCookie });
+    assert.equal(devSp.status, 200);
+    assert.ok(devSp.json.stats.startup_product >= 1);
+    assert.ok(devSp.json.projects.some((p) => p.id === itProjectId));
+
+    const devStart = await req(`/api/v1/it-developers/projects/${itProjectId}/start`, { method: 'POST', cookie: devCookie });
+    assert.equal(devStart.status, 200);
+
+    const devSubmit = await req('/api/v1/it-developers/submit-project', {
+      method: 'POST',
+      cookie: devCookie,
+      body: {
+        it_project_id: itProjectId,
+        title: 'Zippy Agro ERP Live Production',
+        deliverable_type: 'deployment',
+        artifact_url: 'https://kisan-agro.zippy.in',
+        notes: 'Deployed and verified',
+      },
+    });
+    assert.equal(devSubmit.status, 201);
+    assert.equal(devSubmit.json.project.delivery_status, 'submitted_delivered');
+
+    // 6. Manager sees submitted Startup Product deal & closes remaining ₹60,000 balance w/ AMC
+    const mgrSp = await req('/api/v1/manager/dashboard?track=startup_product', { cookie: mgrCookie });
+    assert.equal(mgrSp.status, 200);
+    assert.ok(mgrSp.json.stats.role_counts.startup_product >= 1);
+    assert.ok(mgrSp.json.submitted_projects.some((p) => p.id === itProjectId && p.balance_amount === 60000));
+
+    const closeRes = await req(`/api/v1/manager/projects/${itProjectId}/close-deal`, {
+      method: 'POST',
+      cookie: mgrCookie,
+      body: {
+        payment_amount: 60000,
+        payment_method: 'UPI / NEFT',
+        reference_number: 'UTR-AGRO-2026',
+        maintenance_plan: 'annual',
+        maintenance_amount: 12000,
+        maintenance_status: 'active',
+        mark_fully_closed: true,
+      },
+    });
+    assert.equal(closeRes.status, 200);
+    assert.equal(closeRes.json.advance_payment_status, 'paid');
+    assert.equal(closeRes.json.total_paid, 90000);
+    assert.equal(closeRes.json.it_project.delivery_status, 'maintenance_active');
+
+    // 7. Existing Clients & Maintenance Dashboard lists Startup Product client under Active AMC
+    const maintSp = await req('/api/v1/existing-clients/dashboard?track=startup_product', { cookie: maintCookie });
+    assert.equal(maintSp.status, 200);
+    assert.ok(maintSp.json.stats.startup_products >= 1);
+    assert.ok(maintSp.json.projects.some((p) => p.id === itProjectId && p.maintenance_status === 'active'));
+
+    // 8. Accountant & Home & CEO dashboards reflect Startup Product revenue and counts
+    const acctSp = await req('/api/v1/accountant/dashboard?track=startup_product', { cookie: acctCookie });
+    assert.equal(acctSp.status, 200);
+    assert.ok(acctSp.json.clients_revenue.role_revenue.startup_product >= 90000);
+
+    const homeSp = await req('/api/v1/home/summary', { cookie: ceoCookie });
+    assert.equal(homeSp.status, 200);
+    assert.ok(homeSp.json.summary.it_developers.startup_product >= 1);
+    assert.ok(homeSp.json.summary.existing_clients.startup_products >= 1);
+
+    const ceoSp = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
+    assert.equal(ceoSp.status, 200);
+    assert.equal(typeof ceoSp.json.stats.developers_pending_startup, 'number');
+  });
 });

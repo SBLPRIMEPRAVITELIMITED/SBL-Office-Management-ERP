@@ -1,19 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function MarketingDashboardPage() {
   const { hasAnyRole } = useAuth();
-  const [data, setData] = useState({ campaigns: [], accounts: [], divisions: [], employees: [], stats: {}, ad_leads: [] });
-  const [trackFilter, setTrackFilter] = useState('');
+  const [searchParams] = useSearchParams();
+  const [data, setData] = useState({ campaigns: [], accounts: [], divisions: [], employees: [], startup_products: [], stats: {}, ad_leads: [] });
+  const [trackFilter, setTrackFilter] = useState(searchParams.get('track') || '');
   const [form, setForm] = useState({
     name: '',
     platform: 'facebook',
     business_division_id: '',
     service_track: 'web_developer',
+    startup_product_id: '',
     assigned_employee_id: '',
     utm_campaign: '',
     external_campaign_id: '',
@@ -27,6 +29,7 @@ export default function MarketingDashboardPage() {
     platform: 'facebook',
     business_division_id: '',
     service_track: 'web_developer',
+    startup_product_id: '',
     expected_budget_amount: '',
     requirements_summary: '',
     trigger_10min_sla: true,
@@ -64,6 +67,7 @@ export default function MarketingDashboardPage() {
         body: {
           ...form,
           service_track: form.service_track === 'none' ? null : form.service_track,
+          startup_product_id: form.service_track === 'startup_product' && form.startup_product_id ? form.startup_product_id : null,
         },
       });
       setMsg('Campaign created with Project Role auto-routing for incoming ad leads.');
@@ -72,6 +76,7 @@ export default function MarketingDashboardPage() {
         platform: 'facebook',
         business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
         service_track: 'web_developer',
+        startup_product_id: '',
         assigned_employee_id: '',
         utm_campaign: '',
         external_campaign_id: '',
@@ -91,6 +96,7 @@ export default function MarketingDashboardPage() {
       platform: camp?.platform || prev.platform,
       business_division_id: camp?.business_division_id ? String(camp.business_division_id) : prev.business_division_id,
       service_track: camp?.service_track || prev.service_track,
+      startup_product_id: camp?.startup_product_id ? String(camp.startup_product_id) : prev.startup_product_id,
     }));
   };
 
@@ -104,6 +110,7 @@ export default function MarketingDashboardPage() {
         body: {
           ...leadForm,
           service_track: leadForm.service_track === 'none' ? null : leadForm.service_track,
+          startup_product_id: leadForm.service_track === 'startup_product' && leadForm.startup_product_id ? leadForm.startup_product_id : null,
         },
       });
       setMsg(res.message);
@@ -116,6 +123,7 @@ export default function MarketingDashboardPage() {
         platform: 'facebook',
         business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
         service_track: trackFilter || 'web_developer',
+        startup_product_id: '',
         expected_budget_amount: '',
         requirements_summary: '',
         trigger_10min_sla: true,
@@ -144,6 +152,15 @@ export default function MarketingDashboardPage() {
     web_developer: s.web_leads || 0,
     app_developer: s.app_leads || 0,
     ai_agent_developer: s.ai_agent_leads || 0,
+    startup_product: s.startup_product_leads || 0,
+  };
+
+  const findDivisionIdForTrack = (trackKey, fallbackId) => {
+    if (trackKey === 'startup_product') {
+      const swDiv = (data.divisions || []).find((d) => d.code === 'SOFTWARE_PRODUCTS');
+      if (swDiv) return String(swDiv.id);
+    }
+    return fallbackId;
   };
 
   return (
@@ -225,14 +242,41 @@ export default function MarketingDashboardPage() {
               <select
                 className="form-select fw-semibold"
                 value={leadForm.service_track}
-                onChange={(e) => setLeadForm({ ...leadForm, service_track: e.target.value })}
+                onChange={(e) => {
+                  const nextTrack = e.target.value;
+                  setLeadForm((prev) => ({
+                    ...prev,
+                    service_track: nextTrack,
+                    business_division_id: findDivisionIdForTrack(nextTrack, prev.business_division_id),
+                  }));
+                }}
               >
-                {TRACK_LIST.map((t) => (
-                  <option key={t.key} value={t.key}>{t.label} (Auto-Route to Sales)</option>
+                {SERVICE_TRACK_LIST.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : 'Auto-Route to Sales'})
+                  </option>
                 ))}
                 <option value="none">General / Non-IT Lead</option>
               </select>
             </div>
+
+            {leadForm.service_track === 'startup_product' && (
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Zippy Software Product / App</label>
+                <select
+                  className="form-select"
+                  value={leadForm.startup_product_id}
+                  onChange={(e) => setLeadForm({ ...leadForm, startup_product_id: e.target.value })}
+                >
+                  <option value="">General Software Product Enquiry</option>
+                  {(data.startup_products || []).map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.product_name} ({sp.product_code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="col-md-4">
               <label className="form-label small fw-semibold">Customer Name *</label>
@@ -334,7 +378,7 @@ export default function MarketingDashboardPage() {
 
       {/* Role-Routed Ad Leads Filter Cards */}
       <div className="row g-3 mb-4">
-        <div className="col-6 col-lg-3">
+        <div className="col-6 col-md-4 col-xl">
           <button
             type="button"
             onClick={() => setTrackFilter('')}
@@ -345,8 +389,8 @@ export default function MarketingDashboardPage() {
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to view all leads</div>
           </button>
         </div>
-        {TRACK_LIST.map((t) => (
-          <div className="col-6 col-lg-3" key={t.key}>
+        {SERVICE_TRACK_LIST.map((t) => (
+          <div className="col-6 col-md-4 col-xl" key={t.key}>
             <button
               type="button"
               onClick={() => setTrackFilter(trackFilter === t.key ? '' : t.key)}
@@ -356,7 +400,9 @@ export default function MarketingDashboardPage() {
                 <i className={`bi ${t.icon} me-1`} />{t.shortLabel} Ad Leads
               </div>
               <div className={`fs-4 fw-bold text-${t.color}`}>{roleLeadCounts[t.key] || 0}</div>
-              <div className="text-secondary" style={{ fontSize: '.72rem' }}>Auto-synced to {t.shortLabel} in Sales</div>
+              <div className="text-secondary" style={{ fontSize: '.72rem' }}>
+                {t.key === 'startup_product' ? 'Synced to Startup Products & Sales' : `Auto-synced to ${t.shortLabel} in Sales`}
+              </div>
             </button>
           </div>
         ))}
@@ -409,7 +455,7 @@ export default function MarketingDashboardPage() {
                 <tr><td colSpan={7} className="text-center text-secondary py-4">No ad customer leads yet. Click "Add Ad Customer Lead" or connect Meta/Google webhooks.</td></tr>
               ) : (
                 (data.ad_leads || []).map((l) => {
-                  const tm = l.service_track ? TRACK_META[l.service_track] : null;
+                  const tm = l.service_track ? ALL_TRACK_META[l.service_track] : null;
                   return (
                     <tr key={l.id}>
                       <td className="fw-semibold">{l.lead_code}</td>
@@ -465,7 +511,7 @@ export default function MarketingDashboardPage() {
               ) : (
                 data.campaigns.map((c) => {
                   const convRate = c.leads_count > 0 ? ((c.conversions_count / c.leads_count) * 100).toFixed(2) : '0.00';
-                  const tm = c.service_track ? TRACK_META[c.service_track] : null;
+                  const tm = c.service_track ? ALL_TRACK_META[c.service_track] : null;
                   return (
                     <tr key={c.id}>
                       <td><div className="fw-semibold">{c.name}</div><div className="small text-secondary">UTM: {c.utm_campaign || '-'}</div></td>
@@ -510,13 +556,39 @@ export default function MarketingDashboardPage() {
               </div>
               <div className="col-md-6">
                 <label className="form-label">Target Project Role (Auto-Route to Sales) *</label>
-                <select className="form-select fw-semibold" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
-                  {TRACK_LIST.map((t) => (
+                <select
+                  className="form-select fw-semibold"
+                  value={form.service_track}
+                  onChange={(e) => {
+                    const nextTrack = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      service_track: nextTrack,
+                      business_division_id: findDivisionIdForTrack(nextTrack, prev.business_division_id),
+                    }));
+                  }}
+                >
+                  {SERVICE_TRACK_LIST.map((t) => (
                     <option key={t.key} value={t.key}>{t.label}</option>
                   ))}
                   <option value="none">General / Non-IT Division</option>
                 </select>
               </div>
+              {form.service_track === 'startup_product' && (
+                <div className="col-12">
+                  <label className="form-label">Zippy Software Product / App</label>
+                  <select
+                    className="form-select"
+                    value={form.startup_product_id}
+                    onChange={(e) => setForm({ ...form, startup_product_id: e.target.value })}
+                  >
+                    <option value="">General Software Product Campaign</option>
+                    {(data.startup_products || []).map((sp) => (
+                      <option key={sp.id} value={sp.id}>{sp.product_name} ({sp.product_code})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="col-md-6">
                 <label className="form-label">Target Division</label>
                 <select className="form-select" value={form.business_division_id} onChange={(e) => setForm({ ...form, business_division_id: e.target.value })}>

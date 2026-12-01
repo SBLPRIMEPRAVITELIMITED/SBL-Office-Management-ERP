@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { VALID_TRACKS, normalizeDateStr } from '../utils/trackAccess.js';
+import { STARTUP_PRODUCT_TRACK, VALID_SERVICE_TRACKS, normalizeDateStr } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('accountant', 'finance_employee'));
@@ -15,7 +15,7 @@ router.get('/dashboard', async (req, res, next) => {
     const expenseGroupFilter = req.query.expense_group ? String(req.query.expense_group) : '';
     const monthFilter = req.query.month ? String(req.query.month).trim() : '';
 
-    const [closedDealsRaw, paymentsRaw, expensesRaw, staffUsers] = await Promise.all([
+    const [closedDealsRaw, paymentsRaw, expensesRaw, staffUsers, productSalesRaw] = await Promise.all([
       db.query(
         `SELECT p.id, p.project_code, p.lead_id, p.project_name, p.confirmed_amount,
                 p.advance_payment_status, p.handover_status, p.confirmed_at, p.handed_over_at,
@@ -70,22 +70,75 @@ router.get('/dashboard', async (req, res, next) => {
          WHERE u.is_active = 1
          ORDER BY u.name ASC`
       ),
+      db.query(
+        `SELECT s.*, sp.product_name, sp.product_code, u.name AS sold_by_name
+         FROM startup_product_sales s
+         INNER JOIN startup_products sp ON sp.id = s.startup_product_id
+         LEFT JOIN users u ON u.id = s.sold_by_user_id
+         WHERE s.payment_status = 'paid' AND COALESCE(s.sale_amount, 0) > 0
+         ORDER BY s.sold_at DESC, s.id DESC`
+      ),
     ]);
 
-    const normalizedDeals = closedDealsRaw
-      .map((d) => ({
+    const productDealItems = productSalesRaw.map((s) => {
+      const amt = Number(s.sale_amount || 0);
+      return {
+        id: `prd_sale_${s.id}`,
+        project_code: s.sale_code,
+        project_name: `${s.product_name} (${String(s.plan_type || 'subscription').replace(/_/g, ' ').toUpperCase()})`,
+        confirmed_amount: amt,
+        total_paid_amount: amt,
+        balance_amount: 0,
+        advance_payment_status: 'paid',
+        confirmed_at: s.sold_at,
+        handed_over_at: s.sold_at,
+        last_paid_at: s.sold_at,
+        resolved_service_track: STARTUP_PRODUCT_TRACK,
+        it_project_code: s.product_code,
+        business_name: s.buyer_business || s.buyer_name,
+        client_name: s.buyer_name,
+        client_display_name: s.buyer_business || s.buyer_name,
+        closed_by_name: s.sold_by_name || 'Zippy Sales',
+        sales_exec_name: s.sold_by_name || 'Zippy Sales',
+        maintenance_plan: 'none',
+        maintenance_status: 'inactive',
+        maintenance_amount: null,
+      };
+    });
+
+    const productPaymentItems = productSalesRaw.map((s) => ({
+      id: `prd_pay_${s.id}`,
+      project_code: s.sale_code,
+      project_name: `${s.product_name} (${s.product_code})`,
+      resolved_service_track: STARTUP_PRODUCT_TRACK,
+      client_display_name: s.buyer_business || s.buyer_name,
+      payment_type: 'product_sale',
+      amount: Number(s.sale_amount || 0),
+      payment_method: s.payment_method || 'UPI / Razorpay',
+      reference_number: s.reference_number || s.sale_code,
+      paid_at: s.sold_at,
+      recorded_by_name: s.sold_by_name || 'Zippy Sales',
+    }));
+
+    const allPayments = [...paymentsRaw, ...productPaymentItems].sort((a, b) =>
+      String(b.paid_at || '').localeCompare(String(a.paid_at || ''))
+    );
+
+    const normalizedDeals = [
+      ...closedDealsRaw.map((d) => ({
         ...d,
         confirmed_amount: Number(d.confirmed_amount || 0),
         total_paid_amount: Number(d.total_paid_amount || 0),
         balance_amount: Math.max(0, Number(d.confirmed_amount || 0) - Number(d.total_paid_amount || 0)),
         maintenance_amount: d.maintenance_amount !== null && d.maintenance_amount !== undefined ? Number(d.maintenance_amount) : null,
         client_display_name: d.business_name || d.client_name || d.customer_name || d.project_name,
-      }))
-      .sort((a, b) =>
-        String(b.last_paid_at || b.handed_over_at || b.confirmed_at || '').localeCompare(
-          String(a.last_paid_at || a.handed_over_at || a.confirmed_at || '')
-        )
-      );
+      })),
+      ...productDealItems,
+    ].sort((a, b) =>
+      String(b.last_paid_at || b.handed_over_at || b.confirmed_at || '').localeCompare(
+        String(a.last_paid_at || a.handed_over_at || a.confirmed_at || '')
+      )
+    );
 
     const roleRevenueBreakdown = {
       all: normalizedDeals.reduce((sum, d) => sum + d.total_paid_amount, 0),
@@ -98,8 +151,11 @@ router.get('/dashboard', async (req, res, next) => {
       ai_agent_developer: normalizedDeals
         .filter((d) => d.resolved_service_track === 'ai_agent_developer')
         .reduce((sum, d) => sum + d.total_paid_amount, 0),
+      startup_product: normalizedDeals
+        .filter((d) => d.resolved_service_track === STARTUP_PRODUCT_TRACK)
+        .reduce((sum, d) => sum + d.total_paid_amount, 0),
       general: normalizedDeals
-        .filter((d) => !VALID_TRACKS.includes(d.resolved_service_track))
+        .filter((d) => !VALID_SERVICE_TRACKS.includes(d.resolved_service_track))
         .reduce((sum, d) => sum + d.total_paid_amount, 0),
     };
 
@@ -108,20 +164,21 @@ router.get('/dashboard', async (req, res, next) => {
       web_developer: normalizedDeals.filter((d) => d.resolved_service_track === 'web_developer').length,
       app_developer: normalizedDeals.filter((d) => d.resolved_service_track === 'app_developer').length,
       ai_agent_developer: normalizedDeals.filter((d) => d.resolved_service_track === 'ai_agent_developer').length,
-      general: normalizedDeals.filter((d) => !VALID_TRACKS.includes(d.resolved_service_track)).length,
+      startup_product: normalizedDeals.filter((d) => d.resolved_service_track === STARTUP_PRODUCT_TRACK).length,
+      general: normalizedDeals.filter((d) => !VALID_SERVICE_TRACKS.includes(d.resolved_service_track)).length,
     };
 
-    const filteredDeals = VALID_TRACKS.includes(trackFilter)
+    const filteredDeals = VALID_SERVICE_TRACKS.includes(trackFilter)
       ? normalizedDeals.filter((d) => d.resolved_service_track === trackFilter)
       : trackFilter === 'general'
-        ? normalizedDeals.filter((d) => !VALID_TRACKS.includes(d.resolved_service_track))
+        ? normalizedDeals.filter((d) => !VALID_SERVICE_TRACKS.includes(d.resolved_service_track))
         : normalizedDeals;
 
-    const filteredPayments = VALID_TRACKS.includes(trackFilter)
-      ? paymentsRaw.filter((pay) => pay.resolved_service_track === trackFilter)
+    const filteredPayments = VALID_SERVICE_TRACKS.includes(trackFilter)
+      ? allPayments.filter((pay) => pay.resolved_service_track === trackFilter)
       : trackFilter === 'general'
-        ? paymentsRaw.filter((pay) => !VALID_TRACKS.includes(pay.resolved_service_track))
-        : paymentsRaw;
+        ? allPayments.filter((pay) => !VALID_SERVICE_TRACKS.includes(pay.resolved_service_track))
+        : allPayments;
 
     const normalizedExpenses = expensesRaw.map((e) => ({
       ...e,
@@ -153,8 +210,9 @@ router.get('/dashboard', async (req, res, next) => {
       .reduce((sum, e) => sum + e.amount, 0);
     const totalOfficeExpenses = salariesTotal + workersTotal + officeRentTotal + customExpensesTotal;
 
-    const totalClientRevenue = paymentsRaw.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const maintenanceCollected = paymentsRaw
+    const totalClientRevenue = allPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const startupProductRevenue = productPaymentItems.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const maintenanceCollected = allPayments
       .filter((p) => p.payment_type === 'maintenance')
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const netRemainingBalance = totalClientRevenue - totalOfficeExpenses;
@@ -179,7 +237,7 @@ router.get('/dashboard', async (req, res, next) => {
       }
       return monthMap.get(ym);
     };
-    for (const pay of paymentsRaw) {
+    for (const pay of allPayments) {
       const ym = String(pay.paid_at || '').slice(0, 7);
       if (ym.length === 7) ensureMonthBucket(ym).revenue += Number(pay.amount || 0);
     }
@@ -213,6 +271,7 @@ router.get('/dashboard', async (req, res, next) => {
       },
       summary: {
         total_client_revenue: totalClientRevenue,
+        startup_product_revenue: startupProductRevenue,
         maintenance_collected: maintenanceCollected,
         total_office_expenses: totalOfficeExpenses,
         net_remaining_balance: netRemainingBalance,

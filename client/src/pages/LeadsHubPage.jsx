@@ -8,6 +8,7 @@ const TRACK_LABEL = {
   web_developer: 'Web Dev',
   app_developer: 'App Dev',
   ai_agent_developer: 'AI Agent Dev',
+  startup_product: 'Startup Product',
 };
 
 export default function LeadsHubPage() {

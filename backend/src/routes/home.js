@@ -35,6 +35,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       itWeb,
       itApp,
       itAi,
+      itStartup,
       itPendingStart,
       itInDev,
       itOpenMaint,
@@ -44,6 +45,8 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       existingClientsAll,
       allLeadsForTrackSummary,
       officeExpensesRow,
+      startupProductsAll,
+      startupProductSalesAll,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -57,6 +60,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'web_developer'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'app_developer'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'ai_agent_developer'"),
+      db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE service_track = 'startup_product'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE delivery_status IN ('confirmed_pending_start', 'intake')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_projects WHERE delivery_status IN ('in_development', 'testing_qa', 'client_review')"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM it_maintenance_logs WHERE status IN ('open', 'in_progress')"),
@@ -79,16 +83,21 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
          WHERE delivery_status IN ('submitted_delivered', 'maintenance_active', 'completed') OR submitted_at IS NOT NULL`
       ),
       db.query(
-        `SELECT l.id, l.service_track, l.lead_status, ls.code AS source_code, p.service_track AS project_track
+        `SELECT l.id, l.service_track, l.lead_status, l.startup_product_id, ls.code AS source_code, p.service_track AS project_track
          FROM leads l
          LEFT JOIN lead_sources ls ON ls.id = l.lead_source_id
          LEFT JOIN projects p ON p.lead_id = l.id`
       ),
       db.queryOne('SELECT COALESCE(SUM(amount), 0) AS total FROM office_expenses'),
+      db.query('SELECT id, stage FROM startup_products'),
+      db.query("SELECT id, sale_amount, payment_status FROM startup_product_sales"),
     ]);
 
     const totalRevenueRow = await db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'");
-    const totalCollectedRev = Number(totalRevenueRow?.total || 0);
+    const startupProductRev = startupProductSalesAll
+      .filter((s) => s.payment_status === 'paid')
+      .reduce((sum, s) => sum + Number(s.sale_amount || 0), 0);
+    const totalCollectedRev = Number(totalRevenueRow?.total || 0) + startupProductRev;
     const totalOfficeExp = Number(officeExpensesRow?.total || 0);
 
     const enrichedExisting = existingClientsAll.map(enrichMaintenanceComputedFields);
@@ -121,6 +130,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           web: Number(itWeb.cnt),
           app: Number(itApp.cnt),
           ai_agent: Number(itAi.cnt),
+          startup_product: Number(itStartup.cnt),
           confirmed_pending_start: Number(itPendingStart.cnt),
           in_development: Number(itInDev.cnt),
           open_maintenance: Number(itOpenMaint.cnt),
@@ -130,6 +140,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           websites: existingClientsAll.filter((r) => r.service_track === 'web_developer').length,
           apps: existingClientsAll.filter((r) => r.service_track === 'app_developer').length,
           ai_agents: existingClientsAll.filter((r) => r.service_track === 'ai_agent_developer').length,
+          startup_products: existingClientsAll.filter((r) => r.service_track === 'startup_product').length,
           active_maintenance: existingActiveMaint,
           expiring_soon: existingExpiringSoon,
           expired: existingExpired,
@@ -142,6 +153,16 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           web_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'web_developer').length,
           app_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'app_developer').length,
           ai_agent_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length,
+          startup_product_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'startup_product' || Boolean(l.startup_product_id)).length,
+        },
+        startup_products: {
+          total: startupProductsAll.length,
+          ideas: startupProductsAll.filter((p) => ['idea', 'validation'].includes(p.stage)).length,
+          building: startupProductsAll.filter((p) => p.stage === 'mvp_building').length,
+          selling: startupProductsAll.filter((p) => ['ready_to_sell', 'live_selling', 'scaling'].includes(p.stage)).length,
+          product_leads: allLeadsForTrackSummary.filter((l) => (l.project_track || l.service_track) === 'startup_product' || Boolean(l.startup_product_id)).length,
+          sales_count: startupProductSalesAll.length,
+          revenue: startupProductRev,
         },
         sales: (() => {
           const allowedSalesTracks = getAllowedSalesTracksForUser(req.user);
@@ -158,6 +179,9 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
           const aiCnt = trackAllowed('ai_agent_developer')
             ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'ai_agent_developer').length
             : 0;
+          const spCnt = allowedSalesTracks === null
+            ? activeSalesLeads.filter((l) => (l.project_track || l.service_track) === 'startup_product').length
+            : 0;
           return {
             pipeline_leads:
               allowedSalesTracks === null
@@ -166,10 +190,12 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
             web_leads: webCnt,
             app_leads: appCnt,
             ai_agent_leads: aiCnt,
+            startup_product_leads: spCnt,
           };
         })(),
         accountant: {
           client_revenue: totalCollectedRev,
+          startup_product_revenue: startupProductRev,
           office_expenses: totalOfficeExp,
           net_remaining: totalCollectedRev - totalOfficeExp,
         },

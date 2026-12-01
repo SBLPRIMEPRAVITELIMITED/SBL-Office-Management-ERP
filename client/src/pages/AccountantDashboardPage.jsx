@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
+import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
 
 const EXPENSE_GROUP_META = {
   salary: { label: 'Staff Salary', badge: 'bg-primary-subtle text-primary', icon: 'bi-person-workspace' },
@@ -18,6 +18,7 @@ const PRESET_DEPARTMENTS = [
   'AI Agent Automation Developer',
   'Sales Executive',
   'Sales Telecaller',
+  'Startup Products',
   'Manager / Operations',
   'Maintenance & Support',
   'Office / Workers',
@@ -551,7 +552,7 @@ export default function AccountantDashboardPage() {
       {activeTab === 'clients_revenue' && (
         <div>
           <div className="row g-3 mb-4">
-            <div className="col-6 col-lg-3">
+            <div className="col-6 col-md-4 col-xl">
               <button
                 type="button"
                 onClick={() => selectTrack('')}
@@ -561,8 +562,8 @@ export default function AccountantDashboardPage() {
                 <div className="fs-4 fw-bold text-success">{formatInr(rev.role_revenue?.all)}</div>
               </button>
             </div>
-            {TRACK_LIST.map((t) => (
-              <div className="col-6 col-lg-3" key={t.key}>
+            {SERVICE_TRACK_LIST.map((t) => (
+              <div className="col-6 col-md-4 col-xl" key={t.key}>
                 <button
                   type="button"
                   onClick={() => selectTrack(t.key)}
@@ -583,10 +584,10 @@ export default function AccountantDashboardPage() {
               <div>
                 <h5 className="fw-bold mb-0">
                   <i className="bi bi-cash-coin text-success me-2" />
-                  Manager-Closed Client Projects Revenue ({(rev.deals || []).length})
+                  Manager-Closed Client &amp; Startup Product Revenue ({(rev.deals || []).length})
                 </h5>
                 <div className="small text-secondary">
-                  Automatically saved here whenever Manager closes project or maintenance deal money, organized by Project Role.
+                  Automatically saved here when Manager closes client deals or when Zippy Startup Product sales are paid.
                 </div>
               </div>
               <select
@@ -596,7 +597,7 @@ export default function AccountantDashboardPage() {
                 onChange={(e) => selectTrack(e.target.value)}
               >
                 <option value="">All Project Roles</option>
-                {TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                {SERVICE_TRACK_LIST.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 <option value="general">General / Non-IT</option>
               </select>
             </div>
@@ -618,7 +619,7 @@ export default function AccountantDashboardPage() {
                   </thead>
                   <tbody>
                     {(rev.deals || []).map((d) => {
-                      const tm = d.resolved_service_track ? TRACK_META[d.resolved_service_track] : null;
+                      const tm = d.resolved_service_track ? ALL_TRACK_META[d.resolved_service_track] : null;
                       return (
                         <tr key={d.id}>
                           <td>
@@ -682,7 +683,7 @@ export default function AccountantDashboardPage() {
                   </thead>
                   <tbody>
                     {(rev.payments || []).map((pay) => {
-                      const tm = pay.resolved_service_track ? TRACK_META[pay.resolved_service_track] : null;
+                      const tm = pay.resolved_service_track ? ALL_TRACK_META[pay.resolved_service_track] : null;
                       return (
                         <tr key={pay.id}>
                           <td className="small text-secondary">{String(pay.paid_at || '').slice(0, 16)}</td>
@@ -733,6 +734,10 @@ export default function AccountantDashboardPage() {
                 <div className="d-flex justify-content-between py-2 border-bottom">
                   <span>AI Agent Automation Projects</span>
                   <strong>{formatInr(rev.role_revenue?.ai_agent_developer)}</strong>
+                </div>
+                <div className="d-flex justify-content-between py-2 border-bottom">
+                  <span>IT Startup Products &amp; Apps Sales</span>
+                  <strong>{formatInr(rev.role_revenue?.startup_product)}</strong>
                 </div>
                 <div className="d-flex justify-content-between py-2 border-bottom">
                   <span>General / Direct Projects</span>
