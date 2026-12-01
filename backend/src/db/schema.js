@@ -910,6 +910,26 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'startup_product_sales', 'maintenance_status', "VARCHAR(30) NOT NULL DEFAULT 'active'", "TEXT NOT NULL DEFAULT 'active'");
   await ensureColumn(db, 'startup_product_sales', 'maintenance_renewal_date', 'DATE NULL', 'TEXT NULL');
 
+  // Upgrade legacy dsa_loan_cases tables created prior to sales confirmation & payout sync
+  await ensureColumn(db, 'dsa_loan_cases', 'confirmed_by_sales', 'TINYINT(1) NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'dsa_loan_cases', 'confirmed_by_user_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'confirmed_at', 'DATETIME NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'required_docs_summary', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'pan_number', 'VARCHAR(20) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'aadhaar_last4', 'VARCHAR(12) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'date_of_birth', 'DATE NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'residential_address', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'co_applicant_name', 'VARCHAR(160) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'co_applicant_phone', 'VARCHAR(40) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'collateral_details', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'bank_application_ref', 'VARCHAR(120) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'sanction_letter_ref', 'VARCHAR(120) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'lan_account_no', 'VARCHAR(120) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'tds_deduction_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'net_commission_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'commission_payment_method', 'VARCHAR(50) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'dsa_loan_cases', 'commission_utr', 'VARCHAR(120) NULL', 'TEXT NULL');
+
   // Performance indexes for snappy dashboards & zero full-table scans
   const indexes = [
     ['leads', 'idx_leads_enquired_at', 'enquired_at'],
