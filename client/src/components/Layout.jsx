@@ -300,23 +300,13 @@ export default function Layout({
                   </Link>
                 )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'dsa_loan_officer']) && (
-                  <>
-                    <Link
-                      to="/sales?track=dsa_loan"
-                      className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'dsa_loan' || (!activeTrack && singleSalesTrack === 'dsa_loan')) ? 'active' : ''}`}
-                      {...dismissProps}
-                    >
-                      <i className="bi bi-bank2 text-danger" /> DSA Loan Service
-                    </Link>
-                    <a
-                      href={import.meta.env.VITE_DSA_APP_URL || 'https://reasoned-peachpuff-dog-80.hostingersite.com'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="zippy-nav-link text-danger fw-semibold"
-                    >
-                      <i className="bi bi-box-arrow-up-right" /> Open Separate DSA App
-                    </a>
-                  </>
+                  <Link
+                    to="/sales?track=dsa_loan"
+                    className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'dsa_loan' || (!activeTrack && singleSalesTrack === 'dsa_loan')) ? 'active' : ''}`}
+                    {...dismissProps}
+                  >
+                    <i className="bi bi-bank2 text-danger" /> DSA Loan Service
+                  </Link>
                 )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (
                   <NavLink

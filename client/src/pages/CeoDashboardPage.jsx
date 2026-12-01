@@ -4,7 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr, getCachedApi } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, TRACK_META } from '../config/developerTracks.js';
-import { resolveDsaAppUrl } from '../config/dsaLoans.js';
 import { formatDateShort, getMaintenanceExpiryBadge } from '../config/maintenanceHelpers.js';
 
 const STAGE_TABS = [
@@ -153,14 +152,6 @@ export default function CeoDashboardPage() {
           <Link to="/existing-clients" className="btn btn-sm btn-outline-warning">Maintenance</Link>
           <Link to="/startup-products" className="btn btn-sm btn-outline-primary">Startup Products</Link>
           <Link to="/startup-product-maintenance" className="btn btn-sm btn-outline-danger">Product Clients Maint.</Link>
-          <a
-            href={resolveDsaAppUrl(data?.dsa_app_url)}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-sm btn-danger fw-semibold"
-          >
-            <i className="bi bi-box-arrow-up-right me-1" /> Separate Zippy DSA App
-          </a>
           <Link to="/accountant" className="btn btn-sm btn-outline-danger">Accountant</Link>
         </div>
       </div>
@@ -673,19 +664,11 @@ export default function CeoDashboardPage() {
                 Stage 8 — Zippy DSA Loan Sales Executive &amp; Commission Pipeline ({dsaLoanCasesList.length})
               </h5>
               <div className="small text-secondary">
-                Sales-confirmed Loan Confirm Clients pushed live to the separate Zippy DSA Software app, plus synced Bank Disbursements &amp; Commissions.
+                Sales-confirmed DSA loan clients synced automatically in the backend with Bank Disbursements &amp; Commissions.
               </div>
             </div>
             <div className="d-flex gap-2">
               <Link to="/sales?track=dsa_loan" className="btn btn-sm btn-outline-danger fw-semibold">Sales DSA Confirmations</Link>
-              <a
-                href={resolveDsaAppUrl(data?.dsa_app_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-sm btn-danger fw-semibold"
-              >
-                <i className="bi bi-box-arrow-up-right me-1" /> Open Separate Zippy DSA App
-              </a>
             </div>
           </div>
           <div className="row g-2 mb-3">

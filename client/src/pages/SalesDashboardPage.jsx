@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr, getCachedApi, scrollToTopIfNeeded } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, MARKETING_SALES_TRACK_LIST, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
-import { BANK_PARTNERS, EMPLOYMENT_TYPES, LOAN_TYPES, resolveDsaAppUrl } from '../config/dsaLoans.js';
+import { BANK_PARTNERS, EMPLOYMENT_TYPES, LOAN_TYPES } from '../config/dsaLoans.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function SalesDashboardPage() {
@@ -212,16 +212,6 @@ export default function SalesDashboardPage() {
             <Link to="/startup-product-maintenance" className="btn btn-sm btn-outline-danger">
               Startup Product Clients Maint.
             </Link>
-            {canAccessDsa && (
-              <a
-                href={resolveDsaAppUrl(data?.dsa_app_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-sm btn-danger fw-semibold"
-              >
-                <i className="bi bi-box-arrow-up-right me-1" /> Open Separate Zippy DSA App
-              </a>
-            )}
           </div>
         </div>
       )}
@@ -234,10 +224,10 @@ export default function SalesDashboardPage() {
             <div>
               <h5 className="fw-bold text-danger mb-0">
                 <i className="bi bi-bank2 me-2" />
-                Confirm DSA Loan Client &rarr; Send Live to Separate Zippy DSA Software App
+                Confirm DSA Loan Client
               </h5>
               <div className="small text-secondary">
-                Enter client loan amount needed (Entha Kavali), loan needs/requirements (Ememi Kavali) &amp; our commission (Commission Entha) — pushes automatically to <strong>Zippy DSA Software &rarr; Loan Confirm Clients</strong> for application forms, KYC docs &amp; disbursement.
+                Enter client loan amount needed (Entha Kavali), loan needs/requirements (Ememi Kavali) &amp; our commission (Commission Entha) — saved and synced automatically via backend.
               </div>
             </div>
             <button type="button" className="btn-close" onClick={() => setConfirmDsaOpen(false)} />
@@ -343,7 +333,7 @@ export default function SalesDashboardPage() {
             <div className="col-12 d-flex justify-content-end gap-2">
               <button type="button" className="btn btn-outline-secondary" onClick={() => setConfirmDsaOpen(false)}>Cancel</button>
               <button type="submit" disabled={savingDsaClient} className="btn btn-danger fw-semibold">
-                {savingDsaClient ? 'Pushing to Separate Zippy DSA App...' : 'Confirm & Send Live to Zippy DSA App'}
+                {savingDsaClient ? 'Saving & Syncing...' : 'Confirm & Save DSA Loan Client'}
               </button>
             </div>
           </form>
@@ -538,7 +528,7 @@ export default function SalesDashboardPage() {
                   </div>
                   <div className={`fs-4 fw-bold text-${t.color}`}>{rc[t.key] || 0}</div>
                   <div className="text-secondary text-truncate" style={{ fontSize: '.74rem' }}>
-                    {isStartup ? 'Zippy Enterprises Startup Ideas' : isDsa ? 'Loan Leads -> Zippy DSA App' : `Ad Leads for ${t.shortLabel}`}
+                    {isStartup ? 'Zippy Enterprises Startup Ideas' : isDsa ? 'DSA Loan Ad Leads & Confirm' : `Ad Leads for ${t.shortLabel}`}
                   </div>
                 </button>
               </div>
@@ -585,29 +575,19 @@ export default function SalesDashboardPage() {
                 : trackFilter === 'startup_product'
                   ? 'Call product leads from Digital Marketing company ads, enter buyer details & price via Confirm Product Client, and save straight to Startup Ideas Portal.'
                   : trackFilter === 'dsa_loan'
-                    ? 'Call DSA Loan ad leads, confirm loan amount needed, client needs & commission, and push automatically into Separate Zippy DSA Software App -> Loan Confirm Clients.'
+                    ? 'Call DSA Loan ad leads, confirm loan amount needed, client needs & commission — synced automatically in the backend.'
                     : 'Customer leads from Digital Marketing ads enter here automatically under their target Project Role so Sales can close price, requirements & maintenance.'}
             </div>
           </div>
           <div className="d-flex flex-wrap gap-2">
             {canAccessDsa && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openConfirmDsaClient(null)}
-                  className="btn btn-sm btn-danger fw-semibold"
-                >
-                  <i className="bi bi-bank2 me-1" /> Confirm DSA Loan Client ({(data.dsa_loan_cases || []).length})
-                </button>
-                <a
-                  href={resolveDsaAppUrl(data?.dsa_app_url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-sm btn-outline-danger fw-semibold"
-                >
-                  <i className="bi bi-box-arrow-up-right me-1" /> Open Separate Zippy DSA App
-                </a>
-              </>
+              <button
+                type="button"
+                onClick={() => openConfirmDsaClient(null)}
+                className="btn btn-sm btn-danger fw-semibold"
+              >
+                <i className="bi bi-bank2 me-1" /> Confirm DSA Loan Client ({(data.dsa_loan_cases || []).length})
+              </button>
             )}
             {canSeeAll && (
               <button
@@ -684,6 +664,12 @@ export default function SalesDashboardPage() {
                             <span className={`badge bg-${tm.color}-subtle text-${tm.color} me-1`}>{tm.shortLabel}</span>
                             {dbadge && <span className={`badge ${dbadge.cls}`}>{dbadge.label}</span>}
                             <div className="small text-secondary">{l.it_project_code}</div>
+                          </div>
+                        ) : l.dsa_case_code ? (
+                          <div>
+                            <span className="badge bg-danger-subtle text-danger me-1">DSA Loan</span>
+                            <span className="badge bg-success-subtle text-success">{String(l.dsa_case_status || 'confirmed_client').replace(/_/g, ' ')}</span>
+                            <div className="small text-secondary">{l.dsa_case_code}</div>
                           </div>
                         ) : l.confirmed_project_code ? (
                           <span className="badge bg-success-subtle text-success">Confirmed · {l.confirmed_project_code}</span>

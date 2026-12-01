@@ -91,8 +91,19 @@ router.get('/dashboard', async (req, res, next) => {
                 ls.code AS source_code, ls.name AS source_name,
                 c.name AS campaign_name, c.platform AS campaign_platform,
                 p.project_code AS confirmed_project_code, p.service_track AS confirmed_service_track,
-                COALESCE(p.service_track, ip.service_track, l.service_track) AS resolved_service_track,
+                COALESCE(
+                  p.service_track,
+                  ip.service_track,
+                  l.service_track,
+                  CASE
+                    WHEN d.code = 'DSA_LOAN' THEN 'dsa_loan'
+                    WHEN d.code = 'SOFTWARE_PRODUCTS' THEN 'startup_product'
+                    ELSE NULL
+                  END
+                ) AS resolved_service_track,
                 ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status,
+                (SELECT dlc.case_code FROM dsa_loan_cases dlc WHERE dlc.linked_lead_id = l.id ORDER BY dlc.id DESC LIMIT 1) AS dsa_case_code,
+                (SELECT dlc.case_status FROM dsa_loan_cases dlc WHERE dlc.linked_lead_id = l.id ORDER BY dlc.id DESC LIMIT 1) AS dsa_case_status,
                 (SELECT q.final_amount FROM quotations q WHERE q.lead_id = l.id ORDER BY q.id DESC LIMIT 1) AS latest_quote_amount
          FROM leads l
          LEFT JOIN business_divisions d ON d.id = l.business_division_id

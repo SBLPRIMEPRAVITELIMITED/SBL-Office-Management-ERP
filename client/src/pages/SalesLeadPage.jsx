@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, MARKETING_SALES_TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
-import { BANK_PARTNERS, EMPLOYMENT_TYPES, LOAN_TYPES, resolveDsaAppUrl } from '../config/dsaLoans.js';
+import { BANK_PARTNERS, EMPLOYMENT_TYPES, LOAN_TYPES } from '../config/dsaLoans.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   MAINTENANCE_PLANS,
@@ -22,7 +22,6 @@ export default function SalesLeadPage() {
   const salesBackUrl = lockedTrack ? `/sales?track=${lockedTrack}` : '/sales';
   const confirmUrl = lockedTrack ? `/sales/confirm-clients?track=${lockedTrack}` : '/sales/confirm-clients';
   const [data, setData] = useState(null);
-  const [dsaConfirmResult, setDsaConfirmResult] = useState(null);
   const [form, setForm] = useState({
     business_name: '',
     project_name: '',
@@ -171,7 +170,6 @@ export default function SalesLeadPage() {
     e.preventDefault();
     setMsg('');
     setErr('');
-    setDsaConfirmResult(null);
     if (isConfirmingClient && isDsaTrack) {
       if (!form.dsa_requested_amount || Number(form.dsa_requested_amount) <= 0) {
         setErr('Please enter a valid Requested Loan Amount (Entha Kavali) before confirming DSA Loan client.');
@@ -203,7 +201,6 @@ export default function SalesLeadPage() {
             required_docs_summary: form.dsa_required_docs_summary.trim(),
           },
         });
-        setDsaConfirmResult(res);
         setMsg(res.message);
         await load();
       } catch (e2) {
@@ -256,21 +253,7 @@ export default function SalesLeadPage() {
         </Link>
       </div>
 
-      {msg && (
-        <div className="alert alert-success py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <span>{msg}</span>
-          {dsaConfirmResult && (
-            <a
-              href={resolveDsaAppUrl(dsaConfirmResult?.dsa_app_url)}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-sm btn-danger fw-semibold"
-            >
-              <i className="bi bi-box-arrow-up-right me-1" /> Open Separate Zippy DSA App
-            </a>
-          )}
-        </div>
-      )}
+      {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
       <div className="row g-4">
@@ -308,12 +291,9 @@ export default function SalesLeadPage() {
             )}
 
             {(lead.service_track === 'dsa_loan' || lead.division_code === 'DSA_LOAN') && (
-              <div className="alert alert-danger py-2 small mb-3 d-flex justify-content-between align-items-center gap-2">
-                <div>
-                  <strong><i className="bi bi-bank2 me-1" />DSA Loan Service Lead</strong>
-                  <div className="text-secondary">Select Client Success — Confirm Client &amp; enter Loan Amount, Requirements &amp; Commission to push live into Zippy DSA Software &rarr; Loan Confirm Clients.</div>
-                </div>
-                <a href={resolveDsaAppUrl()} target="_blank" rel="noreferrer" className="btn btn-sm btn-danger flex-shrink-0">Open Zippy DSA App</a>
+              <div className="alert alert-danger py-2 small mb-3">
+                <strong><i className="bi bi-bank2 me-1" />DSA Loan Service Lead</strong>
+                <div className="text-secondary">Select Client Success — Confirm Client &amp; enter Loan Amount, Requirements &amp; Commission to save and sync automatically via backend.</div>
               </div>
             )}
 
@@ -420,11 +400,11 @@ export default function SalesLeadPage() {
                         <h6 className="fw-bold text-info-emphasis mb-0">
                           <i className={`bi ${isDsaTrack ? 'bi-bank2' : 'bi-code-slash'} me-1`} />
                           {isDsaTrack
-                            ? 'Option 1 — DSA Loan Sales Executive Confirmation (Push to Separate Zippy DSA App)'
+                            ? 'Option 1 — DSA Loan Sales Executive Confirmation (Backend Synced)'
                             : 'Option 1 — Developer Handoff (Requirements & Role Only · Price Private)'}
                         </h6>
                         <span className={`badge ${isDsaTrack ? 'bg-danger text-white' : 'bg-dark text-white'}`}>
-                          {isDsaTrack ? 'Pushes to Loan Confirm Clients' : 'Price Hidden from Developers'}
+                          {isDsaTrack ? 'Auto-Synced in Backend' : 'Price Hidden from Developers'}
                         </span>
                       </div>
                     </div>
@@ -714,7 +694,7 @@ export default function SalesLeadPage() {
                   {saving
                     ? 'Saving...'
                     : isConfirmingClient && isDsaTrack
-                      ? 'Confirm DSA Loan Client & Push Live to Separate Zippy DSA App'
+                      ? 'Confirm DSA Loan Client & Save'
                       : sendToDev
                         ? 'Confirm Client & Send to Developer Dashboard'
                         : 'Save Quotation & Update Status'}
