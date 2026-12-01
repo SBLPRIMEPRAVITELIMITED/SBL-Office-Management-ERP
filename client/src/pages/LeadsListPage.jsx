@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
+import { TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 
 export default function LeadsListPage() {
   const [data, setData] = useState({ leads: [], divisions: [], models: [], sources: [], campaigns: [] });
@@ -113,7 +113,7 @@ export default function LeadsListPage() {
                 <tr><td colSpan={8} className="text-center text-secondary py-4">No matching leads found.</td></tr>
               ) : (
                 data.leads.map((l) => {
-                  const tm = (l.resolved_service_track || l.service_track) ? ALL_TRACK_META[l.resolved_service_track || l.service_track] : null;
+                  const tm = (l.resolved_service_track || l.service_track) ? TRACK_META[l.resolved_service_track || l.service_track] : null;
                   return (
                   <tr key={l.id}>
                     <td className="fw-semibold">{l.lead_code}</td>
@@ -204,7 +204,7 @@ export default function LeadsListPage() {
               <div className="col-md-4">
                 <label className="form-label fw-semibold">Target Sales Project Role</label>
                 <select className="form-select" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
-                  {SERVICE_TRACK_LIST.map((t) => (
+                  {TRACK_LIST.map((t) => (
                     <option key={t.key} value={t.key}>{t.label}</option>
                   ))}
                   <option value="none">General / Non-IT</option>

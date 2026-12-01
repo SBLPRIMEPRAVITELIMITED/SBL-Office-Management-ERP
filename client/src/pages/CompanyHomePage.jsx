@@ -69,16 +69,6 @@ export default function CompanyHomePage() {
     'ai_agent_developer',
   ]);
   const canAccessAccountant = hasAnyRole(['accountant', 'finance_employee']);
-  const canAccessDsaLoans = hasAnyRole([
-    'dsa_loan_officer',
-    'sales_manager',
-    'sales_executive',
-    'sales_telecaller',
-    'manager',
-    'finance_employee',
-    'digital_marketing_manager',
-    'accountant',
-  ]);
   const canAccessCeo = Boolean(user?.isCeo);
   const enabledExtraModules = COMPANY_MODULES.filter((m) => m.enabled && hasAnyRole(m.roles));
   const itStats = summary.it_developers || {
@@ -135,15 +125,6 @@ export default function CompanyHomePage() {
       : '/telecaller';
 
   const acctStats = summary.accountant || { client_revenue: 0, office_expenses: 0, net_remaining: 0 };
-  const dsaStats = summary.dsa_loans || {
-    total: 0,
-    active: 0,
-    sanctioned: 0,
-    disbursed: 0,
-    total_disbursed_amount: 0,
-    commission_earned: 0,
-    loan_leads: 0,
-  };
 
   const visibleMainCount =
     (canAccessMarketing ? 1 : 0) +
@@ -151,7 +132,6 @@ export default function CompanyHomePage() {
     (canAccessItDevelopers ? 1 : 0) +
     (canAccessManager ? 1 : 0) +
     (canAccessExistingClients ? 1 : 0) +
-    (canAccessDsaLoans ? 1 : 0) +
     (canAccessAccountant ? 1 : 0) +
     (canAccessCeo ? 1 : 0) +
     enabledExtraModules.length;
@@ -499,68 +479,6 @@ export default function CompanyHomePage() {
                         <span className="badge bg-warning text-dark">{existingStats.expiring_soon} Expiring &lt;30d</span>
                       )}
                       <span className="badge bg-body-secondary text-body">{existingStats.total || 0} Total</span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            </div>
-          )}
-
-          {/* Module 5: Zippy DSA Loan Services */}
-          {canAccessDsaLoans && (
-            <div className={colCls}>
-              <Link to="/dsa-loans" className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-2" style={{ borderColor: '#6f42c1' }}>
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px', backgroundColor: '#6f42c1' }}
-                    >
-                      <i className="bi bi-bank2 fs-3" />
-                    </div>
-                    <span className="badge fs-6 text-white" style={{ backgroundColor: '#6f42c1' }}>
-                      DSA Loan Services
-                    </span>
-                  </div>
-                  <h4 className="fw-bold mb-2">Zippy DSA Loan Services</h4>
-                  <p className="text-secondary mb-3">
-                    Home, Personal, Business, LAP &amp; Vehicle loans — track Bank / NBFC logins, sanctions, disbursements &amp; DSA commissions.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5" style={{ color: '#6f42c1' }}>{dsaStats.total || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Cases</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{dsaStats.active || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>In Bank</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{dsaStats.disbursed || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Disbursed</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold small text-success">{formatInr(dsaStats.commission_earned || 0)}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Commission</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="fw-semibold" style={{ color: '#6f42c1' }}>
-                      Open DSA Loan Services <i className="bi bi-arrow-right" />
-                    </span>
-                    <div className="d-flex gap-2">
-                      {(dsaStats.loan_leads || 0) > 0 && (
-                        <span className="badge bg-info-subtle text-info">{dsaStats.loan_leads} Loan Leads</span>
-                      )}
-                      <span className="badge bg-body-secondary text-body">{formatInr(dsaStats.total_disbursed_amount || 0)} Disb.</span>
                     </div>
                   </div>
                 </div>

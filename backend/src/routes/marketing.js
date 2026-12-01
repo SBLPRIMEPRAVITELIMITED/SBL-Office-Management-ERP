@@ -7,7 +7,7 @@ import { syncGoogleAdsCampaigns } from '../services/integrations/googleAdsClient
 import { syncMetaCampaigns } from '../services/integrations/metaClient.js';
 import { captureLead } from '../services/leadCaptureService.js';
 import { nowSql } from '../utils/crypto.js';
-import { VALID_SERVICE_TRACKS } from '../utils/trackAccess.js';
+import { VALID_TRACKS } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('digital_marketing_manager', 'digital_marketing_employee'));
@@ -23,7 +23,7 @@ const PLATFORM_SOURCE_MAP = {
 router.get('/dashboard', async (req, res, next) => {
   try {
     const db = await getDb();
-    const trackFilter = req.query.track && VALID_SERVICE_TRACKS.includes(String(req.query.track))
+    const trackFilter = req.query.track && VALID_TRACKS.includes(String(req.query.track))
       ? String(req.query.track)
       : '';
 
@@ -84,7 +84,6 @@ router.get('/dashboard', async (req, res, next) => {
       web_leads: allAdLeads.filter((l) => l.service_track === 'web_developer').length,
       app_leads: allAdLeads.filter((l) => l.service_track === 'app_developer').length,
       ai_agent_leads: allAdLeads.filter((l) => l.service_track === 'ai_agent_developer').length,
-      dsa_loan_leads: allAdLeads.filter((l) => l.service_track === 'dsa_loan').length,
     };
 
     res.json({ campaigns, accounts, divisions, employees, stats, ad_leads: adLeads });
@@ -110,7 +109,7 @@ router.post('/campaigns', async (req, res, next) => {
       return res.status(422).json({ error: 'Campaign name and platform are required.' });
     }
 
-    const safeTrack = service_track && VALID_SERVICE_TRACKS.includes(service_track) ? service_track : null;
+    const safeTrack = service_track && VALID_TRACKS.includes(service_track) ? service_track : null;
 
     const ins = await db.execute(
       `INSERT INTO campaigns
@@ -149,10 +148,6 @@ router.post('/leads', async (req, res, next) => {
       : null;
 
     let divisionId = b.business_division_id ? Number(b.business_division_id) : campaign?.business_division_id || null;
-    if (!divisionId && (b.service_track === 'dsa_loan' || campaign?.service_track === 'dsa_loan')) {
-      const dsaDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'DSA_LOAN' AND is_active = 1 LIMIT 1");
-      divisionId = dsaDiv?.id || null;
-    }
     if (!divisionId) {
       const defDiv = await db.queryOne("SELECT id FROM business_divisions WHERE code = 'IT_SERVICES' AND is_active = 1 LIMIT 1")
         || await db.queryOne('SELECT id FROM business_divisions WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 1');
@@ -172,8 +167,6 @@ router.post('/leads', async (req, res, next) => {
       business_division_id: divisionId,
       campaign_id: campaign?.id || null,
       service_track: b.service_track || campaign?.service_track || null,
-      loan_type: b.loan_type || null,
-      bank_nbfc_partner: b.bank_nbfc_partner || null,
       source_code: sourceCode,
       requirements_summary: b.requirements_summary || null,
       expected_budget_amount: b.expected_budget_amount ? Number(b.expected_budget_amount) : null,

@@ -89,7 +89,6 @@ export default function LoginPage() {
                   <div className="col-6"><code>telecaller@zippyenterprises.in</code></div>
                   <div className="col-6"><code>sales.exec@zippyenterprises.in</code></div>
                   <div className="col-6"><code>developer@zippyenterprises.in</code></div>
-                  <div className="col-6"><code>dsa.loans@zippyenterprises.in</code></div>
                   <div className="col-6"><code>finance@zippyenterprises.in</code></div>
                 </div>
               </div>

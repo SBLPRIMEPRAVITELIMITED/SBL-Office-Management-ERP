@@ -9,7 +9,6 @@ import accountantRoutes from './routes/accountant.js';
 import authRoutes from './routes/auth.js';
 import ceoRoutes from './routes/ceo.js';
 import developerRoutes from './routes/developer.js';
-import dsaLoansRoutes from './routes/dsaLoans.js';
 import existingClientsRoutes from './routes/existingClients.js';
 import financeRoutes from './routes/finance.js';
 import homeRoutes from './routes/home.js';
@@ -57,7 +56,6 @@ export function createApp() {
   app.use('/api/v1/integrations', integrationRoutes);
   app.use('/api/v1/it-developers', itDevelopersRoutes);
   app.use('/api/v1/existing-clients', existingClientsRoutes);
-  app.use('/api/v1/dsa-loans', dsaLoansRoutes);
 
   // Serve built React frontend SPA in production / full-stack mode
   const clientDist = path.resolve('client/dist');

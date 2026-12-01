@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { DSA_LOAN_TRACK, VALID_SERVICE_TRACKS, VALID_TRACKS, normalizeDateStr } from '../utils/trackAccess.js';
+import { VALID_TRACKS, normalizeDateStr } from '../utils/trackAccess.js';
 
 const router = Router();
 router.use(authenticate, requireRole('accountant', 'finance_employee'));
@@ -15,7 +15,7 @@ router.get('/dashboard', async (req, res, next) => {
     const expenseGroupFilter = req.query.expense_group ? String(req.query.expense_group) : '';
     const monthFilter = req.query.month ? String(req.query.month).trim() : '';
 
-    const [closedDealsRaw, paymentsRaw, expensesRaw, staffUsers, dsaCommissionRaw] = await Promise.all([
+    const [closedDealsRaw, paymentsRaw, expensesRaw, staffUsers] = await Promise.all([
       db.query(
         `SELECT p.id, p.project_code, p.lead_id, p.project_name, p.confirmed_amount,
                 p.advance_payment_status, p.handover_status, p.confirmed_at, p.handed_over_at,
@@ -70,79 +70,22 @@ router.get('/dashboard', async (req, res, next) => {
          WHERE u.is_active = 1
          ORDER BY u.name ASC`
       ),
-      db.query(
-        `SELECT dlc.*, hu.name AS assigned_handler_name
-         FROM dsa_loan_cases dlc
-         LEFT JOIN users hu ON hu.id = dlc.assigned_handler_id
-         WHERE dlc.commission_status = 'received' AND COALESCE(dlc.dsa_commission_amount, 0) > 0
-         ORDER BY COALESCE(dlc.commission_received_at, dlc.disbursed_at, dlc.updated_at) DESC`
-      ),
     ]);
 
-    const dsaDealItems = dsaCommissionRaw.map((c) => {
-      const commAmt = Number(c.dsa_commission_amount || 0);
-      const paidDate = c.commission_received_at || c.disbursed_at || c.updated_at;
-      return {
-        id: `dsa_${c.id}`,
-        project_code: c.case_code,
-        project_name: `${String(c.loan_type || 'loan').replace(/_/g, ' ').toUpperCase()}${c.bank_nbfc_partner ? ` · ${c.bank_nbfc_partner}` : ''}`,
-        confirmed_amount: commAmt,
-        total_paid_amount: commAmt,
-        balance_amount: 0,
-        advance_payment_status: 'paid',
-        confirmed_at: paidDate,
-        handed_over_at: paidDate,
-        last_paid_at: paidDate,
-        resolved_service_track: DSA_LOAN_TRACK,
-        it_project_code: null,
-        business_name: c.business_or_employer_name || c.customer_name,
-        client_name: c.customer_name,
-        client_display_name: c.customer_name,
-        closed_by_name: c.assigned_handler_name || 'DSA Loan Officer',
-        sales_exec_name: c.assigned_handler_name || 'DSA Loan Officer',
-        maintenance_plan: 'none',
-        maintenance_status: 'inactive',
-        maintenance_amount: null,
-      };
-    });
-
-    const dsaPaymentItems = dsaCommissionRaw.map((c) => {
-      const commAmt = Number(c.dsa_commission_amount || 0);
-      const paidDate = c.commission_received_at || c.disbursed_at || c.updated_at;
-      return {
-        id: `dsa_pay_${c.id}`,
-        project_code: c.case_code,
-        project_name: `${String(c.loan_type || 'loan').replace(/_/g, ' ').toUpperCase()} Commission`,
-        resolved_service_track: DSA_LOAN_TRACK,
-        client_display_name: c.customer_name,
-        payment_type: 'dsa_commission',
-        amount: commAmt,
-        payment_method: c.bank_nbfc_partner || 'Bank Payout',
-        reference_number: c.case_code,
-        paid_at: paidDate,
-        recorded_by_name: c.assigned_handler_name || 'DSA Loan Officer',
-      };
-    });
-
-    const allPayments = [...paymentsRaw, ...dsaPaymentItems].sort((a, b) =>
-      String(b.paid_at || '').localeCompare(String(a.paid_at || ''))
-    );
-
-    const normalizedDeals = [
-      ...closedDealsRaw.map((d) => ({
+    const normalizedDeals = closedDealsRaw
+      .map((d) => ({
         ...d,
         confirmed_amount: Number(d.confirmed_amount || 0),
         total_paid_amount: Number(d.total_paid_amount || 0),
         balance_amount: Math.max(0, Number(d.confirmed_amount || 0) - Number(d.total_paid_amount || 0)),
         maintenance_amount: d.maintenance_amount !== null && d.maintenance_amount !== undefined ? Number(d.maintenance_amount) : null,
         client_display_name: d.business_name || d.client_name || d.customer_name || d.project_name,
-      })),
-      ...dsaDealItems,
-    ].sort((a, b) =>
-      String(b.last_paid_at || b.handed_over_at || b.confirmed_at || '').localeCompare(
-        String(a.last_paid_at || a.handed_over_at || a.confirmed_at || '')
-      )
-    );
+      }))
+      .sort((a, b) =>
+        String(b.last_paid_at || b.handed_over_at || b.confirmed_at || '').localeCompare(
+          String(a.last_paid_at || a.handed_over_at || a.confirmed_at || '')
+        )
+      );
 
     const roleRevenueBreakdown = {
       all: normalizedDeals.reduce((sum, d) => sum + d.total_paid_amount, 0),
@@ -155,11 +98,8 @@ router.get('/dashboard', async (req, res, next) => {
       ai_agent_developer: normalizedDeals
         .filter((d) => d.resolved_service_track === 'ai_agent_developer')
         .reduce((sum, d) => sum + d.total_paid_amount, 0),
-      dsa_loan: normalizedDeals
-        .filter((d) => d.resolved_service_track === DSA_LOAN_TRACK)
-        .reduce((sum, d) => sum + d.total_paid_amount, 0),
       general: normalizedDeals
-        .filter((d) => !VALID_SERVICE_TRACKS.includes(d.resolved_service_track))
+        .filter((d) => !VALID_TRACKS.includes(d.resolved_service_track))
         .reduce((sum, d) => sum + d.total_paid_amount, 0),
     };
 
@@ -168,21 +108,20 @@ router.get('/dashboard', async (req, res, next) => {
       web_developer: normalizedDeals.filter((d) => d.resolved_service_track === 'web_developer').length,
       app_developer: normalizedDeals.filter((d) => d.resolved_service_track === 'app_developer').length,
       ai_agent_developer: normalizedDeals.filter((d) => d.resolved_service_track === 'ai_agent_developer').length,
-      dsa_loan: normalizedDeals.filter((d) => d.resolved_service_track === DSA_LOAN_TRACK).length,
-      general: normalizedDeals.filter((d) => !VALID_SERVICE_TRACKS.includes(d.resolved_service_track)).length,
+      general: normalizedDeals.filter((d) => !VALID_TRACKS.includes(d.resolved_service_track)).length,
     };
 
-    const filteredDeals = VALID_SERVICE_TRACKS.includes(trackFilter)
+    const filteredDeals = VALID_TRACKS.includes(trackFilter)
       ? normalizedDeals.filter((d) => d.resolved_service_track === trackFilter)
       : trackFilter === 'general'
-        ? normalizedDeals.filter((d) => !VALID_SERVICE_TRACKS.includes(d.resolved_service_track))
+        ? normalizedDeals.filter((d) => !VALID_TRACKS.includes(d.resolved_service_track))
         : normalizedDeals;
 
-    const filteredPayments = VALID_SERVICE_TRACKS.includes(trackFilter)
-      ? allPayments.filter((pay) => pay.resolved_service_track === trackFilter)
+    const filteredPayments = VALID_TRACKS.includes(trackFilter)
+      ? paymentsRaw.filter((pay) => pay.resolved_service_track === trackFilter)
       : trackFilter === 'general'
-        ? allPayments.filter((pay) => !VALID_SERVICE_TRACKS.includes(pay.resolved_service_track))
-        : allPayments;
+        ? paymentsRaw.filter((pay) => !VALID_TRACKS.includes(pay.resolved_service_track))
+        : paymentsRaw;
 
     const normalizedExpenses = expensesRaw.map((e) => ({
       ...e,
@@ -214,9 +153,8 @@ router.get('/dashboard', async (req, res, next) => {
       .reduce((sum, e) => sum + e.amount, 0);
     const totalOfficeExpenses = salariesTotal + workersTotal + officeRentTotal + customExpensesTotal;
 
-    const totalClientRevenue = allPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const dsaCommissionRevenue = dsaPaymentItems.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const maintenanceCollected = allPayments
+    const totalClientRevenue = paymentsRaw.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const maintenanceCollected = paymentsRaw
       .filter((p) => p.payment_type === 'maintenance')
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const netRemainingBalance = totalClientRevenue - totalOfficeExpenses;
@@ -241,7 +179,7 @@ router.get('/dashboard', async (req, res, next) => {
       }
       return monthMap.get(ym);
     };
-    for (const pay of allPayments) {
+    for (const pay of paymentsRaw) {
       const ym = String(pay.paid_at || '').slice(0, 7);
       if (ym.length === 7) ensureMonthBucket(ym).revenue += Number(pay.amount || 0);
     }
@@ -275,7 +213,6 @@ router.get('/dashboard', async (req, res, next) => {
       },
       summary: {
         total_client_revenue: totalClientRevenue,
-        dsa_commission_revenue: dsaCommissionRevenue,
         maintenance_collected: maintenanceCollected,
         total_office_expenses: totalOfficeExpenses,
         net_remaining_balance: netRemainingBalance,

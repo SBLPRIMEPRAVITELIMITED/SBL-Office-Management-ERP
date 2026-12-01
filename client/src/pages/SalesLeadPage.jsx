@@ -221,16 +221,6 @@ export default function SalesLeadPage() {
               </div>
             )}
 
-            {(lead.service_track === 'dsa_loan' || lead.division_code === 'DSA_LOAN') && (
-              <div className="alert alert-info py-2 small mb-3 d-flex justify-content-between align-items-center gap-2">
-                <div>
-                  <strong><i className="bi bi-bank2 me-1" />Zippy DSA Loan Service Lead</strong>
-                  <div className="text-secondary">Manage Bank/NBFC login, sanction, disbursement &amp; commission in DSA Loans.</div>
-                </div>
-                <Link to="/dsa-loans" className="btn btn-sm btn-primary flex-shrink-0">Open DSA Loans</Link>
-              </div>
-            )}
-
             <h6 className="fw-bold">Captured Lead Requirements</h6>
             <p className="small text-secondary mb-2" style={{ whiteSpace: 'pre-line' }}>
               {lead.requirements_summary || 'No initial requirements captured yet — collect full requirements on the form.'}

@@ -1,12 +1,9 @@
 export const VALID_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer'];
-export const DSA_LOAN_TRACK = 'dsa_loan';
-export const VALID_SERVICE_TRACKS = [...VALID_TRACKS, DSA_LOAN_TRACK];
 
 export const TRACK_PREFIX = {
   web_developer: 'WEB',
   app_developer: 'APP',
   ai_agent_developer: 'AI',
-  dsa_loan: 'DSA',
 };
 
 export const VALID_DELIVERY_STATUSES = [
@@ -129,24 +126,19 @@ export function sanitizeProjectForViewer(project, allowPricing) {
 }
 
 /**
- * Infers the service project role (web_developer, app_developer, ai_agent_developer, or dsa_loan)
- * from explicit selection, linked campaign role, division/model code, or requirements keywords.
+ * Infers the IT service project role (web_developer, app_developer, ai_agent_developer)
+ * from explicit selection, linked campaign role, business model code, or requirements keywords.
  */
 export function inferLeadServiceTrack({
   explicitTrack = null,
   campaignTrack = null,
-  divisionCode = null,
   modelCode = null,
   requirementsSummary = null,
 } = {}) {
-  if (explicitTrack && VALID_SERVICE_TRACKS.includes(explicitTrack)) return explicitTrack;
-  if (campaignTrack && VALID_SERVICE_TRACKS.includes(campaignTrack)) return campaignTrack;
+  if (explicitTrack && VALID_TRACKS.includes(explicitTrack)) return explicitTrack;
+  if (campaignTrack && VALID_TRACKS.includes(campaignTrack)) return campaignTrack;
 
-  const div = String(divisionCode || '').toUpperCase();
   const model = String(modelCode || '').toUpperCase();
-  if (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model)) {
-    return DSA_LOAN_TRACK;
-  }
   if (model === 'WEB_DEV') return 'web_developer';
   if (model === 'APP_DEV') return 'app_developer';
   if (model === 'AI_AGENT') return 'ai_agent_developer';
@@ -158,11 +150,8 @@ export function inferLeadServiceTrack({
   if (/(mobile app|android|ios|flutter|react native|play store|app store|\bapp\b)/.test(text)) {
     return 'app_developer';
   }
-  if (/(website|web app|web platform|ecommerce|e-commerce|web portal|landing page|\bweb\b)/.test(text)) {
+  if (/(website|web app|ecommerce|e-commerce|web portal|landing page|\bweb\b)/.test(text)) {
     return 'web_developer';
-  }
-  if (/(dsa loan|home loan|personal loan|business loan|loan against property|lap loan|vehicle loan|car loan|education loan|balance transfer|cibil)/.test(text)) {
-    return DSA_LOAN_TRACK;
   }
   return null;
 }

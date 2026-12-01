@@ -6,7 +6,6 @@ import CeoAuditLogsPage from './pages/CeoAuditLogsPage.jsx';
 import CeoDashboardPage from './pages/CeoDashboardPage.jsx';
 import CeoEmployeesPage from './pages/CeoEmployeesPage.jsx';
 import CompanyHomePage from './pages/CompanyHomePage.jsx';
-import DsaLoansPage from './pages/DsaLoansPage.jsx';
 import ExistingClientDetailPage from './pages/ExistingClientDetailPage.jsx';
 import ExistingClientsPage from './pages/ExistingClientsPage.jsx';
 import IntegrationsPage from './pages/IntegrationsPage.jsx';
@@ -66,17 +65,6 @@ const EXISTING_CLIENTS_ROLES = [
   'web_developer',
   'app_developer',
   'ai_agent_developer',
-];
-
-const DSA_LOAN_ROLES = [
-  'dsa_loan_officer',
-  'sales_manager',
-  'sales_executive',
-  'sales_telecaller',
-  'manager',
-  'finance_employee',
-  'digital_marketing_manager',
-  'accountant',
 ];
 
 function Protected({ roles = null, children }) {
@@ -187,7 +175,6 @@ export default function App() {
       <Route path="/accountant" element={<Protected roles={['accountant', 'finance_employee']}><AccountantDashboardPage /></Protected>} />
       <Route path="/existing-clients" element={<Protected roles={EXISTING_CLIENTS_ROLES}><ExistingClientsPage /></Protected>} />
       <Route path="/existing-clients/:id" element={<Protected roles={EXISTING_CLIENTS_ROLES}><ExistingClientDetailPage /></Protected>} />
-      <Route path="/dsa-loans" element={<Protected roles={DSA_LOAN_ROLES}><DsaLoansPage /></Protected>} />
       <Route path="/finance" element={<Protected roles={['accountant', 'finance_employee']}><AccountantDashboardPage /></Protected>} />
       <Route path="/integrations" element={<Protected roles={['digital_marketing_manager']}><IntegrationsPage /></Protected>} />
 

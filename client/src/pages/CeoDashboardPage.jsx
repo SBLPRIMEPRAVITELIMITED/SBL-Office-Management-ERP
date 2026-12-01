@@ -97,7 +97,6 @@ export default function CeoDashboardPage() {
           <Link to="/it-developers" className="btn btn-sm btn-outline-info">Developers</Link>
           <Link to="/manager" className="btn btn-sm btn-outline-success">Manager</Link>
           <Link to="/existing-clients" className="btn btn-sm btn-outline-warning">Maintenance</Link>
-          <Link to="/dsa-loans" className="btn btn-sm btn-outline-primary">DSA Loans</Link>
           <Link to="/accountant" className="btn btn-sm btn-outline-danger">Accountant</Link>
         </div>
       </div>

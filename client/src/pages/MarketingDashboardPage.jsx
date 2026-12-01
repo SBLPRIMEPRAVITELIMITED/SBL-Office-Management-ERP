@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { ALL_TRACK_META, SERVICE_TRACK_LIST } from '../config/developerTracks.js';
-import { BANK_PARTNERS, LOAN_TYPES } from '../config/dsaLoans.js';
+import { TRACK_LIST, TRACK_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function MarketingDashboardPage() {
@@ -28,8 +27,6 @@ export default function MarketingDashboardPage() {
     platform: 'facebook',
     business_division_id: '',
     service_track: 'web_developer',
-    loan_type: 'home_loan',
-    bank_nbfc_partner: '',
     expected_budget_amount: '',
     requirements_summary: '',
     trigger_10min_sla: true,
@@ -119,8 +116,6 @@ export default function MarketingDashboardPage() {
         platform: 'facebook',
         business_division_id: data.divisions?.[0]?.id ? String(data.divisions[0].id) : '',
         service_track: trackFilter || 'web_developer',
-        loan_type: 'home_loan',
-        bank_nbfc_partner: '',
         expected_budget_amount: '',
         requirements_summary: '',
         trigger_10min_sla: true,
@@ -149,15 +144,6 @@ export default function MarketingDashboardPage() {
     web_developer: s.web_leads || 0,
     app_developer: s.app_leads || 0,
     ai_agent_developer: s.ai_agent_leads || 0,
-    dsa_loan: s.dsa_loan_leads || 0,
-  };
-
-  const findDivisionIdForTrack = (trackKey, fallbackId) => {
-    if (trackKey === 'dsa_loan') {
-      const dsaDiv = (data.divisions || []).find((d) => d.code === 'DSA_LOAN');
-      if (dsaDiv) return String(dsaDiv.id);
-    }
-    return fallbackId;
   };
 
   return (
@@ -239,55 +225,14 @@ export default function MarketingDashboardPage() {
               <select
                 className="form-select fw-semibold"
                 value={leadForm.service_track}
-                onChange={(e) => {
-                  const nextTrack = e.target.value;
-                  setLeadForm((prev) => ({
-                    ...prev,
-                    service_track: nextTrack,
-                    business_division_id: findDivisionIdForTrack(nextTrack, prev.business_division_id),
-                  }));
-                }}
+                onChange={(e) => setLeadForm({ ...leadForm, service_track: e.target.value })}
               >
-                {SERVICE_TRACK_LIST.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label} ({t.key === 'dsa_loan' ? 'Auto-Sync to DSA Loans & Sales' : 'Auto-Route to Sales'})
-                  </option>
+                {TRACK_LIST.map((t) => (
+                  <option key={t.key} value={t.key}>{t.label} (Auto-Route to Sales)</option>
                 ))}
                 <option value="none">General / Non-IT Lead</option>
               </select>
             </div>
-
-            {leadForm.service_track === 'dsa_loan' && (
-              <>
-                <div className="col-md-4">
-                  <label className="form-label small fw-semibold">DSA Loan Type *</label>
-                  <select
-                    className="form-select"
-                    value={leadForm.loan_type}
-                    onChange={(e) => setLeadForm({ ...leadForm, loan_type: e.target.value })}
-                  >
-                    {LOAN_TYPES.map((lt) => (
-                      <option key={lt.key} value={lt.key}>{lt.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small fw-semibold">Preferred Bank / NBFC</label>
-                  <input
-                    type="text"
-                    list="mktDsaBanks"
-                    className="form-control"
-                    placeholder="e.g. HDFC Bank, SBI"
-                    value={leadForm.bank_nbfc_partner}
-                    onChange={(e) => setLeadForm({ ...leadForm, bank_nbfc_partner: e.target.value })}
-                  />
-                  <datalist id="mktDsaBanks">
-                    {BANK_PARTNERS.map((b) => <option key={b} value={b} />)}
-                  </datalist>
-                </div>
-                <div className="col-md-4" />
-              </>
-            )}
 
             <div className="col-md-4">
               <label className="form-label small fw-semibold">Customer Name *</label>
@@ -389,7 +334,7 @@ export default function MarketingDashboardPage() {
 
       {/* Role-Routed Ad Leads Filter Cards */}
       <div className="row g-3 mb-4">
-        <div className="col-6 col-md-4 col-xl">
+        <div className="col-6 col-lg-3">
           <button
             type="button"
             onClick={() => setTrackFilter('')}
@@ -400,8 +345,8 @@ export default function MarketingDashboardPage() {
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to view all leads</div>
           </button>
         </div>
-        {SERVICE_TRACK_LIST.map((t) => (
-          <div className="col-6 col-md-4 col-xl" key={t.key}>
+        {TRACK_LIST.map((t) => (
+          <div className="col-6 col-lg-3" key={t.key}>
             <button
               type="button"
               onClick={() => setTrackFilter(trackFilter === t.key ? '' : t.key)}
@@ -411,9 +356,7 @@ export default function MarketingDashboardPage() {
                 <i className={`bi ${t.icon} me-1`} />{t.shortLabel} Ad Leads
               </div>
               <div className={`fs-4 fw-bold text-${t.color}`}>{roleLeadCounts[t.key] || 0}</div>
-              <div className="text-secondary" style={{ fontSize: '.72rem' }}>
-                {t.key === 'dsa_loan' ? 'Auto-synced to DSA Loans & Sales' : `Auto-synced to ${t.shortLabel} in Sales`}
-              </div>
+              <div className="text-secondary" style={{ fontSize: '.72rem' }}>Auto-synced to {t.shortLabel} in Sales</div>
             </button>
           </div>
         ))}
@@ -466,7 +409,7 @@ export default function MarketingDashboardPage() {
                 <tr><td colSpan={7} className="text-center text-secondary py-4">No ad customer leads yet. Click "Add Ad Customer Lead" or connect Meta/Google webhooks.</td></tr>
               ) : (
                 (data.ad_leads || []).map((l) => {
-                  const tm = l.service_track ? ALL_TRACK_META[l.service_track] : null;
+                  const tm = l.service_track ? TRACK_META[l.service_track] : null;
                   return (
                     <tr key={l.id}>
                       <td className="fw-semibold">{l.lead_code}</td>
@@ -522,7 +465,7 @@ export default function MarketingDashboardPage() {
               ) : (
                 data.campaigns.map((c) => {
                   const convRate = c.leads_count > 0 ? ((c.conversions_count / c.leads_count) * 100).toFixed(2) : '0.00';
-                  const tm = c.service_track ? ALL_TRACK_META[c.service_track] : null;
+                  const tm = c.service_track ? TRACK_META[c.service_track] : null;
                   return (
                     <tr key={c.id}>
                       <td><div className="fw-semibold">{c.name}</div><div className="small text-secondary">UTM: {c.utm_campaign || '-'}</div></td>
@@ -567,19 +510,8 @@ export default function MarketingDashboardPage() {
               </div>
               <div className="col-md-6">
                 <label className="form-label">Target Project Role (Auto-Route to Sales) *</label>
-                <select
-                  className="form-select fw-semibold"
-                  value={form.service_track}
-                  onChange={(e) => {
-                    const nextTrack = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      service_track: nextTrack,
-                      business_division_id: findDivisionIdForTrack(nextTrack, prev.business_division_id),
-                    }));
-                  }}
-                >
-                  {SERVICE_TRACK_LIST.map((t) => (
+                <select className="form-select fw-semibold" value={form.service_track} onChange={(e) => setForm({ ...form, service_track: e.target.value })}>
+                  {TRACK_LIST.map((t) => (
                     <option key={t.key} value={t.key}>{t.label}</option>
                   ))}
                   <option value="none">General / Non-IT Division</option>

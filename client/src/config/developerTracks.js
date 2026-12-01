@@ -1,5 +1,3 @@
-import { DSA_LOAN_META } from './dsaLoans.js';
-
 export const TRACK_META = {
   web_developer: {
     key: 'web_developer',
@@ -34,9 +32,6 @@ export const TRACK_META = {
 };
 
 export const TRACK_LIST = Object.values(TRACK_META);
-export const SERVICE_TRACK_LIST = [...TRACK_LIST, DSA_LOAN_META];
-export const ALL_TRACK_META = { ...TRACK_META, [DSA_LOAN_META.key]: DSA_LOAN_META };
-export { DSA_LOAN_META };
 
 export const SALES_ROLE_TO_TRACK = {
   web_sales: 'web_developer',
@@ -73,8 +68,7 @@ export const DELIVERY_BADGE = {
 export function inferTrackFromLead(modelCode, divisionCode) {
   const model = String(modelCode || '').toUpperCase();
   const div = String(divisionCode || '').toUpperCase();
-  if (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model)) return 'dsa_loan';
-  if (div === 'RICE_EXPORTER') return 'none';
+  if (div === 'DSA_LOAN' || div === 'RICE_EXPORTER') return 'none';
   if (model.includes('APP')) return 'app_developer';
   if (model.includes('AI')) return 'ai_agent_developer';
   if (model.includes('WEB') || div === 'IT_SERVICES' || div === 'INNOVATION_HUB' || div === 'SOFTWARE_PRODUCTS') {
