@@ -185,37 +185,44 @@ export async function pushConfirmedClientToDsaApp(savedCase) {
     return { pushed: false, target_url: targetUrl, error: 'Fetch unavailable.' };
   }
 
-  try {
-    const res = await fetchImpl(targetUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Zippy-Sync-Key': env.dsaSyncKey || '',
-      },
-      body: JSON.stringify(buildConfirmedClientSyncPayload(savedCase)),
-      signal: AbortSignal.timeout(5000),
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      return {
-        pushed: false,
-        status: res.status,
-        target_url: targetUrl,
-        error: body?.error || `HTTP ${res.status}`,
-      };
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const res = await fetchImpl(targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Zippy-Sync-Key': env.dsaSyncKey || '',
+        },
+        body: JSON.stringify(buildConfirmedClientSyncPayload(savedCase)),
+        signal: AbortSignal.timeout(5000),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok) {
+        return {
+          pushed: true,
+          status: res.status,
+          target_url: targetBase,
+          remote_id: body?.id || body?.case?.id || savedCase.case_code,
+        };
+      }
+      if (res.status < 500 || attempt === 2) {
+        return {
+          pushed: false,
+          status: res.status,
+          target_url: targetUrl,
+          error: body?.error || `HTTP ${res.status}`,
+        };
+      }
+    } catch (err) {
+      if (attempt === 2) {
+        return {
+          pushed: false,
+          target_url: targetBase,
+          error: err?.message || 'Unable to reach external Zippy DSA Software app',
+        };
+      }
     }
-    return {
-      pushed: true,
-      status: res.status,
-      target_url: targetBase,
-      remote_id: body?.id || body?.case?.id || savedCase.case_code,
-    };
-  } catch (err) {
-    return {
-      pushed: false,
-      target_url: targetBase,
-      error: err?.message || 'Unable to reach external Zippy DSA Software app',
-    };
+    await new Promise((r) => setTimeout(r, 600));
   }
 }
 
@@ -224,9 +231,9 @@ export async function pushConfirmedClientToDsaApp(savedCase) {
  * for the external Zippy DSA Software App -> Loan Confirm Clients.
  */
 export async function confirmOrSaveDsaLoanClient(tx, body = {}, actorUser, req = null) {
-  const customerName = body.customer_name?.trim();
-  const customerPhone = body.customer_phone?.trim() || body.phone?.trim();
-  const requestedAmount = Number(body.requested_amount ?? body.loan_amount ?? 0);
+  const customerName = body.customer_name?.trim() || body.client_name?.trim() || body.business_name?.trim();
+  const customerPhone = body.customer_phone?.trim() || body.phone?.trim() || body.client_phone?.trim();
+  const requestedAmount = Number(body.requested_amount ?? body.loan_amount ?? body.final_amount ?? body.confirmed_amount ?? 0);
 
   if (!customerName || !customerPhone) {
     const err = new Error('Customer name and phone number are required.');

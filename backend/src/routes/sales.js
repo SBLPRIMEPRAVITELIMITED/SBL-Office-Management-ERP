@@ -272,18 +272,19 @@ router.post('/leads/:id/finalize', async (req, res, next) => {
       return res.status(422).json({ error: 'final_amount and final_sales_status are required.' });
     }
 
-    if (allowedTracks !== null) {
-      const row = await db.queryOne(
-        `SELECT l.id, l.service_track, p.service_track AS project_track, ip.service_track AS it_track
-         FROM leads l
-         LEFT JOIN projects p ON p.lead_id = l.id
-         LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
-         WHERE l.id = ?`,
-        [req.params.id]
-      );
-      if (!row) return res.status(404).json({ error: 'Lead not found.' });
+    const row = await db.queryOne(
+      `SELECT l.id, l.customer_name, l.phone_e164, l.email, l.requirements_summary, l.expected_budget_amount,
+              l.service_track, p.service_track AS project_track, ip.service_track AS it_track
+       FROM leads l
+       LEFT JOIN projects p ON p.lead_id = l.id
+       LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
+       WHERE l.id = ?`,
+      [req.params.id]
+    );
+    if (!row) return res.status(404).json({ error: 'Lead not found.' });
 
-      const existingTrack = row.it_track || row.project_track || row.service_track || null;
+    const existingTrack = row.it_track || row.project_track || row.service_track || null;
+    if (allowedTracks !== null) {
       if (!existingTrack || !allowedTracks.includes(existingTrack)) {
         return denyTrackError(res, 'You are not authorized to finalize leads for another sales role.');
       }
@@ -292,6 +293,44 @@ router.post('/leads/:id/finalize', async (req, res, next) => {
         return denyTrackError(res, 'You can only confirm clients within your assigned sales project role.');
       }
       body.service_track = targetTrack;
+    }
+
+    const resolvedTrack = body.service_track || existingTrack;
+    if (resolvedTrack === DSA_LOAN_TRACK && body.final_sales_status === 'project_won') {
+      const saved = await withTransaction(async (tx) =>
+        confirmOrSaveDsaLoanClient(
+          tx,
+          {
+            linked_lead_id: row.id,
+            customer_name: body.customer_name || body.client_name || body.business_name || row.customer_name,
+            customer_phone: body.customer_phone || body.client_phone || row.phone_e164,
+            customer_email: body.customer_email || body.client_email || row.email,
+            loan_type: body.loan_type || body.dsa_loan_type || 'home_loan',
+            requested_amount: body.requested_amount ?? body.dsa_requested_amount ?? body.final_amount ?? row.expected_budget_amount,
+            dsa_commission_pct: body.dsa_commission_pct ?? 1.5,
+            dsa_commission_amount: body.dsa_commission_amount ?? null,
+            bank_nbfc_partner: body.bank_nbfc_partner || body.dsa_bank_nbfc_partner || null,
+            employment_type: body.employment_type || body.dsa_employment_type || null,
+            monthly_income: body.monthly_income ?? body.dsa_monthly_income ?? null,
+            city_location: body.city_location || body.dsa_city_location || null,
+            requirements_notes: body.requirements_notes || body.dsa_requirements_notes || body.total_requirements || row.requirements_summary || 'Sales confirmed DSA loan lead',
+            required_docs_summary: body.required_docs_summary || body.dsa_required_docs_summary || 'PAN, Aadhaar, 6-Mo Bank Statement, ITR',
+          },
+          req.user,
+          req
+        )
+      );
+      const syncResult = await pushConfirmedClientToDsaApp(saved);
+      const dsaAppUrl = getDsaAppUrl();
+      return res.json({
+        ok: true,
+        case: saved,
+        dsa_app_url: dsaAppUrl,
+        dsa_sync: syncResult,
+        message: syncResult.pushed
+          ? `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & pushed live to Zippy DSA Software App -> Loan Confirm Clients.`
+          : `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & queued for Zippy DSA Software App -> Loan Confirm Clients.`,
+      });
     }
 
     const result = await finalizeSalesLead(Number(req.params.id), req.user, body);
@@ -357,6 +396,33 @@ router.post('/confirm-clients', async (req, res, next) => {
         return denyTrackError(res, 'You can only confirm clients for your assigned sales project role.');
       }
       body.service_track = requestedTrack;
+    }
+    if (body.service_track === DSA_LOAN_TRACK) {
+      const saved = await withTransaction(async (tx) =>
+        confirmOrSaveDsaLoanClient(
+          tx,
+          {
+            ...body,
+            customer_name: body.customer_name || body.client_name || body.business_name,
+            customer_phone: body.customer_phone || body.client_phone,
+            customer_email: body.customer_email || body.client_email,
+            requested_amount: body.requested_amount ?? body.confirmed_amount,
+            requirements_notes: body.requirements_notes || body.total_requirements,
+          },
+          req.user,
+          req
+        )
+      );
+      const syncResult = await pushConfirmedClientToDsaApp(saved);
+      return res.status(201).json({
+        ok: true,
+        case: saved,
+        dsa_app_url: getDsaAppUrl(),
+        dsa_sync: syncResult,
+        message: syncResult.pushed
+          ? `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & pushed live to Zippy DSA Software App -> Loan Confirm Clients.`
+          : `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & queued for Zippy DSA Software App -> Loan Confirm Clients.`,
+      });
     }
     const result = await confirmDirectClient(req.user, body);
     res.status(201).json(result);

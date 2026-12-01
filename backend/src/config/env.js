@@ -33,5 +33,5 @@ export const env = {
   },
   zippyPublicApiKey: process.env.ZIPPY_PUBLIC_API_KEY || '',
   dsaAppUrl: (process.env.DSA_APP_URL || 'https://reasoned-peachpuff-dog-80.hostingersite.com').replace(/\/+$/, ''),
-  dsaSyncKey: process.env.DSA_SYNC_KEY || process.env.APP_ENCRYPTION_KEY || 'zippy-dsa-sync-secret-2026',
+  dsaSyncKey: process.env.DSA_SYNC_KEY || process.env.ZIPPY_SYNC_KEY || (process.env.NODE_ENV === 'test' ? process.env.APP_ENCRYPTION_KEY : '') || 'zippy-dsa-sync-secret-2026',
 };

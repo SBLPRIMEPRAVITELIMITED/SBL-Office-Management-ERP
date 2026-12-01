@@ -2207,6 +2207,37 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(devDash.status, 200);
     assert.ok(!devDash.json.projects.some((p) => p.client_name === 'Ramesh Chowdary'));
 
+    // 7. Standard /sales/leads/:id/finalize for a dsa_loan lead also routes straight to Zippy DSA Software (zero dev leak)
+    const finDsaLeadRes = await req('/api/v1/marketing/leads', {
+      method: 'POST',
+      cookie: mktCookie,
+      body: {
+        customer_name: 'Karthik Personal Loan Buyer',
+        phone: '+919876500112',
+        campaign_id: campRes.json.campaign.id,
+        service_track: 'dsa_loan',
+        expected_budget_amount: 800000,
+        requirements_summary: 'Personal loan 8L urgent',
+      },
+    });
+    assert.equal(finDsaLeadRes.status, 201);
+    const finRes = await req(`/api/v1/sales/leads/${finDsaLeadRes.json.lead.id}/finalize`, {
+      method: 'POST',
+      cookie: salesExecCookie,
+      body: {
+        final_amount: 800000,
+        final_sales_status: 'project_won',
+        service_track: 'dsa_loan',
+        loan_type: 'personal_loan',
+        dsa_commission_pct: 1.5,
+        total_requirements: 'Salaried 8L personal loan with 3-mo payslips',
+      },
+    });
+    assert.equal(finRes.status, 200);
+    assert.equal(finRes.json.dsa_sync.pushed, true);
+    assert.equal(pushedWebhooks.length, 2);
+    assert.equal(pushedWebhooks[1].body.source_case_code, finRes.json.case.case_code);
+
     setDsaAppUrlOverride(null);
     setDsaSyncFetchOverride(null);
   });
