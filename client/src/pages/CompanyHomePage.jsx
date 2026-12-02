@@ -6,6 +6,88 @@ import { COMPANY_MODULES } from '../config/zippyModules.js';
 import { ALL_TRACK_META, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
+function HomeModuleCard({
+  colCls,
+  to,
+  onMouseEnter,
+  borderCls = 'border-2',
+  borderStyle,
+  iconCls,
+  iconBgCls = '',
+  iconStyle,
+  badge,
+  badgeCls = '',
+  badgeStyle,
+  title,
+  desc,
+  metrics = [],
+  cta,
+  ctaCls = '',
+  ctaStyle,
+  footerBadges,
+}) {
+  const metricColCls = metrics.length === 2 ? 'col-6' : metrics.length === 3 ? 'col-4' : 'col-3';
+  return (
+    <div className={colCls}>
+      <Link to={to} onMouseEnter={onMouseEnter} className="text-decoration-none text-body">
+        <div
+          className={`zippy-module-box zippy-home-box bg-body p-3 h-100 position-relative d-flex flex-column justify-content-between ${borderCls}`}
+          style={borderStyle}
+        >
+          <div>
+            <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <div
+                className={`rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 ${iconBgCls}`}
+                style={{ width: '38px', height: '38px', ...iconStyle }}
+              >
+                <i className={`bi ${iconCls} fs-6`} />
+              </div>
+              <span className={`badge ${badgeCls}`} style={{ fontSize: '0.68rem', ...badgeStyle }}>
+                {badge}
+              </span>
+            </div>
+            <h6 className="fw-bold mb-1" style={{ fontSize: '0.94rem' }}>{title}</h6>
+            <p className="text-secondary mb-2 zippy-home-desc">{desc}</p>
+            {metrics.length > 0 && (
+              <div className="row g-1 text-center mb-2">
+                {metrics.map((m) => (
+                  <div className={metricColCls} key={m.label}>
+                    <div className="py-1 px-1 rounded-2 bg-body-tertiary">
+                      <div
+                        className={`fw-bold ${m.cls || ''}`}
+                        style={{ fontSize: m.small ? '0.78rem' : '0.92rem', ...m.style }}
+                      >
+                        {m.value}
+                      </div>
+                      <div
+                        className="text-secondary text-truncate"
+                        style={{ fontSize: '0.63rem' }}
+                        title={m.label}
+                      >
+                        {m.label}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="d-flex justify-content-between align-items-center pt-2 border-top gap-1">
+            <span className={`fw-semibold ${ctaCls}`} style={{ fontSize: '0.76rem', ...ctaStyle }}>
+              {cta} <i className="bi bi-arrow-right" />
+            </span>
+            {footerBadges && (
+              <div className="d-flex flex-wrap justify-content-end gap-1" style={{ fontSize: '0.68rem' }}>
+                {footerBadges}
+              </div>
+            )}
+          </div>
+        </div>
+      </Link>
+    </div>
+  );
+}
+
 export default function CompanyHomePage() {
   const { user, hasAnyRole } = useAuth();
   const defaultSummary = {
@@ -179,579 +261,325 @@ export default function CompanyHomePage() {
     (canAccessAccountant ? 1 : 0) +
     (canAccessCeo ? 1 : 0) +
     enabledExtraModules.length;
-  const colCls = visibleMainCount === 1 ? 'col-lg-8' : (visibleMainCount === 2 || visibleMainCount === 4) ? 'col-lg-6' : 'col-lg-4';
+  const colCls =
+    visibleMainCount === 1
+      ? 'col-12 col-md-8 col-lg-5'
+      : visibleMainCount === 2
+        ? 'col-12 col-sm-6 col-lg-5'
+        : visibleMainCount === 3
+          ? 'col-12 col-sm-6 col-lg-4'
+          : 'col-12 col-sm-6 col-lg-4 col-xl-3';
 
   return (
     <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
-      <div className="container py-4">
-        <div className="row g-4">
-          {/* Module 1: Separate Digital Marketing & Ad Leads Dashboard */}
+      <div className="container py-3">
+        <div className="row g-3">
           {canAccessMarketing && (
-            <div className={colCls}>
-              <Link to="/marketing" className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-primary border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-megaphone-fill fs-3" />
-                    </div>
-                    <span className="badge bg-primary-subtle text-primary fs-6">Marketing &amp; Ad Leads</span>
-                  </div>
-                  <h4 className="fw-bold mb-2">Digital Marketing &amp; Ad Leads</h4>
-                  <p className="text-secondary mb-3">
-                    Run FB, Instagram, Google Ads, WhatsApp &amp; Web campaigns — IT/Startup leads route to Sales; DSA campaign leads sync straight to Zippy DSA Leads Portal.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{mktStats.campaigns || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Campaigns</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5">{mktStats.total_ad_leads || summary.today_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ad Leads</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{mktStats.web_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Role</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{(mktStats.app_leads || 0) + (mktStats.ai_agent_leads || 0)}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>App / AI</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-primary fw-semibold">
-                      Open Digital Marketing &amp; Leads <i className="bi bi-arrow-right" />
-                    </span>
-                    <span className="badge bg-danger-subtle text-danger">
-                      {mktStats.dsa_loan_leads || 0} DSA Leads
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to="/marketing"
+              borderCls="border-primary border-2"
+              iconCls="bi-megaphone-fill"
+              iconBgCls="bg-primary text-white"
+              badge="Marketing & Ad Leads"
+              badgeCls="bg-primary-subtle text-primary"
+              title="Digital Marketing & Ad Leads"
+              desc="Run FB, Instagram, Google Ads, WhatsApp & Web campaigns — IT/Startup leads route to Sales; DSA campaign leads sync straight to Zippy DSA Leads Portal."
+              metrics={[
+                { label: 'Campaigns', value: mktStats.campaigns || 0, cls: 'text-primary' },
+                { label: 'Ad Leads', value: mktStats.total_ad_leads || summary.today_leads || 0 },
+                { label: 'Web Role', value: mktStats.web_leads || 0, cls: 'text-info' },
+                { label: 'App / AI', value: (mktStats.app_leads || 0) + (mktStats.ai_agent_leads || 0), cls: 'text-success' },
+              ]}
+              cta="Open Digital Marketing & Leads"
+              ctaCls="text-primary"
+              footerBadges={
+                <span className="badge bg-danger-subtle text-danger">
+                  {mktStats.dsa_loan_leads || 0} DSA Leads
+                </span>
+              }
+            />
           )}
 
-          {/* Module 2: Separate Sales Role Dashboard */}
           {canAccessSalesRole && (
-            <div className={colCls}>
-              <Link to={salesHomePath} className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-secondary border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-dark text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-briefcase-fill fs-3" />
-                    </div>
-                    <span className="badge bg-dark-subtle text-dark fs-6">
-                      {singleSalesMeta ? `${singleSalesMeta.shortLabel} Sales` : 'Sales Role'}
-                    </span>
-                  </div>
-                  <h4 className="fw-bold mb-2">
-                    {singleSalesMeta ? `${singleSalesMeta.shortLabel} Sales Dashboard` : 'Sales Dashboard & Confirm Clients'}
-                  </h4>
-                  <p className="text-secondary mb-3">
-                    {singleSalesMeta
-                      ? `Dedicated Sales workspace showing only ${singleSalesMeta.shortLabel} customer leads, requirements & client confirmations.`
-                      : 'Receives Marketing Ad Leads sorted by Project Role — manage 10-Min calls, confirm requirements, Price & Maintenance.'}
-                  </p>
-                  {singleSalesMeta ? (
-                    <div className="row g-2 text-center mb-3">
-                      <div className="col-6">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className={`fw-bold fs-5 text-${singleSalesMeta.color}`}>{salesStats.pipeline_leads || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>{singleSalesMeta.shortLabel} Leads</div>
-                        </div>
-                      </div>
-                      <div className="col-6">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-success">{summary.confirmed_clients ?? 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Confirmed Clients</div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="row g-2 text-center mb-3">
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5">{salesStats.pipeline_leads || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Sales Leads</div>
-                        </div>
-                      </div>
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-primary">{salesStats.web_leads || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Leads</div>
-                        </div>
-                      </div>
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-success">{salesStats.app_leads || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Leads</div>
-                        </div>
-                      </div>
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-info">{salesStats.ai_agent_leads || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
-                        </div>
-                      </div>
-                    </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to={salesHomePath}
+              borderCls="border-secondary border-2"
+              iconCls="bi-briefcase-fill"
+              iconBgCls="bg-dark text-white"
+              badge={singleSalesMeta ? `${singleSalesMeta.shortLabel} Sales` : 'Sales Role'}
+              badgeCls="bg-dark-subtle text-dark"
+              title={singleSalesMeta ? `${singleSalesMeta.shortLabel} Sales Dashboard` : 'Sales Dashboard & Confirm Clients'}
+              desc={
+                singleSalesMeta
+                  ? `Dedicated Sales workspace showing only ${singleSalesMeta.shortLabel} customer leads, requirements & client confirmations.`
+                  : 'Receives Marketing Ad Leads sorted by Project Role — manage 10-Min calls, confirm requirements, Price & Maintenance.'
+              }
+              metrics={
+                singleSalesMeta
+                  ? [
+                      { label: `${singleSalesMeta.shortLabel} Leads`, value: salesStats.pipeline_leads || 0, cls: `text-${singleSalesMeta.color}` },
+                      { label: 'Confirmed Clients', value: summary.confirmed_clients ?? 0, cls: 'text-success' },
+                    ]
+                  : [
+                      { label: 'Sales Leads', value: salesStats.pipeline_leads || 0 },
+                      { label: 'Web Leads', value: salesStats.web_leads || 0, cls: 'text-primary' },
+                      { label: 'App Leads', value: salesStats.app_leads || 0, cls: 'text-success' },
+                      { label: 'AI Agent', value: salesStats.ai_agent_leads || 0, cls: 'text-info' },
+                    ]
+              }
+              cta="Open Sales Role"
+              ctaCls="text-body"
+              footerBadges={
+                <>
+                  {summary.overdue_calls > 0 && (
+                    <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
                   )}
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-body fw-semibold">
-                      Open Sales Role <i className="bi bi-arrow-right" />
-                    </span>
-                    <div className="d-flex flex-wrap gap-1">
-                      {summary.overdue_calls > 0 && (
-                        <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
-                      )}
-                      <span className="badge bg-success-subtle text-success">{summary.confirmed_clients ?? 0} Confirmed</span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            </div>
+                  <span className="badge bg-success-subtle text-success">{summary.confirmed_clients ?? 0} Confirmed</span>
+                </>
+              }
+            />
           )}
 
-          {/* Module 2: Developers Dashboard (3 Developer Roles) */}
           {canAccessItDevelopers && (
-            <div className={colCls}>
-              <Link to={developerPath} className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-info border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-info text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className={`bi ${singleTrackMeta ? singleTrackMeta.icon : 'bi-code-square'} fs-3`} />
-                    </div>
-                    <span className="badge bg-info-subtle text-info fs-6">
-                      {singleTrackMeta ? singleTrackMeta.label : '4 Tracks · Clients Success'}
-                    </span>
-                  </div>
-                  <h4 className="fw-bold mb-2">
-                    {singleTrackMeta ? `${singleTrackMeta.label} Dashboard` : 'Developers Dashboard'}
-                  </h4>
-                  <p className="text-secondary mb-3">
-                    {singleTrackMeta
-                      ? `${singleTrackMeta.subtitle} — review confirmed client requirements, start project, submit completed work & manage maintenance.`
-                      : 'Main Confirmed Clients workspace for Web Developer, App Developer, AI Agent Automation & Startup Products — start projects & submit completed work.'}
-                  </p>
-                  {singleTrackMeta ? (
-                    <div className="row g-2 text-center mb-3">
-                      <div className="col-6">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-info">
-                            {singleTrackMeta.key === 'web_developer'
-                              ? itStats.web || 0
-                              : singleTrackMeta.key === 'app_developer'
-                                ? itStats.app || 0
-                                : itStats.ai_agent || 0}
-                          </div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>My Track Projects</div>
-                        </div>
-                      </div>
-                      <div className="col-6">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-warning">{itStats.open_maintenance || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Open Tickets</div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="row g-2 text-center mb-3">
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-info">{itStats.confirmed_pending_start || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ready Start</div>
-                        </div>
-                      </div>
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-primary">{itStats.web || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>Web Dev</div>
-                        </div>
-                      </div>
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-success">{itStats.app || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>App Dev</div>
-                        </div>
-                      </div>
-                      <div className="col-3">
-                        <div className="p-2 rounded-3 bg-body-tertiary">
-                          <div className="fw-bold fs-5 text-warning">{itStats.ai_agent || 0}</div>
-                          <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agent</div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-info fw-semibold">
-                      Open {singleTrackMeta ? singleTrackMeta.shortLabel : 'Developers'} Dashboard <i className="bi bi-arrow-right" />
-                    </span>
-                    <div className="d-flex flex-wrap gap-2">
-                      {itStats.open_maintenance > 0 && !singleTrackMeta && (
-                        <span className="badge bg-warning text-dark">{itStats.open_maintenance} Tickets</span>
-                      )}
-                      {!singleTrackMeta && (
-                        <span className="badge bg-danger-subtle text-danger">{itStats.startup_product || 0} Startup Apps</span>
-                      )}
-                      {!singleTrackMeta && (
-                        <span className="badge bg-body-secondary text-body">{itStats.total || 0} Confirmed</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            </div>
-          )}
-
-          {/* Module 3: Dedicated Manager Dashboard (Separate Box & Role) */}
-          {canAccessManager && (
-            <div className={colCls}>
-              <Link to="/manager" className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-success border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-success text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-cash-coin fs-3" />
-                    </div>
-                    <span className="badge bg-success-subtle text-success fs-6">Deal Closure · A-to-Z</span>
-                  </div>
-                  <h4 className="fw-bold mb-2">Manager Dashboard</h4>
-                  <p className="text-secondary mb-3">
-                    Automatically receives completed client projects submitted by Web, App &amp; AI Agent developers — verify delivery &amp; close deal money.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{summary.submitted_pending_closure || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Ready Close</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{summary.submitted_total || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Submitted</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{summary.closed_deals_count || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Deals Closed</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{itStats.in_development || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>In Dev</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-success fw-semibold">
-                      Open Manager Dashboard <i className="bi bi-arrow-right" />
-                    </span>
-                    {(summary.submitted_pending_closure || 0) > 0 && (
-                      <span className="badge bg-success">{summary.submitted_pending_closure} Dev Submitted</span>
+            <HomeModuleCard
+              colCls={colCls}
+              to={developerPath}
+              borderCls="border-info border-2"
+              iconCls={singleTrackMeta ? singleTrackMeta.icon : 'bi-code-square'}
+              iconBgCls="bg-info text-white"
+              badge={singleTrackMeta ? singleTrackMeta.label : '4 Tracks · Clients Success'}
+              badgeCls="bg-info-subtle text-info"
+              title={singleTrackMeta ? `${singleTrackMeta.label} Dashboard` : 'Developers Dashboard'}
+              desc={
+                singleTrackMeta
+                  ? `${singleTrackMeta.subtitle} — review confirmed client requirements, start project, submit completed work & manage maintenance.`
+                  : 'Main Confirmed Clients workspace for Web Developer, App Developer, AI Agent Automation & Startup Products — start projects & submit completed work.'
+              }
+              metrics={
+                singleTrackMeta
+                  ? [
+                      {
+                        label: 'My Track Projects',
+                        value:
+                          singleTrackMeta.key === 'web_developer'
+                            ? itStats.web || 0
+                            : singleTrackMeta.key === 'app_developer'
+                              ? itStats.app || 0
+                              : itStats.ai_agent || 0,
+                        cls: 'text-info',
+                      },
+                      { label: 'Open Tickets', value: itStats.open_maintenance || 0, cls: 'text-warning' },
+                    ]
+                  : [
+                      { label: 'Ready Start', value: itStats.confirmed_pending_start || 0, cls: 'text-info' },
+                      { label: 'Web Dev', value: itStats.web || 0, cls: 'text-primary' },
+                      { label: 'App Dev', value: itStats.app || 0, cls: 'text-success' },
+                      { label: 'AI Agent', value: itStats.ai_agent || 0, cls: 'text-warning' },
+                    ]
+              }
+              cta={`Open ${singleTrackMeta ? singleTrackMeta.shortLabel : 'Developers'} Dashboard`}
+              ctaCls="text-info"
+              footerBadges={
+                !singleTrackMeta && (
+                  <>
+                    {itStats.open_maintenance > 0 && (
+                      <span className="badge bg-warning text-dark">{itStats.open_maintenance} Tickets</span>
                     )}
-                  </div>
-                </div>
-              </Link>
-            </div>
+                    <span className="badge bg-danger-subtle text-danger">{itStats.startup_product || 0} Startup Apps</span>
+                    <span className="badge bg-body-secondary text-body">{itStats.total || 0} Confirmed</span>
+                  </>
+                )
+              }
+            />
           )}
 
-          {/* Module 4: Separate Existing Clients & Maintenance Dashboard */}
+          {canAccessManager && (
+            <HomeModuleCard
+              colCls={colCls}
+              to="/manager"
+              borderCls="border-success border-2"
+              iconCls="bi-cash-coin"
+              iconBgCls="bg-success text-white"
+              badge="Deal Closure · A-to-Z"
+              badgeCls="bg-success-subtle text-success"
+              title="Manager Dashboard"
+              desc="Automatically receives completed client projects submitted by Web, App & AI Agent developers — verify delivery & close deal money."
+              metrics={[
+                { label: 'Ready Close', value: summary.submitted_pending_closure || 0, cls: 'text-warning' },
+                { label: 'Submitted', value: summary.submitted_total || 0, cls: 'text-primary' },
+                { label: 'Deals Closed', value: summary.closed_deals_count || 0, cls: 'text-success' },
+                { label: 'In Dev', value: itStats.in_development || 0, cls: 'text-info' },
+              ]}
+              cta="Open Manager Dashboard"
+              ctaCls="text-success"
+              footerBadges={
+                (summary.submitted_pending_closure || 0) > 0 && (
+                  <span className="badge bg-success">{summary.submitted_pending_closure} Dev Submitted</span>
+                )
+              }
+            />
+          )}
+
           {canAccessExistingClients && (
-            <div className={colCls}>
-              <Link to={existingClientsPath} className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-warning border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-warning text-dark d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-shield-check fs-3" />
-                    </div>
-                    <span className="badge bg-warning-subtle text-warning fs-6">AMC &amp; Maintenance</span>
-                  </div>
-                  <h4 className="fw-bold mb-2">Existing Clients &amp; Maintenance</h4>
-                  <p className="text-secondary mb-3">
-                    Track completed Websites, Mobile Apps, AI Agent Automations &amp; Startup Products with AMC end dates, renewal status &amp; client search.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{existingStats.websites || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Websites</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{existingStats.apps || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Apps</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-info">{existingStats.ai_agents || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>AI Agents</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{existingStats.active_maintenance || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Active AMC</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-warning fw-semibold">
-                      Open Existing Clients <i className="bi bi-arrow-right" />
-                    </span>
-                    <div className="d-flex flex-wrap gap-2">
-                      {(existingStats.expiring_soon || 0) > 0 && (
-                        <span className="badge bg-warning text-dark">{existingStats.expiring_soon} Expiring &lt;30d</span>
-                      )}
-                      <span className="badge bg-danger-subtle text-danger">{existingStats.startup_products || 0} Startup Apps</span>
-                      <span className="badge bg-body-secondary text-body">{existingStats.total || 0} Total</span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to={existingClientsPath}
+              borderCls="border-warning border-2"
+              iconCls="bi-shield-check"
+              iconBgCls="bg-warning text-dark"
+              badge="AMC & Maintenance"
+              badgeCls="bg-warning-subtle text-warning"
+              title="Existing Clients & Maintenance"
+              desc="Track completed Websites, Mobile Apps, AI Agent Automations & Startup Products with AMC end dates, renewal status & client search."
+              metrics={[
+                { label: 'Websites', value: existingStats.websites || 0, cls: 'text-primary' },
+                { label: 'Apps', value: existingStats.apps || 0, cls: 'text-success' },
+                { label: 'AI Agents', value: existingStats.ai_agents || 0, cls: 'text-info' },
+                { label: 'Active AMC', value: existingStats.active_maintenance || 0, cls: 'text-warning' },
+              ]}
+              cta="Open Existing Clients"
+              ctaCls="text-warning"
+              footerBadges={
+                <>
+                  {(existingStats.expiring_soon || 0) > 0 && (
+                    <span className="badge bg-warning text-dark">{existingStats.expiring_soon} Expiring &lt;30d</span>
+                  )}
+                  <span className="badge bg-danger-subtle text-danger">{existingStats.startup_products || 0} Startup Apps</span>
+                  <span className="badge bg-body-secondary text-body">{existingStats.total || 0} Total</span>
+                </>
+              }
+            />
           )}
 
-          {/* Module 5: IT Software Startup Ideas & Business Products */}
           {canAccessStartupProducts && (
-            <div className={colCls}>
-              <Link
-                to="/startup-products"
-                onMouseEnter={() => prefetchApi('/startup-products/dashboard')}
-                className="text-decoration-none text-body"
-              >
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-2" style={{ borderColor: '#6f42c1' }}>
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px', backgroundColor: '#6f42c1' }}
-                    >
-                      <i className="bi bi-rocket-takeoff-fill fs-3" />
-                    </div>
-                    <span className="badge fs-6 text-white" style={{ backgroundColor: '#6f42c1' }}>
-                      Own Sites, Apps &amp; Ideas
-                    </span>
-                  </div>
-                  <h4 className="fw-bold mb-2">IT Software Startup Ideas &amp; Products</h4>
-                  <p className="text-secondary mb-3">
-                    Manage our own company websites, IT startup ideas &amp; business apps for ourselves, promote via Digital Marketing &amp; sell licenses.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5" style={{ color: '#6f42c1' }}>{spStats.total || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Products</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{spStats.building || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Building</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{spStats.selling || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Selling</div>
-                      </div>
-                    </div>
-                    <div className="col-3">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{spStats.product_leads || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Leads</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="fw-semibold" style={{ color: '#6f42c1' }}>
-                      Open Startup Ideas &amp; Products <i className="bi bi-arrow-right" />
-                    </span>
-                    <div className="d-flex gap-2">
-                      {(spStats.product_leads || 0) > 0 && (
-                        <span className="badge bg-info-subtle text-info">{spStats.product_leads} Buyer Leads</span>
-                      )}
-                      <span className="badge bg-body-secondary text-body">{spStats.sales_count || 0} Sold</span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to="/startup-products"
+              onMouseEnter={() => prefetchApi('/startup-products/dashboard')}
+              borderCls="border-2"
+              borderStyle={{ borderColor: '#6f42c1' }}
+              iconCls="bi-rocket-takeoff-fill"
+              iconBgCls="text-white"
+              iconStyle={{ backgroundColor: '#6f42c1' }}
+              badge="Own Sites, Apps & Ideas"
+              badgeCls="text-white"
+              badgeStyle={{ backgroundColor: '#6f42c1' }}
+              title="IT Software Startup Ideas & Products"
+              desc="Manage our own company websites, IT startup ideas & business apps for ourselves, promote via Digital Marketing & sell licenses."
+              metrics={[
+                { label: 'Products', value: spStats.total || 0, style: { color: '#6f42c1' } },
+                { label: 'Building', value: spStats.building || 0, cls: 'text-warning' },
+                { label: 'Selling', value: spStats.selling || 0, cls: 'text-primary' },
+                { label: 'Leads', value: spStats.product_leads || 0, cls: 'text-success' },
+              ]}
+              cta="Open Startup Ideas & Products"
+              ctaStyle={{ color: '#6f42c1' }}
+              footerBadges={
+                <>
+                  {(spStats.product_leads || 0) > 0 && (
+                    <span className="badge bg-info-subtle text-info">{spStats.product_leads} Buyer Leads</span>
+                  )}
+                  <span className="badge bg-body-secondary text-body">{spStats.sales_count || 0} Sold</span>
+                </>
+              }
+            />
           )}
 
-          {/* Module 6: Dedicated Accountant Dashboard (Only Accountant & CEO) */}
           {canAccessAccountant && (
-            <div className={colCls}>
-              <Link to="/accountant" className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-danger border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-danger text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-calculator-fill fs-3" />
-                    </div>
-                    <span className="badge bg-danger-subtle text-danger fs-6">Accountant</span>
-                  </div>
-                  <h4 className="fw-bold mb-2">Accountant Dashboard</h4>
-                  <p className="text-secondary mb-3">
-                    Confidential accounts workspace — all deal amounts, office salaries, rent, expenses &amp; profit balances are visible inside Accountant Dashboard only.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-4">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-body">{summary.closed_deals_count || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Closed Deals</div>
-                      </div>
-                    </div>
-                    <div className="col-4">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-primary">{spStats.sales_count || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Product Sales</div>
-                      </div>
-                    </div>
-                    <div className="col-4">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold small text-danger py-1"><i className="bi bi-lock-fill me-1" />Private</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Money Totals</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-danger fw-semibold">
-                      Open Accountant Dashboard <i className="bi bi-arrow-right" />
-                    </span>
-                    <span className="badge bg-danger-subtle text-danger">Accountant Only</span>
-                  </div>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to="/accountant"
+              borderCls="border-danger border-2"
+              iconCls="bi-calculator-fill"
+              iconBgCls="bg-danger text-white"
+              badge="Accountant"
+              badgeCls="bg-danger-subtle text-danger"
+              title="Accountant Dashboard"
+              desc="Confidential accounts workspace — all deal amounts, office salaries, rent, expenses & profit balances are visible inside Accountant Dashboard only."
+              metrics={[
+                { label: 'Closed Deals', value: summary.closed_deals_count || 0, cls: 'text-body' },
+                { label: 'Product Sales', value: spStats.sales_count || 0, cls: 'text-primary' },
+                {
+                  label: 'Money Totals',
+                  value: (
+                    <>
+                      <i className="bi bi-lock-fill me-1" />
+                      Private
+                    </>
+                  ),
+                  cls: 'text-danger',
+                  small: true,
+                },
+              ]}
+              cta="Open Accountant Dashboard"
+              ctaCls="text-danger"
+              footerBadges={<span className="badge bg-danger-subtle text-danger">Accountant Only</span>}
+            />
           )}
 
-          {/* Module 5B: Startup Product Clients Maintenance (Separate Portal for Product Buyers) */}
           {canAccessStartupClientMaint && (
-            <div className={colCls}>
-              <Link
-                to="/startup-product-maintenance"
-                onMouseEnter={() => prefetchApi('/startup-client-maintenance/dashboard')}
-                className="text-decoration-none text-body"
-              >
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-danger border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-danger text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-tools fs-3" />
-                    </div>
-                    <span className="badge bg-danger-subtle text-danger fs-6">Product Buyers Support</span>
-                  </div>
-                  <h4 className="fw-bold mb-2">Startup Product Clients Maintenance</h4>
-                  <p className="text-secondary mb-3">
-                    Separate maintenance portal for confirmed Zippy Startup Product buyers — view every product customer &amp; resolve site issues directly.
-                  </p>
-                  <div className="row g-2 text-center mb-3">
-                    <div className="col-4">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-danger">{spMaintStats.total_customers || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Customers</div>
-                      </div>
-                    </div>
-                    <div className="col-4">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-success">{spMaintStats.active_support || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Active Support</div>
-                      </div>
-                    </div>
-                    <div className="col-4">
-                      <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold fs-5 text-warning">{spMaintStats.open_tickets || 0}</div>
-                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Open Issues</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-danger fw-semibold">
-                      Open Product Clients Maint. <i className="bi bi-arrow-right" />
-                    </span>
-                    <span className="badge bg-body-secondary text-body">{spStats.ceo_approved || 0} Own Co. Approved</span>
-                  </div>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to="/startup-product-maintenance"
+              onMouseEnter={() => prefetchApi('/startup-client-maintenance/dashboard')}
+              borderCls="border-danger border-2"
+              iconCls="bi-tools"
+              iconBgCls="bg-danger text-white"
+              badge="Product Buyers Support"
+              badgeCls="bg-danger-subtle text-danger"
+              title="Startup Product Clients Maintenance"
+              desc="Separate maintenance portal for confirmed Zippy Startup Product buyers — view every product customer & resolve site issues directly."
+              metrics={[
+                { label: 'Customers', value: spMaintStats.total_customers || 0, cls: 'text-danger' },
+                { label: 'Active Support', value: spMaintStats.active_support || 0, cls: 'text-success' },
+                { label: 'Open Issues', value: spMaintStats.open_tickets || 0, cls: 'text-warning' },
+              ]}
+              cta="Open Product Clients Maint."
+              ctaCls="text-danger"
+              footerBadges={
+                <span className="badge bg-body-secondary text-body">{spStats.ceo_approved || 0} Own Co. Approved</span>
+              }
+            />
           )}
 
-          {/* Module 7: CEO Command Center */}
           {canAccessCeo && (
-            <div className={colCls}>
-              <Link
-                to="/ceo"
-                onMouseEnter={() => prefetchApi('/ceo/dashboard')}
-                className="text-decoration-none text-body"
-              >
-                <div className="zippy-module-box bg-body p-4 h-100 position-relative border-dark border-2">
-                  <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div
-                      className="rounded-4 bg-dark text-white d-flex align-items-center justify-content-center"
-                      style={{ width: '56px', height: '56px' }}
-                    >
-                      <i className="bi bi-speedometer2 fs-3" />
-                    </div>
-                    <span className="badge bg-dark-subtle text-dark fs-6">Executive Admin</span>
-                  </div>
-                  <h4 className="fw-bold mb-2">CEO Command Center</h4>
-                  <p className="text-secondary mb-3">
-                    Executive overview, employees &amp; role permissions, business divisions, and system audit logs.
-                  </p>
-                  <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                    <span className="text-body fw-semibold">
-                      Open CEO Command Center <i className="bi bi-arrow-right" />
-                    </span>
-                    <span className="badge bg-body-secondary text-body">{summary.closed_deals_count || 0} Closed Deals</span>
-                  </div>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              colCls={colCls}
+              to="/ceo"
+              onMouseEnter={() => prefetchApi('/ceo/dashboard')}
+              borderCls="border-dark border-2"
+              iconCls="bi-speedometer2"
+              iconBgCls="bg-dark text-white"
+              badge="Executive Admin"
+              badgeCls="bg-dark-subtle text-dark"
+              title="CEO Command Center"
+              desc="Executive overview, employees & role permissions, business divisions, and system audit logs."
+              metrics={[]}
+              cta="Open CEO Command Center"
+              ctaCls="text-body"
+              footerBadges={
+                <span className="badge bg-body-secondary text-body">{summary.closed_deals_count || 0} Closed Deals</span>
+              }
+            />
           )}
 
-          {/* Any future enabled modules */}
           {enabledExtraModules.map((mod) => (
-            <div className={colCls} key={mod.key}>
-              <Link to={mod.path} className="text-decoration-none text-body">
-                <div className="zippy-module-box bg-body p-4 h-100">
-                  <div className="d-flex align-items-center gap-3 mb-2">
-                    <i className={`bi ${mod.icon} fs-3 text-primary`} />
-                    <h4 className="fw-bold mb-0">{mod.title}</h4>
-                  </div>
-                  <p className="text-secondary mb-3">{mod.description}</p>
-                  <span className={`badge ${mod.badgeClass}`}>{mod.badge}</span>
-                </div>
-              </Link>
-            </div>
+            <HomeModuleCard
+              key={mod.key}
+              colCls={colCls}
+              to={mod.path}
+              borderCls="border-1"
+              iconCls={mod.icon}
+              iconBgCls="bg-primary text-white"
+              badge={mod.badge}
+              badgeCls={mod.badgeClass}
+              title={mod.title}
+              desc={mod.description}
+              cta={`Open ${mod.title}`}
+              ctaCls="text-primary"
+            />
           ))}
         </div>
       </div>
