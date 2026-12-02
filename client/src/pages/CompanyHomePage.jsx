@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiFetch, formatInr, getCachedApi, prefetchApi } from '../api/client.js';
+import { apiFetch, getCachedApi, prefetchApi } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { COMPANY_MODULES } from '../config/zippyModules.js';
 import { ALL_TRACK_META, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
@@ -141,7 +141,6 @@ export default function CompanyHomePage() {
       ? '/sales'
       : '/telecaller';
 
-  const acctStats = summary.accountant || { client_revenue: 0, office_expenses: 0, net_remaining: 0 };
   const spStats = summary.startup_products || {
     total: 0,
     ideas: 0,
@@ -149,7 +148,6 @@ export default function CompanyHomePage() {
     selling: 0,
     product_leads: 0,
     sales_count: 0,
-    revenue: 0,
     zippy_internal_total: 0,
     ceo_approved: 0,
     maintenance_checking: 0,
@@ -584,8 +582,8 @@ export default function CompanyHomePage() {
                     </div>
                     <div className="col-3">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold small text-success">{formatInr(spStats.revenue || 0)}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Sales Rev</div>
+                        <div className="fw-bold fs-5 text-success">{spStats.product_leads || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.72rem' }}>Leads</div>
                       </div>
                     </div>
                   </div>
@@ -621,25 +619,25 @@ export default function CompanyHomePage() {
                   </div>
                   <h4 className="fw-bold mb-2">Accountant Dashboard</h4>
                   <p className="text-secondary mb-3">
-                    Zippy Office expenses (salaries, workers, office rent), auto-saved Clients Revenue by role &amp; Net Remaining balance.
+                    Confidential accounts workspace — all deal amounts, office salaries, rent, expenses &amp; profit balances are visible inside Accountant Dashboard only.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-4">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold small text-success">{formatInr(acctStats.client_revenue)}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Revenue</div>
+                        <div className="fw-bold fs-5 text-body">{summary.closed_deals_count || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Closed Deals</div>
                       </div>
                     </div>
                     <div className="col-4">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold small text-danger">{formatInr(acctStats.office_expenses)}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Office Spend</div>
+                        <div className="fw-bold fs-5 text-primary">{spStats.sales_count || 0}</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Product Sales</div>
                       </div>
                     </div>
                     <div className="col-4">
                       <div className="p-2 rounded-3 bg-body-tertiary">
-                        <div className="fw-bold small text-primary">{formatInr(acctStats.net_remaining)}</div>
-                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Remaining</div>
+                        <div className="fw-bold small text-danger py-1"><i className="bi bi-lock-fill me-1" />Private</div>
+                        <div className="text-secondary" style={{ fontSize: '.7rem' }}>Money Totals</div>
                       </div>
                     </div>
                   </div>
@@ -647,6 +645,7 @@ export default function CompanyHomePage() {
                     <span className="text-danger fw-semibold">
                       Open Accountant Dashboard <i className="bi bi-arrow-right" />
                     </span>
+                    <span className="badge bg-danger-subtle text-danger">Accountant Only</span>
                   </div>
                 </div>
               </Link>

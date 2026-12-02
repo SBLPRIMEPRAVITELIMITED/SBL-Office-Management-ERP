@@ -211,12 +211,14 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
             startup_product_leads: spCnt,
           };
         })(),
-        accountant: {
-          client_revenue: totalCollectedRev,
-          startup_product_revenue: startupProductRev,
-          office_expenses: totalOfficeExp,
-          net_remaining: totalCollectedRev - totalOfficeExp,
-        },
+        accountant: req.user.hasAnyRole(['accountant', 'finance_employee', 'ceo'])
+          ? {
+              client_revenue: totalCollectedRev,
+              startup_product_revenue: startupProductRev,
+              office_expenses: totalOfficeExp,
+              net_remaining: totalCollectedRev - totalOfficeExp,
+            }
+          : null,
       },
     });
   } catch (err) {
