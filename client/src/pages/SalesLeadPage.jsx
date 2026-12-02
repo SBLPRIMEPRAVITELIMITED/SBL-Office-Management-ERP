@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
 import { ALL_TRACK_META, DELIVERY_BADGE, MARKETING_SALES_TRACK_LIST, TRACK_META, inferTrackFromLead, resolveSalesTrackScope } from '../config/developerTracks.js';
-import { BANK_PARTNERS, EMPLOYMENT_TYPES, LOAN_TYPES } from '../config/dsaLoans.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   MAINTENANCE_PLANS,
@@ -45,16 +44,6 @@ export default function SalesLeadPage() {
     maintenance_renewal_date: '',
     maintenance_notes: '',
     notes: '',
-    dsa_loan_type: 'home_loan',
-    dsa_requested_amount: '',
-    dsa_commission_pct: '1.5',
-    dsa_commission_amount: '',
-    dsa_bank_nbfc_partner: '',
-    dsa_employment_type: 'business_owner',
-    dsa_monthly_income: '',
-    dsa_city_location: '',
-    dsa_requirements_notes: '',
-    dsa_required_docs_summary: 'PAN, Aadhaar, 6-Mo Bank Statement, ITR',
   });
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -107,9 +96,6 @@ export default function SalesLeadPage() {
         maintenance_start_date: formatDateShort(itProj?.maintenance_start_date) === '-' ? '' : formatDateShort(itProj?.maintenance_start_date),
         maintenance_renewal_date: formatDateShort(itProj?.maintenance_renewal_date) === '-' ? '' : formatDateShort(itProj?.maintenance_renewal_date),
         maintenance_notes: itProj?.maintenance_notes || '',
-        dsa_requested_amount: prev.dsa_requested_amount || reqLoanAmt,
-        dsa_commission_amount: prev.dsa_commission_amount || estCommAmt,
-        dsa_requirements_notes: prev.dsa_requirements_notes || combinedReqs,
       }));
     } catch (e2) {
       setErr(e2.message);
@@ -135,8 +121,7 @@ export default function SalesLeadPage() {
 
   const { lead, call_logs: callLogs = [], quotations = [], project, it_project: itProject, developers = [] } = data;
   const isConfirmingClient = form.final_sales_status === 'project_won';
-  const isDsaTrack = form.service_track === 'dsa_loan';
-  const sendToDev = isConfirmingClient && !isDsaTrack && form.service_track && form.service_track !== 'none';
+  const sendToDev = isConfirmingClient && form.service_track && form.service_track !== 'none';
 
   const handleTrackChange = (nextTrack) => {
     setForm((prev) => ({
@@ -170,46 +155,6 @@ export default function SalesLeadPage() {
     e.preventDefault();
     setMsg('');
     setErr('');
-    if (isConfirmingClient && isDsaTrack) {
-      if (!form.dsa_requested_amount || Number(form.dsa_requested_amount) <= 0) {
-        setErr('Please enter a valid Requested Loan Amount (Entha Kavali) before confirming DSA Loan client.');
-        return;
-      }
-      if (!form.dsa_requirements_notes.trim()) {
-        setErr('Please enter Client Loan Needs & Requirements (Ememi Kavali) before confirming DSA Loan client.');
-        return;
-      }
-      setSaving(true);
-      try {
-        const res = await apiFetch('/sales/dsa-loan-clients', {
-          method: 'POST',
-          body: {
-            linked_lead_id: lead.id,
-            customer_name: form.business_name.trim() || lead.customer_name,
-            customer_phone: lead.phone_e164,
-            customer_email: lead.email || '',
-            city_location: form.dsa_city_location,
-            employment_type: form.dsa_employment_type,
-            business_or_employer_name: form.business_name.trim() || '',
-            loan_type: form.dsa_loan_type,
-            requested_amount: Number(form.dsa_requested_amount),
-            monthly_income: form.dsa_monthly_income ? Number(form.dsa_monthly_income) : null,
-            bank_nbfc_partner: form.dsa_bank_nbfc_partner,
-            dsa_commission_pct: form.dsa_commission_pct !== '' ? Number(form.dsa_commission_pct) : null,
-            dsa_commission_amount: form.dsa_commission_amount !== '' ? Number(form.dsa_commission_amount) : null,
-            requirements_notes: form.dsa_requirements_notes.trim(),
-            required_docs_summary: form.dsa_required_docs_summary.trim(),
-          },
-        });
-        setMsg(res.message);
-        await load();
-      } catch (e2) {
-        setErr(e2.message);
-      } finally {
-        setSaving(false);
-      }
-      return;
-    }
 
     if (sendToDev && !form.total_requirements.trim()) {
       setErr('Please enter Total Client Requirements before sending this project to the Developer Dashboard.');
@@ -290,13 +235,6 @@ export default function SalesLeadPage() {
               </div>
             )}
 
-            {(lead.service_track === 'dsa_loan' || lead.division_code === 'DSA_LOAN') && (
-              <div className="alert alert-danger py-2 small mb-3">
-                <strong><i className="bi bi-bank2 me-1" />DSA Loan Service Lead</strong>
-                <div className="text-secondary">Select Client Success — Confirm Client &amp; enter Loan Amount, Requirements &amp; Commission to save and sync automatically via backend.</div>
-              </div>
-            )}
-
             <h6 className="fw-bold">Captured Lead Requirements</h6>
             <p className="small text-secondary mb-2" style={{ whiteSpace: 'pre-line' }}>
               {lead.requirements_summary || 'No initial requirements captured yet — collect full requirements on the form.'}
@@ -350,7 +288,7 @@ export default function SalesLeadPage() {
               </div>
               <div className="col-md-6">
                 <label className="form-label small fw-semibold">Final Quotation Amount (INR) *</label>
-                <input type="number" className="form-control" value={form.final_amount} onChange={(e) => setForm({ ...form, final_amount: e.target.value })} required={!isDsaTrack} />
+                <input type="number" className="form-control" value={form.final_amount} onChange={(e) => setForm({ ...form, final_amount: e.target.value })} required />
               </div>
               <div className="col-md-4">
                 <label className="form-label small fw-semibold">Negotiation Status *</label>
@@ -398,13 +336,11 @@ export default function SalesLeadPage() {
                     <div className="col-12 pb-1 border-bottom border-info-subtle">
                       <div className="d-flex flex-wrap justify-content-between align-items-center gap-1">
                         <h6 className="fw-bold text-info-emphasis mb-0">
-                          <i className={`bi ${isDsaTrack ? 'bi-bank2' : 'bi-code-slash'} me-1`} />
-                          {isDsaTrack
-                            ? 'Option 1 — DSA Loan Sales Executive Confirmation (Backend Synced)'
-                            : 'Option 1 — Developer Handoff (Requirements & Role Only · Price Private)'}
+                          <i className="bi bi-code-slash me-1" />
+                          Option 1 — Developer Handoff (Requirements & Role Only · Price Private)
                         </h6>
-                        <span className={`badge ${isDsaTrack ? 'bg-danger text-white' : 'bg-dark text-white'}`}>
-                          {isDsaTrack ? 'Auto-Synced in Backend' : 'Price Hidden from Developers'}
+                        <span className="badge bg-dark text-white">
+                          Price Hidden from Developers
                         </span>
                       </div>
                     </div>
@@ -418,7 +354,7 @@ export default function SalesLeadPage() {
                       />
                     </div>
                     <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Project Role / Service Track (IT, Startup Ideas &amp; DSA) *</label>
+                      <label className="form-label small fw-semibold">Developer Role / Service Track *</label>
                       <select
                         className="form-select fw-semibold"
                         value={form.service_track}
@@ -432,110 +368,7 @@ export default function SalesLeadPage() {
                       </select>
                     </div>
 
-                    {isDsaTrack ? (
-                      <>
-                        <div className="col-md-4">
-                          <label className="form-label small fw-semibold">Loan Category / Type *</label>
-                          <select
-                            className="form-select fw-semibold"
-                            value={form.dsa_loan_type}
-                            onChange={(e) => setForm({ ...form, dsa_loan_type: e.target.value })}
-                          >
-                            {LOAN_TYPES.map((lt) => <option key={lt.key} value={lt.key}>{lt.label}</option>)}
-                          </select>
-                        </div>
-                        <div className="col-md-4">
-                          <label className="form-label small fw-semibold">Loan Amount Needed (Entha Kavali — INR) *</label>
-                          <input
-                            type="number"
-                            className="form-control fw-bold"
-                            placeholder="e.g. 2500000"
-                            value={form.dsa_requested_amount}
-                            onChange={(e) => {
-                              const amt = e.target.value;
-                              const pct = Number(form.dsa_commission_pct || 0);
-                              const comm = amt && pct > 0 ? String(Math.round((Number(amt) * pct) / 100)) : form.dsa_commission_amount;
-                              setForm({ ...form, dsa_requested_amount: amt, dsa_commission_amount: comm });
-                            }}
-                            required
-                          />
-                        </div>
-                        <div className="col-md-2">
-                          <label className="form-label small fw-semibold">Commission (%)</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            className="form-control"
-                            value={form.dsa_commission_pct}
-                            onChange={(e) => {
-                              const pct = e.target.value;
-                              const amt = Number(form.dsa_requested_amount || 0);
-                              const comm = amt > 0 && Number(pct || 0) > 0 ? String(Math.round((amt * Number(pct)) / 100)) : form.dsa_commission_amount;
-                              setForm({ ...form, dsa_commission_pct: pct, dsa_commission_amount: comm });
-                            }}
-                          />
-                        </div>
-                        <div className="col-md-2">
-                          <label className="form-label small fw-semibold">Commission (INR)</label>
-                          <input
-                            type="number"
-                            className="form-control fw-bold text-success"
-                            value={form.dsa_commission_amount}
-                            onChange={(e) => setForm({ ...form, dsa_commission_amount: e.target.value })}
-                          />
-                        </div>
-                        <div className="col-md-4">
-                          <label className="form-label small fw-semibold">Preferred Bank / NBFC</label>
-                          <input
-                            list="salesLeadDsaBanks"
-                            className="form-control"
-                            placeholder="HDFC / SBI / ICICI..."
-                            value={form.dsa_bank_nbfc_partner}
-                            onChange={(e) => setForm({ ...form, dsa_bank_nbfc_partner: e.target.value })}
-                          />
-                          <datalist id="salesLeadDsaBanks">{BANK_PARTNERS.map((b) => <option key={b} value={b} />)}</datalist>
-                        </div>
-                        <div className="col-md-3">
-                          <label className="form-label small fw-semibold">Employment Profile</label>
-                          <select
-                            className="form-select"
-                            value={form.dsa_employment_type}
-                            onChange={(e) => setForm({ ...form, dsa_employment_type: e.target.value })}
-                          >
-                            {EMPLOYMENT_TYPES.map((emp) => <option key={emp.key} value={emp.key}>{emp.label}</option>)}
-                          </select>
-                        </div>
-                        <div className="col-md-2">
-                          <label className="form-label small fw-semibold">Monthly Income</label>
-                          <input
-                            type="number"
-                            className="form-control"
-                            value={form.dsa_monthly_income}
-                            onChange={(e) => setForm({ ...form, dsa_monthly_income: e.target.value })}
-                          />
-                        </div>
-                        <div className="col-md-3">
-                          <label className="form-label small fw-semibold">City / Location</label>
-                          <input
-                            className="form-control"
-                            placeholder="City / Area"
-                            value={form.dsa_city_location}
-                            onChange={(e) => setForm({ ...form, dsa_city_location: e.target.value })}
-                          />
-                        </div>
-                        <div className="col-12">
-                          <label className="form-label small fw-semibold">What Customer Needs &amp; Requirements (Ememi Kavali / Docs) *</label>
-                          <textarea
-                            rows={3}
-                            className="form-control"
-                            placeholder="Enter client loan needs, property/collateral details, bank preferences & ready documents..."
-                            value={form.dsa_requirements_notes}
-                            onChange={(e) => setForm({ ...form, dsa_requirements_notes: e.target.value })}
-                            required
-                          />
-                        </div>
-                      </>
-                    ) : form.service_track !== 'none' && (
+                    {form.service_track !== 'none' && (
                       <>
                         <div className="col-12">
                           <label className="form-label small fw-semibold">Total Client Requirements (Sent to Selected Developer Role Only) *</label>
@@ -587,9 +420,8 @@ export default function SalesLeadPage() {
               )}
 
               {/* Option 2: Price & Maintenance Details -> Auto-Synced directly to Manager Dashboard */}
-              {!(isConfirmingClient && isDsaTrack) && (
-                <div className="col-12">
-                  <div className="p-3 rounded-4 border border-success bg-success-subtle row g-3 mx-0">
+              <div className="col-12">
+                <div className="p-3 rounded-4 border border-success bg-success-subtle row g-3 mx-0">
                   <div className="col-12 pb-1 border-bottom border-success-subtle d-flex flex-wrap justify-content-between align-items-center gap-1">
                     <h6 className="fw-bold text-success mb-0">
                       <i className="bi bi-cash-coin me-1" />
@@ -681,23 +513,20 @@ export default function SalesLeadPage() {
                       onChange={(e) => setForm({ ...form, maintenance_notes: e.target.value })}
                     />
                   </div>
-                  </div>
                 </div>
-              )}
+              </div>
               <div className="col-12">
                 <label className="form-label small fw-semibold">Sales Notes</label>
                 <textarea rows={2} className="form-control" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
               </div>
               <div className="col-12">
-                <button type="submit" disabled={saving} className={`btn ${isConfirmingClient && isDsaTrack ? 'btn-danger' : 'btn-success'} btn-lg w-100 fw-semibold`}>
+                <button type="submit" disabled={saving} className="btn btn-success btn-lg w-100 fw-semibold">
                   <i className="bi bi-check-all me-1" />
                   {saving
                     ? 'Saving...'
-                    : isConfirmingClient && isDsaTrack
-                      ? 'Confirm DSA Loan Client & Save'
-                      : sendToDev
-                        ? 'Confirm Client & Send to Developer Dashboard'
-                        : 'Save Quotation & Update Status'}
+                    : sendToDev
+                      ? 'Confirm Client & Send to Developer Dashboard'
+                      : 'Save Quotation & Update Status'}
                 </button>
               </div>
             </form>

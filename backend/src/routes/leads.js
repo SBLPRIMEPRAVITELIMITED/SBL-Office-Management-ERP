@@ -19,7 +19,6 @@ const LEADS_GUARD = [
     'sales_manager',
     'sales_telecaller',
     'sales_executive',
-    'dsa_loan_officer',
     'web_sales',
     'app_sales',
     'ai_agent_sales',
@@ -47,7 +46,7 @@ router.get('/leads', ...LEADS_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
     const restrictedTracks = getRestrictedLeadTracks(req.user);
-    const conditions = [];
+    const conditions = ["COALESCE(l.service_track, '') != 'dsa_loan'"];
     const params = [];
 
     if (restrictedTracks !== null) {

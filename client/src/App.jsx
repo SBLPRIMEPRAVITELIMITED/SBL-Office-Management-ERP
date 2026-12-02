@@ -18,6 +18,7 @@ const LeadsListPage = lazy(() => import('./pages/LeadsListPage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const ManagerDashboardPage = lazy(() => import('./pages/ManagerDashboardPage.jsx'));
 const MarketingDashboardPage = lazy(() => import('./pages/MarketingDashboardPage.jsx'));
+const MarketingDsaLeadsPage = lazy(() => import('./pages/MarketingDsaLeadsPage.jsx'));
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage.jsx'));
 const SalesDashboardPage = lazy(() => import('./pages/SalesDashboardPage.jsx'));
 const SalesLeadPage = lazy(() => import('./pages/SalesLeadPage.jsx'));
@@ -32,7 +33,6 @@ const LEADS_SALES_ROLES = [
   'sales_manager',
   'sales_telecaller',
   'sales_executive',
-  'dsa_loan_officer',
   'web_sales',
   'app_sales',
   'ai_agent_sales',
@@ -42,7 +42,6 @@ const LEADS_SALES_ROLES = [
 const SALES_DASHBOARD_ROLES = [
   'sales_manager',
   'sales_executive',
-  'dsa_loan_officer',
   'web_sales',
   'app_sales',
   'ai_agent_sales',
@@ -248,6 +247,7 @@ export default function App() {
           <Route path="/developer/assignments/:id" element={<Protected roles={DEVELOPER_ROLES}><Navigate to="/it-developers" replace /></Protected>} />
 
           <Route path="/marketing" element={<Protected roles={['digital_marketing_manager', 'digital_marketing_employee']}><MarketingDashboardPage /></Protected>} />
+          <Route path="/marketing/dsa-leads" element={<Protected roles={['digital_marketing_manager', 'digital_marketing_employee']}><MarketingDsaLeadsPage /></Protected>} />
           <Route path="/telecaller" element={<Protected roles={['sales_manager', 'sales_telecaller']}><TelecallerDashboardPage /></Protected>} />
           <Route path="/telecaller/leads/:id" element={<Protected roles={['sales_manager', 'sales_telecaller']}><TelecallerLeadPage /></Protected>} />
           <Route path="/sales" element={<Protected roles={SALES_DASHBOARD_ROLES}><SalesDashboardPage /></Protected>} />

@@ -45,7 +45,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
   if (pathname.startsWith('/telecaller/leads/')) return '/telecaller';
   if (pathname.startsWith('/startup-products') || pathname.startsWith('/startup-product-maintenance')) return '/home';
   if (/^\/leads\/[^/]+/.test(pathname)) return '/leads';
-  if (pathname.startsWith('/integrations')) return '/marketing';
+  if (pathname.startsWith('/marketing/dsa-leads') || pathname.startsWith('/integrations')) return '/marketing';
   if (pathname.startsWith('/developer/assignments/')) return '/it-developers';
   return '/home';
 }
@@ -104,7 +104,6 @@ export default function Layout({
   const isSalesStaff = hasExactRole([
     'sales_manager',
     'sales_executive',
-    'dsa_loan_officer',
     'web_sales',
     'app_sales',
     'ai_agent_sales',
@@ -131,7 +130,7 @@ export default function Layout({
   const canMarketing = inMarketingArea && hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']);
   const canSales =
     inSalesArea &&
-    hasAnyRole(['sales_manager', 'sales_executive', 'dsa_loan_officer', 'web_sales', 'app_sales', 'ai_agent_sales', 'sales_telecaller']);
+    hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales', 'sales_telecaller']);
   const canDevelopers = inDevelopersArea && hasAnyRole(DEVELOPER_ROLES);
   const canManager = inManagerArea && hasAnyRole(MANAGER_ROLES);
   const canExistingClients = inExistingClientsArea && hasAnyRole(EXISTING_CLIENTS_ROLES);
@@ -233,8 +232,11 @@ export default function Layout({
             <>
               <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Digital Marketing &amp; Leads</div>
               <nav className="d-flex flex-column gap-1 mb-3">
-                <NavLink to="/marketing" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
+                <NavLink to="/marketing" end className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
                   <i className="bi bi-megaphone-fill" /> Ad Campaigns &amp; Leads
+                </NavLink>
+                <NavLink to="/marketing/dsa-leads" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
+                  <i className="bi bi-funnel-fill text-danger" /> DSA Leads Portal
                 </NavLink>
                 <NavLink to="/leads" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
                   <i className="bi bi-people-fill" /> All Captured Ad Leads
@@ -297,15 +299,6 @@ export default function Layout({
                     {...dismissProps}
                   >
                     <i className="bi bi-rocket-takeoff-fill" /> Zippy Enterprises Startup Ideas
-                  </Link>
-                )}
-                {hasAnyRole(['sales_manager', 'sales_executive', 'dsa_loan_officer']) && (
-                  <Link
-                    to="/sales?track=dsa_loan"
-                    className={`zippy-nav-link ${pathname === '/sales' && (activeTrack === 'dsa_loan' || (!activeTrack && singleSalesTrack === 'dsa_loan')) ? 'active' : ''}`}
-                    {...dismissProps}
-                  >
-                    <i className="bi bi-bank2 text-danger" /> DSA Loan Service
                   </Link>
                 )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (

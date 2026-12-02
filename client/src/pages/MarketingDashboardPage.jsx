@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, formatInr } from '../api/client.js';
 import Layout from '../components/Layout.jsx';
-import { ALL_TRACK_META, MARKETING_SALES_TRACK_LIST } from '../config/developerTracks.js';
+import { MARKETING_CAMPAIGN_TARGET_LIST, MARKETING_TARGET_META } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function MarketingDashboardPage() {
@@ -172,25 +172,22 @@ export default function MarketingDashboardPage() {
   };
 
   const findDivisionIdForTrack = (trackKey, fallbackId) => {
+    if (trackKey === 'dsa_loan') return '';
     if (trackKey === 'startup_product') {
       const swDiv = (data.divisions || []).find((d) => d.code === 'SOFTWARE_PRODUCTS');
       if (swDiv) return String(swDiv.id);
-    }
-    if (trackKey === 'dsa_loan') {
-      const dsaDiv = (data.divisions || []).find((d) => d.code === 'DSA_LOAN');
-      if (dsaDiv) return String(dsaDiv.id);
     }
     return fallbackId;
   };
 
   return (
     <Layout title="Digital Marketing & Ad Leads Dashboard">
-      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
           <span className="badge bg-primary-subtle text-primary mb-1">DIGITAL MARKETING &amp; AD LEADS</span>
-          <h4 className="fw-bold mb-1">Ad Campaigns, Customer Leads &amp; Auto-Routing to Sales Roles</h4>
+          <h4 className="fw-bold mb-1">Ad Campaigns, Customer Leads &amp; Auto-Routing</h4>
           <p className="text-secondary small mb-0">
-            Capture &amp; track Meta, Instagram, Google Ads &amp; Website customer leads — each lead saves in Digital Marketing and automatically enters Sales Dashboard under its exact Project Role.
+            Capture Meta, Instagram, Google Ads, WhatsApp &amp; Web leads — IT/Startup leads route to Sales, while ONLY DSA campaign leads route through the Digital Marketing DSA Leads Portal into Zippy DSA Software.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -199,6 +196,9 @@ export default function MarketingDashboardPage() {
               <i className="bi bi-plug-fill me-1" /> API Integrations
             </Link>
           )}
+          <Link to="/marketing/dsa-leads" className="btn btn-outline-danger fw-semibold">
+            <i className="bi bi-funnel-fill me-1" /> DSA Leads Portal ({s.dsa_loan_leads || 0})
+          </Link>
           <button type="button" className="btn btn-success fw-semibold" onClick={() => setShowLeadDrawer((v) => !v)}>
             <i className={`bi ${showLeadDrawer ? 'bi-x-lg' : 'bi-person-plus-fill'} me-1`} />
             {showLeadDrawer ? 'Close Lead Form' : 'Add Ad Customer Lead'}
@@ -207,6 +207,16 @@ export default function MarketingDashboardPage() {
             <i className="bi bi-megaphone-fill me-1" /> Create Campaign
           </button>
         </div>
+      </div>
+
+      {/* Digital Marketing Sub-Portal Switcher (Ads vs DSA Leads Portal right after Ads) */}
+      <div className="d-flex flex-wrap gap-2 mb-4 pb-2 border-bottom">
+        <span className="btn btn-sm btn-primary fw-semibold disabled">
+          <i className="bi bi-megaphone-fill me-1" /> Ad Campaigns &amp; All Leads
+        </span>
+        <Link to="/marketing/dsa-leads" className="btn btn-sm btn-outline-danger fw-semibold">
+          <i className="bi bi-funnel-fill me-1" /> DSA Leads Portal (Ads / WA / Other &rarr; Zippy DSA App) · {s.dsa_synced_leads || 0}/{s.dsa_loan_leads || 0} Synced
+        </Link>
       </div>
 
       {msg && <div className="alert alert-success py-2">{msg}</div>}
@@ -255,10 +265,11 @@ export default function MarketingDashboardPage() {
                 <option value="google_ads">Google Ads</option>
                 <option value="website">Company Website Form</option>
                 <option value="whatsapp">WhatsApp Click-to-Chat</option>
+                <option value="referral">Referral / Other</option>
               </select>
             </div>
             <div className="col-md-4">
-              <label className="form-label small fw-semibold">Target Sales Project Role *</label>
+              <label className="form-label small fw-semibold">Target Service / Portal *</label>
               <select
                 className="form-select fw-semibold"
                 value={leadForm.service_track}
@@ -271,9 +282,9 @@ export default function MarketingDashboardPage() {
                   }));
                 }}
               >
-                {MARKETING_SALES_TRACK_LIST.map((t) => (
+                {MARKETING_CAMPAIGN_TARGET_LIST.map((t) => (
                   <option key={t.key} value={t.key}>
-                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : t.key === 'dsa_loan' ? 'DSA Loan Service -> Sales' : 'Auto-Route to Sales'})
+                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : t.key === 'dsa_loan' ? 'Auto-Save to Zippy DSA Leads Portal' : 'Auto-Route to Sales'})
                   </option>
                 ))}
                 <option value="none">General / Non-IT Lead</option>
@@ -331,42 +342,55 @@ export default function MarketingDashboardPage() {
               />
             </div>
 
+            {leadForm.service_track !== 'dsa_loan' && (
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Business Division</label>
+                <select
+                  className="form-select"
+                  value={leadForm.business_division_id}
+                  onChange={(e) => setLeadForm({ ...leadForm, business_division_id: e.target.value })}
+                >
+                  {(data.divisions || []).map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="col-md-4">
-              <label className="form-label small fw-semibold">Business Division</label>
-              <select
-                className="form-select"
-                value={leadForm.business_division_id}
-                onChange={(e) => setLeadForm({ ...leadForm, business_division_id: e.target.value })}
-              >
-                {(data.divisions || []).map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="col-md-4">
-              <label className="form-label small fw-semibold">Expected Budget (INR)</label>
+              <label className="form-label small fw-semibold">
+                {leadForm.service_track === 'dsa_loan' ? 'Required Loan Amount (INR)' : 'Expected Budget (INR)'}
+              </label>
               <input
                 type="number"
                 className="form-control"
-                placeholder="e.g. 50000"
+                placeholder={leadForm.service_track === 'dsa_loan' ? 'e.g. 2500000' : 'e.g. 50000'}
                 value={leadForm.expected_budget_amount}
                 onChange={(e) => setLeadForm({ ...leadForm, expected_budget_amount: e.target.value })}
               />
             </div>
-            <div className="col-md-4 d-flex align-items-end">
-              <div className="form-check mb-2">
-                <input
-                  id="mktSlaCheck"
-                  type="checkbox"
-                  className="form-check-input"
-                  checked={leadForm.trigger_10min_sla}
-                  onChange={(e) => setLeadForm({ ...leadForm, trigger_10min_sla: e.target.checked })}
-                />
-                <label className="form-check-label small fw-semibold" htmlFor="mktSlaCheck">
-                  Start 10-Min Calling SLA &amp; Alert Sales
-                </label>
+            {leadForm.service_track === 'dsa_loan' ? (
+              <div className="col-md-4 d-flex align-items-end">
+                <div className="alert alert-danger py-2 px-3 mb-0 w-100 small">
+                  <i className="bi bi-funnel-fill me-1" />
+                  Bypasses IT Sales &amp; auto-saves directly to <strong>Zippy DSA Leads Portal</strong>.
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="col-md-4 d-flex align-items-end">
+                <div className="form-check mb-2">
+                  <input
+                    id="mktSlaCheck"
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={leadForm.trigger_10min_sla}
+                    onChange={(e) => setLeadForm({ ...leadForm, trigger_10min_sla: e.target.checked })}
+                  />
+                  <label className="form-check-label small fw-semibold" htmlFor="mktSlaCheck">
+                    Start 10-Min Calling SLA &amp; Alert Sales
+                  </label>
+                </div>
+              </div>
+            )}
 
             <div className="col-12">
               <label className="form-label small fw-semibold">Ad Inquiry / Customer Requirements</label>
@@ -380,8 +404,12 @@ export default function MarketingDashboardPage() {
             </div>
             <div className="col-12 d-flex justify-content-end gap-2">
               <button type="button" className="btn btn-outline-secondary" onClick={() => setShowLeadDrawer(false)}>Cancel</button>
-              <button type="submit" className="btn btn-success fw-semibold" disabled={savingLead}>
-                {savingLead ? 'Saving & Routing...' : 'Save Ad Lead & Send to Sales Role'}
+              <button type="submit" className={`btn ${leadForm.service_track === 'dsa_loan' ? 'btn-danger' : 'btn-success'} fw-semibold`} disabled={savingLead}>
+                {savingLead
+                  ? 'Saving & Syncing...'
+                  : leadForm.service_track === 'dsa_loan'
+                    ? 'Save & Auto-Send to Zippy DSA Leads Portal'
+                    : 'Save Ad Lead & Send to Sales Role'}
               </button>
             </div>
           </form>
@@ -409,7 +437,7 @@ export default function MarketingDashboardPage() {
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>Click to view all leads</div>
           </button>
         </div>
-        {MARKETING_SALES_TRACK_LIST.map((t) => (
+        {MARKETING_CAMPAIGN_TARGET_LIST.map((t) => (
           <div className="col-6 col-md-4 col-xl" key={t.key}>
             <button
               type="button"
@@ -424,7 +452,7 @@ export default function MarketingDashboardPage() {
                 {t.key === 'startup_product'
                   ? 'Synced to Startup Products & Sales'
                   : t.key === 'dsa_loan'
-                    ? 'Auto-routed to Sales DSA Loan'
+                    ? 'Auto-saved to Zippy DSA Leads Portal'
                     : `Auto-synced to ${t.shortLabel} in Sales`}
               </div>
             </button>
@@ -457,9 +485,12 @@ export default function MarketingDashboardPage() {
               <i className="bi bi-people-fill text-success me-2" />
               Ad Customer Leads ({(data.ad_leads || []).length})
             </h5>
-            <div className="small text-secondary">Every lead captured below automatically saves inside Sales Dashboard under its matching Project Role.</div>
+            <div className="small text-secondary">IT/Startup leads auto-route to Sales; DSA campaign leads sync directly to Zippy DSA Software Leads Portal.</div>
           </div>
-          <Link to="/leads" className="btn btn-sm btn-outline-primary">Open Full CRM Leads</Link>
+          <div className="d-flex gap-2">
+            <Link to="/marketing/dsa-leads" className="btn btn-sm btn-outline-danger fw-semibold">Open DSA Leads Portal</Link>
+            <Link to="/leads" className="btn btn-sm btn-outline-primary">Open IT CRM Leads</Link>
+          </div>
         </div>
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0">
@@ -479,7 +510,7 @@ export default function MarketingDashboardPage() {
                 <tr><td colSpan={7} className="text-center text-secondary py-4">No ad customer leads yet. Click "Add Ad Customer Lead" or connect Meta/Google webhooks.</td></tr>
               ) : (
                 (data.ad_leads || []).map((l) => {
-                  const tm = l.service_track ? ALL_TRACK_META[l.service_track] : null;
+                  const tm = l.service_track ? MARKETING_TARGET_META[l.service_track] : null;
                   return (
                     <tr key={l.id}>
                       <td className="fw-semibold">{l.lead_code}</td>
@@ -500,6 +531,13 @@ export default function MarketingDashboardPage() {
                         ) : (
                           <span className="badge bg-secondary-subtle text-secondary">General Sales</span>
                         )}
+                        {l.service_track === 'dsa_loan' && (
+                          <div className="mt-1">
+                            <span className={`badge ${l.dsa_sync_status === 'synced' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'}`}>
+                              {l.dsa_sync_status === 'synced' ? `DSA Synced${l.external_dsa_lead_code ? ` · ${l.external_dsa_lead_code}` : ''}` : 'DSA Pending Sync'}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="small text-secondary text-truncate" style={{ maxWidth: '240px' }} title={l.requirements_summary || ''}>
                         {l.requirements_summary || '-'}
@@ -510,7 +548,11 @@ export default function MarketingDashboardPage() {
                         </span>
                       </td>
                       <td className="text-end">
-                        <Link to={`/leads/${l.id}`} className="btn btn-sm btn-outline-secondary">View</Link>
+                        {l.service_track === 'dsa_loan' ? (
+                          <Link to="/marketing/dsa-leads" className="btn btn-sm btn-outline-danger">DSA Portal</Link>
+                        ) : (
+                          <Link to={`/leads/${l.id}`} className="btn btn-sm btn-outline-secondary">View</Link>
+                        )}
                       </td>
                     </tr>
                   );
@@ -535,7 +577,7 @@ export default function MarketingDashboardPage() {
               ) : (
                 data.campaigns.map((c) => {
                   const convRate = c.leads_count > 0 ? ((c.conversions_count / c.leads_count) * 100).toFixed(2) : '0.00';
-                  const tm = c.service_track ? ALL_TRACK_META[c.service_track] : null;
+                  const tm = c.service_track ? MARKETING_TARGET_META[c.service_track] : null;
                   return (
                     <tr key={c.id}>
                       <td><div className="fw-semibold">{c.name}</div><div className="small text-secondary">UTM: {c.utm_campaign || '-'}</div></td>
@@ -601,10 +643,11 @@ export default function MarketingDashboardPage() {
                     <option value="google_ads">Google Ads</option>
                     <option value="website">Company Website</option>
                     <option value="whatsapp">WhatsApp Click-to-Chat</option>
+                    <option value="referral">Referral / Other</option>
                   </select>
                 </div>
                 <div className="col-md-6">
-                  <label className="form-label">Target Project Role (Auto-Route to Sales) *</label>
+                  <label className="form-label">Target Service / Portal *</label>
                   <select
                     className="form-select fw-semibold"
                     value={form.service_track}
@@ -617,7 +660,7 @@ export default function MarketingDashboardPage() {
                       }));
                     }}
                   >
-                    {MARKETING_SALES_TRACK_LIST.map((t) => (
+                    {MARKETING_CAMPAIGN_TARGET_LIST.map((t) => (
                       <option key={t.key} value={t.key}>{t.label}</option>
                     ))}
                     <option value="none">General / Non-IT Division</option>

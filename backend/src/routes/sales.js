@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { getDb, withTransaction } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { confirmOrSaveDsaLoanClient, getDsaAppUrl, normalizeDsaCaseRow, pushConfirmedClientToDsaApp } from '../services/dsaLoanService.js';
 import { createStartupProductSale } from '../services/startupProductService.js';
 import {
   confirmDirectClient,
@@ -10,7 +9,6 @@ import {
   sendProjectToDeveloper,
 } from '../services/salesFinalizationService.js';
 import {
-  DSA_LOAN_TRACK,
   VALID_SERVICE_TRACKS,
   VALID_TRACKS,
   canAccessSalesTrack,
@@ -21,7 +19,7 @@ import {
 const router = Router();
 router.use(
   authenticate,
-  requireRole('sales_executive', 'sales_manager', 'web_sales', 'app_sales', 'ai_agent_sales', 'dsa_loan_officer')
+  requireRole('sales_executive', 'sales_manager', 'web_sales', 'app_sales', 'ai_agent_sales')
 );
 
 const CONFIRMED_PROJECTS_SQL = `
@@ -96,14 +94,11 @@ router.get('/dashboard', async (req, res, next) => {
                   ip.service_track,
                   l.service_track,
                   CASE
-                    WHEN d.code = 'DSA_LOAN' THEN 'dsa_loan'
                     WHEN d.code = 'SOFTWARE_PRODUCTS' THEN 'startup_product'
                     ELSE NULL
                   END
                 ) AS resolved_service_track,
                 ip.project_code AS it_project_code, ip.delivery_status AS it_delivery_status,
-                (SELECT dlc.case_code FROM dsa_loan_cases dlc WHERE dlc.linked_lead_id = l.id ORDER BY dlc.id DESC LIMIT 1) AS dsa_case_code,
-                (SELECT dlc.case_status FROM dsa_loan_cases dlc WHERE dlc.linked_lead_id = l.id ORDER BY dlc.id DESC LIMIT 1) AS dsa_case_status,
                 (SELECT q.final_amount FROM quotations q WHERE q.lead_id = l.id ORDER BY q.id DESC LIMIT 1) AS latest_quote_amount
          FROM leads l
          LEFT JOIN business_divisions d ON d.id = l.business_division_id
@@ -113,6 +108,7 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN projects p ON p.lead_id = l.id
          LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
          WHERE l.lead_status NOT IN ('not_interested', 'do_not_contact')
+           AND COALESCE(l.service_track, '') != 'dsa_loan'
          ORDER BY l.updated_at DESC, l.id DESC`
       ),
       canViewTelecallerEscalations(req.user)
@@ -121,7 +117,7 @@ router.get('/dashboard', async (req, res, next) => {
              FROM calling_tasks ct
              INNER JOIN leads l ON l.id = ct.lead_id
              LEFT JOIN users u ON u.id = ct.assigned_telecaller_id
-             WHERE ct.status = 'overdue' ORDER BY ct.due_at DESC`
+             WHERE ct.status = 'overdue' AND COALESCE(l.service_track, '') != 'dsa_loan' ORDER BY ct.due_at DESC`
           )
         : Promise.resolve([]),
       db.query(CONFIRMED_PROJECTS_SQL),
@@ -139,10 +135,6 @@ router.get('/dashboard', async (req, res, next) => {
       app_developer: scopedLeads.filter((l) => l.resolved_service_track === 'app_developer').length,
       ai_agent_developer: scopedLeads.filter((l) => l.resolved_service_track === 'ai_agent_developer').length,
       startup_product: allowedTracks === null ? scopedLeads.filter((l) => l.resolved_service_track === 'startup_product').length : 0,
-      dsa_loan:
-        allowedTracks === null || allowedTracks.includes(DSA_LOAN_TRACK)
-          ? scopedLeads.filter((l) => l.resolved_service_track === DSA_LOAN_TRACK).length
-          : 0,
       unassigned: scopedLeads.filter((l) => !l.resolved_service_track).length,
     };
 
@@ -155,9 +147,7 @@ router.get('/dashboard', async (req, res, next) => {
         ? scopedLeads.filter((l) => !l.resolved_service_track)
         : scopedLeads;
 
-    const canAccessDsaLoans = allowedTracks === null || allowedTracks.includes(DSA_LOAN_TRACK);
-
-    const [startupProducts, startupConfirmedClients, dsaLoanCasesRaw, dsaStaff] = await Promise.all([
+    const [startupProducts, startupConfirmedClients] = await Promise.all([
       allowedTracks === null
         ? db.query('SELECT id, product_code, product_name, product_type, stage, pricing_model, selling_price, monthly_price, landing_page_url, demo_url FROM startup_products ORDER BY id DESC')
         : Promise.resolve([]),
@@ -169,27 +159,6 @@ router.get('/dashboard', async (req, res, next) => {
              LEFT JOIN users u ON u.id = s.sold_by_user_id
              ORDER BY s.sold_at DESC, s.id DESC
              LIMIT 100`
-          )
-        : Promise.resolve([]),
-      canAccessDsaLoans
-        ? db.query(
-            `SELECT c.*, u.name AS confirmed_by_name, hu.name AS assigned_handler_name
-             FROM dsa_loan_cases c
-             LEFT JOIN users u ON u.id = c.confirmed_by_user_id
-             LEFT JOIN users hu ON hu.id = c.assigned_handler_id
-             WHERE c.confirmed_by_sales = 1
-             ORDER BY c.updated_at DESC, c.id DESC
-             LIMIT 100`
-          )
-        : Promise.resolve([]),
-      canAccessDsaLoans
-        ? db.query(
-            `SELECT DISTINCT u.id, u.name, r.slug AS role_slug, r.name AS role_name
-             FROM users u
-             INNER JOIN role_user ru ON ru.user_id = u.id
-             INNER JOIN roles r ON r.id = ru.role_id
-             WHERE u.is_active = 1 AND r.slug IN ('dsa_loan_officer', 'sales_executive', 'sales_manager')
-             ORDER BY u.name ASC`
           )
         : Promise.resolve([]),
     ]);
@@ -205,9 +174,6 @@ router.get('/dashboard', async (req, res, next) => {
       developers: filterDevsForTracks(allDevelopers, allowedTracks),
       startup_products: startupProducts,
       startup_confirmed_clients: startupConfirmedClients,
-      dsa_loan_cases: dsaLoanCasesRaw.map(normalizeDsaCaseRow),
-      dsa_staff: dsaStaff,
-      dsa_app_url: getDsaAppUrl(),
     });
   } catch (err) {
     next(err);
@@ -230,7 +196,7 @@ router.get('/leads/:id', async (req, res, next) => {
        WHERE l.id = ?`,
       [req.params.id]
     );
-    if (!lead) return res.status(404).json({ error: 'Lead not found.' });
+    if (!lead || lead.service_track === 'dsa_loan') return res.status(404).json({ error: 'Lead not found.' });
 
     const [callLogs, quotations, project, allDevelopers] = await Promise.all([
       db.query(
@@ -307,43 +273,6 @@ router.post('/leads/:id/finalize', async (req, res, next) => {
     }
 
     const resolvedTrack = body.service_track || existingTrack;
-    if (resolvedTrack === DSA_LOAN_TRACK && body.final_sales_status === 'project_won') {
-      const saved = await withTransaction(async (tx) =>
-        confirmOrSaveDsaLoanClient(
-          tx,
-          {
-            linked_lead_id: row.id,
-            customer_name: body.customer_name || body.client_name || body.business_name || row.customer_name,
-            customer_phone: body.customer_phone || body.client_phone || row.phone_e164,
-            customer_email: body.customer_email || body.client_email || row.email,
-            loan_type: body.loan_type || body.dsa_loan_type || 'home_loan',
-            requested_amount: body.requested_amount ?? body.dsa_requested_amount ?? body.final_amount ?? row.expected_budget_amount,
-            dsa_commission_pct: body.dsa_commission_pct ?? 1.5,
-            dsa_commission_amount: body.dsa_commission_amount ?? null,
-            bank_nbfc_partner: body.bank_nbfc_partner || body.dsa_bank_nbfc_partner || null,
-            employment_type: body.employment_type || body.dsa_employment_type || null,
-            monthly_income: body.monthly_income ?? body.dsa_monthly_income ?? null,
-            city_location: body.city_location || body.dsa_city_location || null,
-            requirements_notes: body.requirements_notes || body.dsa_requirements_notes || body.total_requirements || row.requirements_summary || 'Sales confirmed DSA loan lead',
-            required_docs_summary: body.required_docs_summary || body.dsa_required_docs_summary || 'PAN, Aadhaar, 6-Mo Bank Statement, ITR',
-          },
-          req.user,
-          req
-        )
-      );
-      const syncResult = await pushConfirmedClientToDsaApp(saved);
-      const dsaAppUrl = getDsaAppUrl();
-      return res.json({
-        ok: true,
-        case: saved,
-        dsa_app_url: dsaAppUrl,
-        dsa_sync: syncResult,
-        message: syncResult.pushed
-          ? `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & pushed live to Zippy DSA Software App -> Loan Confirm Clients.`
-          : `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & queued for Zippy DSA Software App -> Loan Confirm Clients.`,
-      });
-    }
-
     const result = await finalizeSalesLead(Number(req.params.id), req.user, body);
     res.json(result);
   } catch (err) {
@@ -408,33 +337,6 @@ router.post('/confirm-clients', async (req, res, next) => {
       }
       body.service_track = requestedTrack;
     }
-    if (body.service_track === DSA_LOAN_TRACK) {
-      const saved = await withTransaction(async (tx) =>
-        confirmOrSaveDsaLoanClient(
-          tx,
-          {
-            ...body,
-            customer_name: body.customer_name || body.client_name || body.business_name,
-            customer_phone: body.customer_phone || body.client_phone,
-            customer_email: body.customer_email || body.client_email,
-            requested_amount: body.requested_amount ?? body.confirmed_amount,
-            requirements_notes: body.requirements_notes || body.total_requirements,
-          },
-          req.user,
-          req
-        )
-      );
-      const syncResult = await pushConfirmedClientToDsaApp(saved);
-      return res.status(201).json({
-        ok: true,
-        case: saved,
-        dsa_app_url: getDsaAppUrl(),
-        dsa_sync: syncResult,
-        message: syncResult.pushed
-          ? `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & pushed live to Zippy DSA Software App -> Loan Confirm Clients.`
-          : `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & queued for Zippy DSA Software App -> Loan Confirm Clients.`,
-      });
-    }
     const result = await confirmDirectClient(req.user, body);
     res.status(201).json(result);
   } catch (err) {
@@ -498,28 +400,6 @@ router.post('/startup-product-clients', async (req, res, next) => {
       sale: result.sale,
       product: result.product,
       message: `Confirmed product client ${result.sale.sale_code} (${result.sale.buyer_business || result.sale.buyer_name}) for ${result.product.product_name} — saved in Startup Product Confirm Clients & Startup Product Clients Maintenance.`,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/dsa-loan-clients', async (req, res, next) => {
-  try {
-    if (!canAccessSalesTrack(req.user, DSA_LOAN_TRACK)) {
-      return denyTrackError(res, 'Only DSA Loan Sales Executive, Sales Executive, Sales Manager, or CEO can confirm DSA Loan clients.');
-    }
-
-    const saved = await withTransaction(async (tx) => confirmOrSaveDsaLoanClient(tx, req.body || {}, req.user, req));
-    const syncResult = await pushConfirmedClientToDsaApp(saved);
-    const dsaAppUrl = getDsaAppUrl();
-    res.status(201).json({
-      case: saved,
-      dsa_app_url: dsaAppUrl,
-      dsa_sync: syncResult,
-      message: syncResult.pushed
-        ? `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & pushed live to Zippy DSA Software App -> Loan Confirm Clients.`
-        : `DSA Loan client ${saved.case_code} (${saved.customer_name}) confirmed & queued for Zippy DSA Software App -> Loan Confirm Clients.`,
     });
   } catch (err) {
     next(err);

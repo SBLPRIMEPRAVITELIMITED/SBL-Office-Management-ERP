@@ -4,7 +4,7 @@ import { logLeadActivity } from './auditLogger.js';
 import { createTenMinuteTask } from './callingSlaService.js';
 import { sendWhatsAppButtons, sendWhatsAppList, sendWhatsAppText } from './integrations/whatsappCloudClient.js';
 import { captureLead, normalizePhone } from './leadCaptureService.js';
-import { inferLeadServiceTrack } from '../utils/trackAccess.js';
+import { DSA_MARKETING_TARGET, inferLeadServiceTrack } from '../utils/trackAccess.js';
 
 const DICT = {
   en: {
@@ -19,6 +19,7 @@ const DICT = {
     btn_yes_now: 'Yes, Call Me Now',
     btn_schedule: 'Preferred Time',
     final_10min_reply: "Thank you for your interest in Zippy Enterprises Private Limited.\n\nYour enquiry has been successfully registered.\n\nOur Sales Team will contact you within 10 minutes to discuss your project requirements and pricing.\n\nThank you!",
+    dsa_loan_reply: "Thank you for contacting Zippy Enterprises Private Limited!\n\nYour loan enquiry has been registered and forwarded directly to our DSA Loan Team. Our loan executive will contact you shortly.",
     already_registered: 'Your enquiry is already registered! Our team will reach out shortly.',
   },
   te: {
@@ -33,6 +34,7 @@ const DICT = {
     btn_yes_now: 'అవును, ఇప్పుడే కాల్ చేయండి',
     btn_schedule: 'సమయం సూచించండి',
     final_10min_reply: "జిప్పీ ఎంటర్‌ప్రైజెస్ ప్రైవేట్ లిమిటెడ్ పట్ల మీ ఆసక్తికి ధన్యవాదాలు.\n\nమీ ఎంక్వైరీ విజయవంతంగా నమోదు చేయబడింది.\n\nమీ ప్రాజెక్ట్ అవసరాలు మరియు ధర గురించి మాట్లాడటానికి మా సేల్స్ టీమ్ 10 నిమిషాల్లో మిమ్మల్ని సంప్రదిస్తుంది.\n\nధన్యవాదాలు!",
+    dsa_loan_reply: "జిప్పీ ఎంటర్‌ప్రైజెస్‌కు స్వాగతం!\n\nమీ లోన్ ఎంక్వైరీ నేరుగా మా DSA లోన్ టీమ్‌కు పంపబడింది. మా లోన్ ఎగ్జిక్యూటివ్ త్వరలో మిమ్మల్ని సంప్రదిస్తారు.",
     already_registered: 'మీ ఎంక్వైరీ ఇప్పటికే నమోదైంది! మా సేల్స్ టీమ్ త్వరలో సంప్రదిస్తుంది.',
   },
   hi: {
@@ -47,6 +49,7 @@ const DICT = {
     btn_yes_now: 'हाँ, अभी कॉल करें',
     btn_schedule: 'समय बताएं',
     final_10min_reply: "ज़िप्पी एंटरप्राइजेज प्राइवेट लिमिटेड में रुचि दिखाने के लिए धन्यवाद।\n\nआपकी पूछताछ सफलतापूर्वक दर्ज कर ली गई है।\n\nहमारी सेल्स टीम प्रोजेक्ट आवश्यकताओं और मूल्य पर चर्चा करने के लिए 10 मिनट के भीतर आपसे संपर्क करेगी।\n\nधन्यवाद!",
+    dsa_loan_reply: "ज़िप्पी एंटरप्राइजेज में संपर्क करने के लिए धन्यवाद!\n\nआपकी लोन पूछताछ सीधे हमारी DSA लोन टीम को भेज दी गई है। हमारे लोन अधिकारी शीघ्र ही आपसे संपर्क करेंगे।",
     already_registered: 'आपकी पूछताछ पहले से दर्ज है! हमारी टीम शीघ्र ही संपर्क करेगी।',
   },
 };
@@ -85,11 +88,27 @@ export async function handleInboundWhatsAppMessage(incoming) {
     if (dup) return { status: 'duplicate_ignored' };
   }
 
+  const isDirectDsaText =
+    /(home loan|personal loan|business loan|loan against property|\blap\b|mortgage loan|dsa loan|vehicle loan|car loan|education loan|balance transfer|mudra loan|gold loan|msme loan|need loan|loan required|loan enquiry|లోన్|రుణం|लोन)/i.test(
+      text
+    ) && !/(software|connector|app|website|saas|crm|portal|development)/i.test(text);
+
+  let matchedRefCampaign = null;
+  if (incoming.referral_campaign) {
+    matchedRefCampaign = await db.queryOne(
+      'SELECT id, service_track FROM campaigns WHERE utm_campaign = ? OR name = ? OR external_campaign_id = ? LIMIT 1',
+      [incoming.referral_campaign, incoming.referral_campaign, incoming.referral_campaign]
+    );
+  }
+
   const captured = await captureLead({
     customer_name: profileName,
     phone: fromPhone,
     source_code: 'whatsapp',
+    campaign_id: matchedRefCampaign?.id || null,
     utm_campaign: incoming.referral_campaign || null,
+    service_track: matchedRefCampaign?.service_track === DSA_MARKETING_TARGET || isDirectDsaText ? DSA_MARKETING_TARGET : null,
+    requirements_summary: !interactiveId && isDirectDsaText ? text : null,
     source_reference: incoming.referral_source_id || 'WhatsApp Inbound',
   });
   let lead = captured.lead;
@@ -133,6 +152,22 @@ export async function handleInboundWhatsAppMessage(incoming) {
       [lead.id, lead.phone_e164, now]
     );
     return { status: 'opted_out', lead_id: lead.id };
+  }
+
+  if (lead.service_track === DSA_MARKETING_TARGET) {
+    const langForDsa = detectLanguage(text, interactiveId) || conv.language || 'en';
+    const wasAlreadyCompleted = conv.bot_state === 'completed';
+    if (!wasAlreadyCompleted) {
+      await db.execute(
+        `UPDATE leads SET qualification_status = 'qualified', lead_status = 'whatsapp_qualified', qualified_at = COALESCE(qualified_at, ?), updated_at = ? WHERE id = ?`,
+        [now, now, lead.id]
+      );
+      await db.execute("UPDATE whatsapp_conversations SET bot_state = 'completed', status = 'completed' WHERE id = ?", [conv.id]);
+      await sendWhatsAppText(conv, lead, t(langForDsa, 'dsa_loan_reply'));
+    } else {
+      await sendWhatsAppText(conv, lead, t(langForDsa, 'already_registered'));
+    }
+    return { status: 'processed', lead_id: lead.id, bot_state: 'completed', service_track: DSA_MARKETING_TARGET, dsa_sync: captured.dsa_sync };
   }
 
   const detectedLang = detectLanguage(text, interactiveId);

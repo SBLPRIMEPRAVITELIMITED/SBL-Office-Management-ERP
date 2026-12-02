@@ -21,28 +21,26 @@ const PERMISSIONS = [
   ['accountant.dashboard', 'accountant', 'Manage Zippy Office Expenses, Client Revenue & Net Remaining Balance'],
   ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
   ['startup_products.manage', 'startup_products', 'Manage IT Software Startup Ideas, Product Builds & Digital Marketing Sales'],
-  ['dsa_loans.manage', 'dsa_loans', 'Manage DSA Loan Confirm Clients, Applications, Documents, Disbursements & Commissions'],
 ];
 
 const ROLES = [
   ['ceo', 'CEO / Super Admin', 'Full executive control across all departments, divisions, integrations and reports.', '/ceo', PERMISSIONS.map((p) => p[0])],
-  ['digital_marketing_manager', 'Digital Marketing Manager', 'Manages Meta, Google Ads, marketing team assignments and campaign ROI.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'integrations.manage', 'leads.view', 'startup_products.manage', 'dsa_loans.manage']],
-  ['digital_marketing_employee', 'Digital Marketing Employee', 'Executes assigned Facebook, Instagram and Google Ads campaigns.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'leads.view', 'startup_products.manage', 'dsa_loans.manage']],
-  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers, sales pipeline and deal closure.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'leads.create', 'startup_products.manage', 'dsa_loans.manage']],
-  ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create', 'startup_products.manage', 'dsa_loans.manage']],
-  ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create', 'startup_products.manage', 'dsa_loans.manage']],
-  ['dsa_loan_officer', 'DSA Loan Sales Executive', 'Confirms DSA Loan clients in Sales and pushes them directly to the separate Zippy DSA Software app.', '/sales?track=dsa_loan', ['dsa_loans.manage', 'sales.dashboard', 'leads.view', 'leads.create']],
+  ['digital_marketing_manager', 'Digital Marketing Manager', 'Manages Meta, Google Ads, marketing team assignments and campaign ROI.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'integrations.manage', 'leads.view', 'startup_products.manage']],
+  ['digital_marketing_employee', 'Digital Marketing Employee', 'Executes assigned Facebook, Instagram and Google Ads campaigns.', '/marketing', ['marketing.dashboard', 'campaigns.manage', 'leads.view', 'startup_products.manage']],
+  ['sales_manager', 'Sales Manager', 'Oversees 10-minute SLA compliance, escalations, telecallers, sales pipeline and deal closure.', '/sales', ['telecaller.dashboard', 'sales.escalations', 'sales.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'leads.create', 'startup_products.manage']],
+  ['sales_telecaller', 'Sales Telecaller', 'Handles 10-minute calling tasks, logs outcomes and triggers developer discussions.', '/telecaller', ['telecaller.dashboard', 'leads.view', 'leads.create', 'startup_products.manage']],
+  ['sales_executive', 'Sales Executive', 'Prepares quotations, negotiates deals and confirms winning projects.', '/sales', ['sales.dashboard', 'leads.view', 'leads.create', 'startup_products.manage']],
   ['web_sales', 'Web Sales Executive', 'Handles Web Development sales leads, pricing, and client confirmations.', '/sales?track=web_developer', ['sales.dashboard', 'leads.view', 'leads.create']],
   ['app_sales', 'App Sales Executive', 'Handles Mobile App Development sales leads, pricing, and client confirmations.', '/sales?track=app_developer', ['sales.dashboard', 'leads.view', 'leads.create']],
   ['ai_agent_sales', 'AI Agent Sales Executive', 'Handles AI Agent Automation sales leads, pricing, and client confirmations.', '/sales?track=ai_agent_developer', ['sales.dashboard', 'leads.view', 'leads.create']],
-  ['manager', 'Manager', 'Reviews developer-submitted client projects, verifies deliverables and closes deal money.', '/manager', ['manager.dashboard', 'existing_clients.manage', 'startup_products.manage', 'dsa_loans.manage']],
+  ['manager', 'Manager', 'Reviews developer-submitted client projects, verifies deliverables and closes deal money.', '/manager', ['manager.dashboard', 'existing_clients.manage', 'startup_products.manage']],
   ['maintenance_manager', 'Existing Clients & Maintenance', 'Manages completed client websites, mobile apps, AI agent automations, AMC renewals & support tickets.', '/existing-clients', ['existing_clients.manage']],
   ['developer', 'Developer', 'Reviews sales-confirmed clients, starts assigned projects, submits deliverables and manages maintenance.', '/it-developers', ['developer.dashboard', 'it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
-  ['accountant', 'Accountant', 'Manages Zippy Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'startup_products.manage', 'dsa_loans.manage']],
-  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'startup_products.manage', 'dsa_loans.manage']],
+  ['accountant', 'Accountant', 'Manages Zippy Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'startup_products.manage']],
+  ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'startup_products.manage']],
 ];
 
 const DIVISIONS = [
@@ -80,29 +78,13 @@ const DIVISIONS = [
     ],
   },
   {
-    code: 'DSA_LOAN',
-    name: 'Zippy DSA Loan Services',
-    slug: 'zippy-dsa-loan-services',
-    description: 'Direct Selling Agent loan enquiries, requirements, and customer follow-ups.',
-    requires_developer_option: 0,
-    default_sla_minutes: 10,
-    sort_order: 3,
-    budget_ranges: ['₹1,00,000 - ₹5,00,000', '₹5,00,000 - ₹25,00,000', '₹25,00,000 - ₹1,00,00,000', '₹1 Crore+'],
-    i18n: { en: 'Zippy DSA Loan Services', te: 'జిప్పీ డీఎస్‌ఏ లోన్ సర్వీసెస్', hi: 'ज़िप्पी डीएसए लोन सेवाएँ' },
-    models: [
-      ['LOAN_ENQUIRY', 'Loan Enquiries', 'loan-enquiries', { en: 'Loan Enquiries', te: 'లోన్ ఎంక్వైరీస్', hi: 'लोन पूछताछ' }],
-      ['LOAN_REQ', 'Customer Requirements', 'customer-requirements', { en: 'Customer Requirements', te: 'కస్టమర్ అవసరాలు', hi: 'ग्राहक आवश्यकताएँ' }],
-      ['LOAN_FOLLOWUP', 'Loan Follow-ups', 'loan-follow-ups', { en: 'Loan Follow-ups', te: 'లోన్ ఫాలో-అప్స్', hi: 'लोन फॉलो-अप' }],
-    ],
-  },
-  {
     code: 'RICE_EXPORTER',
     name: 'Zippy Rice Exporter',
     slug: 'zippy-rice-exporter',
     description: 'Raw rice, boiled rice, wholesale and international export enquiries.',
     requires_developer_option: 0,
     default_sla_minutes: 10,
-    sort_order: 4,
+    sort_order: 3,
     budget_ranges: ['₹1,00,000 - ₹5,00,000', '₹5,00,000 - ₹20,00,000', '₹20,00,000+ / Container Export'],
     i18n: { en: 'Zippy Rice Exporter', te: 'జిప్పీ రైస్ ఎక్స్‌పోర్టర్', hi: 'ज़िप्पी राइस एक्सपोर्टर' },
     models: [
@@ -119,7 +101,7 @@ const DIVISIONS = [
     description: 'Ready-to-deploy proprietary enterprise software products by Zippy.',
     requires_developer_option: 1,
     default_sla_minutes: 10,
-    sort_order: 5,
+    sort_order: 4,
     budget_ranges: ['₹15,000 - ₹45,000', '₹45,000 - ₹1,20,000', '₹1,20,000+ (Enterprise)'],
     i18n: { en: 'Software Products', te: 'సాఫ్ట్‌వేర్ ప్రొడక్ట్స్', hi: 'सॉफ्टवेयर प्रोडक्ट्स' },
     models: [
@@ -137,6 +119,7 @@ const LEAD_SOURCES = [
   ['instagram_lead_ad', 'Instagram Lead Ads / Reels', 'meta_ads'],
   ['google_ads', 'Google Ads Landing Page', 'google_ads'],
   ['website_form', 'Company Website Enquiry', 'website'],
+  ['referral', 'Referral / Other Campaign', 'referral'],
   ['manual', 'Manual CRM Entry', 'internal'],
 ];
 
@@ -147,7 +130,6 @@ const STAFF = [
   ['Sales Manager', 'sales.manager@zippyenterprises.in', '+919000000004', 'sales_manager', 'ZIP-EMP-004', 'Sales', 'Sales Operations Manager', 1, 0, 'Zippy@2026!'],
   ['Telecaller Team Member', 'telecaller@zippyenterprises.in', '+919000000005', 'sales_telecaller', 'ZIP-EMP-005', 'Sales Calling', 'Sales Telecaller', 1, 0, 'Zippy@2026!'],
   ['Sales Executive', 'sales.exec@zippyenterprises.in', '+919000000006', 'sales_executive', 'ZIP-EMP-006', 'Sales', 'Senior Sales Executive', 0, 0, 'Zippy@2026!'],
-  ['DSA Loan Executive', 'dsa.loans@zippyenterprises.in', '+919000000018', 'dsa_loan_officer', 'ZIP-EMP-018', 'DSA Loan Services', 'DSA Loan Sales Executive', 0, 0, 'Zippy@2026!'],
   ['Web Sales Lead', 'web.sales@zippyenterprises.in', '+919000000015', 'web_sales', 'ZIP-EMP-015', 'Sales - Web', 'Web Development Sales Executive', 0, 0, 'Zippy@2026!'],
   ['App Sales Lead', 'app.sales@zippyenterprises.in', '+919000000016', 'app_sales', 'ZIP-EMP-016', 'Sales - Mobile Apps', 'App Development Sales Executive', 0, 0, 'Zippy@2026!'],
   ['AI Agent Sales Lead', 'ai.sales@zippyenterprises.in', '+919000000017', 'ai_agent_sales', 'ZIP-EMP-017', 'Sales - AI Automation', 'AI Agent Automation Sales Executive', 0, 0, 'Zippy@2026!'],
@@ -183,7 +165,7 @@ export async function runSeeders() {
         [slug, name, description, dashboardRoute]
       );
       role = { id: res.insertId, dashboard_route: dashboardRoute };
-    } else if ((slug === 'developer' || slug === 'dsa_loan_officer') && role.dashboard_route !== dashboardRoute) {
+    } else if (slug === 'developer' && role.dashboard_route !== dashboardRoute) {
       await db.execute(
         'UPDATE roles SET description = ?, dashboard_route = ? WHERE id = ?',
         [description, dashboardRoute, role.id]
@@ -257,6 +239,9 @@ export async function runSeeders() {
       }
     }
   }
+
+  // Retire legacy internal DSA_LOAN division cleanly (all DSA leads route straight to standalone Zippy DSA Software)
+  await db.execute("UPDATE business_divisions SET is_active = 0 WHERE code = 'DSA_LOAN'");
 
   // Lead Sources
   for (const [code, name, channelType] of LEAD_SOURCES) {

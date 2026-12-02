@@ -1,7 +1,8 @@
 export const STARTUP_PRODUCT_TRACK = 'startup_product';
-export const DSA_LOAN_TRACK = 'dsa_loan';
+export const DSA_MARKETING_TARGET = 'dsa_loan';
 export const VALID_TRACKS = ['web_developer', 'app_developer', 'ai_agent_developer', STARTUP_PRODUCT_TRACK];
-export const VALID_SERVICE_TRACKS = [...VALID_TRACKS, DSA_LOAN_TRACK];
+export const VALID_SERVICE_TRACKS = [...VALID_TRACKS];
+export const MARKETING_VALID_TARGETS = [...VALID_TRACKS, DSA_MARKETING_TARGET];
 
 export const TRACK_PREFIX = {
   web_developer: 'WEB',
@@ -81,7 +82,6 @@ export const PRICING_ALLOWED_ROLES = [
   'manager',
   'sales_manager',
   'sales_executive',
-  'dsa_loan_officer',
   'web_sales',
   'app_sales',
   'ai_agent_sales',
@@ -89,20 +89,18 @@ export const PRICING_ALLOWED_ROLES = [
   'maintenance_manager',
 ];
 
-export const SALES_TRACK_ROLES = ['web_sales', 'app_sales', 'ai_agent_sales', 'dsa_loan_officer'];
+export const SALES_TRACK_ROLES = ['web_sales', 'app_sales', 'ai_agent_sales'];
 
 export const SALES_ROLE_TO_TRACK = {
   web_sales: 'web_developer',
   app_sales: 'app_developer',
   ai_agent_sales: 'ai_agent_developer',
-  dsa_loan_officer: DSA_LOAN_TRACK,
 };
 
 export const TRACK_TO_SALES_ROLE = {
   web_developer: 'web_sales',
   app_developer: 'app_sales',
   ai_agent_developer: 'ai_agent_sales',
-  dsa_loan: 'dsa_loan_officer',
 };
 
 export function canUserViewPricing(user) {
@@ -143,9 +141,11 @@ export function inferLeadServiceTrack({
   divisionCode = null,
   modelCode = null,
   requirementsSummary = null,
+  allowDsaTarget = false,
 } = {}) {
-  if (explicitTrack && VALID_SERVICE_TRACKS.includes(explicitTrack)) return explicitTrack;
-  if (campaignTrack && VALID_SERVICE_TRACKS.includes(campaignTrack)) return campaignTrack;
+  const allowedTargets = allowDsaTarget ? MARKETING_VALID_TARGETS : VALID_SERVICE_TRACKS;
+  if (explicitTrack && allowedTargets.includes(explicitTrack)) return explicitTrack;
+  if (campaignTrack && allowedTargets.includes(campaignTrack)) return campaignTrack;
   if (startupProductId) return STARTUP_PRODUCT_TRACK;
 
   const div = String(divisionCode || '').toUpperCase();
@@ -153,16 +153,16 @@ export function inferLeadServiceTrack({
   if (div === 'SOFTWARE_PRODUCTS' || ['LOAN_CONNECTOR', 'DSA_LOAN_SW', 'RICE_MILL_SW', 'CONSTRUCTION_SW', 'STARTUP_IDEAS'].includes(model)) {
     return STARTUP_PRODUCT_TRACK;
   }
-  if (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model)) {
-    return DSA_LOAN_TRACK;
+  if (allowDsaTarget && (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model))) {
+    return DSA_MARKETING_TARGET;
   }
   if (model === 'WEB_DEV') return 'web_developer';
   if (model === 'APP_DEV') return 'app_developer';
   if (model === 'AI_AGENT') return 'ai_agent_developer';
 
   const text = String(requirementsSummary || '').toLowerCase();
-  if (/(home loan|personal loan|business loan|loan against property|mortgage loan|dsa loan|vehicle loan|car loan|education loan|balance transfer|cibil|mudra loan|gold loan|msme loan)/.test(text) && !/(software|connector|app|website|saas)/.test(text)) {
-    return DSA_LOAN_TRACK;
+  if (allowDsaTarget && /(home loan|personal loan|business loan|loan against property|mortgage loan|dsa loan|vehicle loan|car loan|education loan|balance transfer|cibil|mudra loan|gold loan|msme loan)/.test(text) && !/(software|connector|app|website|saas|crm|portal|development)/.test(text)) {
+    return DSA_MARKETING_TARGET;
   }
   if (/(ai agent|automation|chatbot|whatsapp bot|llm|workflow|voice bot|bot )/.test(text)) {
     return 'ai_agent_developer';

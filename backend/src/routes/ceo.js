@@ -3,7 +3,6 @@ import { getDb, withTransaction } from '../db/client.js';
 import { authenticate, invalidateAuthCache, requireRole } from '../middleware/auth.js';
 import { logAudit, notifyRole } from '../services/auditLogger.js';
 import { hashPassword } from '../utils/crypto.js';
-import { getDsaAppUrl } from '../services/dsaLoanService.js';
 import { enrichMaintenanceComputedFields, nowSql } from '../utils/trackAccess.js';
 
 const router = Router();
@@ -34,7 +33,6 @@ router.get('/dashboard', async (req, res, next) => {
       startupProductsAll,
       startupSalesRow,
       startupConfirmedClients,
-      dsaLoanCasesAll,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
@@ -54,6 +52,7 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN projects p ON p.lead_id = l.id
          LEFT JOIN it_projects ip ON ip.linked_project_id = p.id
          WHERE l.lead_status IN ('interested','highly_interested','callback_required','developer_discussion_requested','developer_assigned','proposal_sent','negotiation')
+           AND COALESCE(l.service_track, '') != 'dsa_loan'
          ORDER BY l.updated_at DESC, l.id DESC
          LIMIT 50`
       ),
@@ -111,6 +110,7 @@ router.get('/dashboard', async (req, res, next) => {
         `SELECT bd.id, bd.name, COUNT(l.id) AS leads_count, COALESCE(SUM(l.expected_budget_amount), 0) AS expected_sum
          FROM business_divisions bd
          LEFT JOIN leads l ON l.business_division_id = bd.id
+         WHERE bd.code != 'DSA_LOAN'
          GROUP BY bd.id, bd.name ORDER BY bd.sort_order ASC`
       ),
       db.query(
@@ -132,14 +132,6 @@ router.get('/dashboard', async (req, res, next) => {
          LEFT JOIN users u ON u.id = s.sold_by_user_id
          ORDER BY s.sold_at DESC, s.id DESC
          LIMIT 100`
-      ),
-      db.query(
-        `SELECT d.*, cu.name AS confirmed_by_name, hu.name AS assigned_handler_name
-         FROM dsa_loan_cases d
-         LEFT JOIN users cu ON cu.id = d.confirmed_by_user_id
-         LEFT JOIN users hu ON hu.id = d.assigned_handler_id
-         ORDER BY d.updated_at DESC, d.id DESC
-         LIMIT 150`
       ),
     ]);
 
@@ -263,24 +255,10 @@ router.get('/dashboard', async (req, res, next) => {
 
     const wonCount = confirmedClientsList.length;
     const startupProductRevenue = Number(startupSalesRow?.total || 0);
-    const dsaLoanConfirmedList = (dsaLoanCasesAll || []).filter((d) => Boolean(d.confirmed_by_sales));
-    const dsaCommissionRevenue = dsaLoanConfirmedList
-      .filter((d) => d.commission_status === 'received')
-      .reduce((sum, d) => sum + Number(d.net_commission_amount ?? d.dsa_commission_amount ?? 0), 0);
     const totalConfirmedRevenue = confirmedClientsList.reduce((sum, p) => sum + Number(p.confirmed_amount || 0), 0);
-    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0) + startupProductRevenue + dsaCommissionRevenue;
+    const totalCollectedRevenue = Number(collectedPaymentsRow?.total || 0) + startupProductRevenue;
     const totalOfficeExpenses = Number(officeExpensesRow?.total || 0);
     const managerPendingBalance = managerPendingDealsList.reduce((sum, d) => sum + Number(d.balance_amount || 0), 0);
-
-    const dsaLoanOverviewStats = {
-      confirmed_clients: dsaLoanConfirmedList.length,
-      sanctioned: dsaLoanConfirmedList.filter((d) => d.case_status === 'sanctioned').length,
-      disbursed: dsaLoanConfirmedList.filter((d) => ['disbursed', 'closed'].includes(d.case_status)).length,
-      requested_volume: dsaLoanConfirmedList.reduce((sum, d) => sum + Number(d.requested_amount || 0), 0),
-      disbursed_volume: dsaLoanConfirmedList.reduce((sum, d) => sum + Number(d.disbursed_amount || 0), 0),
-      expected_commission: dsaLoanConfirmedList.reduce((sum, d) => sum + Number(d.net_commission_amount ?? d.dsa_commission_amount ?? 0), 0),
-      received_commission: dsaCommissionRevenue,
-    };
 
     const startupOverviewStats = {
       total_products: startupProductsAll.length,
@@ -320,9 +298,6 @@ router.get('/dashboard', async (req, res, next) => {
         startup_product_revenue: startupProductRevenue,
         startup_awaiting_ceo_check: startupOverviewStats.awaiting_ceo_check,
         startup_confirmed_clients_count: startupOverviewStats.confirmed_clients_count,
-        dsa_loan_confirmed: dsaLoanOverviewStats.confirmed_clients,
-        dsa_loan_disbursed: dsaLoanOverviewStats.disbursed,
-        dsa_loan_commission_received: dsaCommissionRevenue,
         projects_won: wonCount,
         projects_lost: Number(lostRow.cnt),
         expected_revenue: Number(expectedRevRow.total),
@@ -345,11 +320,6 @@ router.get('/dashboard', async (req, res, next) => {
         products: startupProductsAll,
         internal_projects: zippyInternalProjects,
         confirmed_clients: startupConfirmedClients || [],
-      },
-      dsa_app_url: getDsaAppUrl(),
-      dsa_loan_overview: {
-        stats: dsaLoanOverviewStats,
-        cases: dsaLoanConfirmedList,
       },
     });
   } catch (err) {

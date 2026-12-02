@@ -13,7 +13,7 @@ const { createApp } = await import('../src/app.js');
 const { getDb, resetTestDatabase } = await import('../src/db/client.js');
 const { initializeDatabase } = await import('../src/db/migrate.js');
 const { processOverdueCallingTasks } = await import('../src/services/callingSlaService.js');
-const { setDsaAppUrlOverride, setDsaSyncFetchOverride } = await import('../src/services/dsaLoanService.js');
+const { setDsaAppUrlOverride, setDsaSyncFetchOverride } = await import('../src/services/dsaLeadForwardService.js');
 const { setWhatsAppFetchOverride } = await import('../src/services/integrations/whatsappCloudClient.js');
 const { encryptJson, nowSql } = await import('../src/utils/crypto.js');
 
@@ -2047,28 +2047,30 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.ok(homeRes.json.summary.startup_client_maintenance.total_customers >= 1);
   });
 
-  it('runs complete Zippy DSA Loan cross-app linkup: Digital Marketing Ads -> Sales DSA Confirm & Auto-Push Webhook -> Separate Zippy DSA Software Intake Feed -> Status & Commission Paid Sync-Back -> Accountant & CEO', async () => {
+  it('routes ONLY Digital Marketing DSA campaign leads (Ads / WhatsApp / Referral) directly to Zippy DSA Leads Portal while deleting all internal DSA modules', async () => {
     const mktCookie = await loginAs('marketing.manager@zippyenterprises.in');
     const telCookie = await loginAs('telecaller@zippyenterprises.in');
     const salesExecCookie = await loginAs('sales.exec@zippyenterprises.in');
-    const webSalesCookie = await loginAs('web.sales@zippyenterprises.in');
-    const dsaCookie = await loginAs('dsa.loans@zippyenterprises.in');
     const devCookie = await loginAs('developer@zippyenterprises.in');
     const acctCookie = await loginAs('accountant@zippyenterprises.in');
     const ceoCookie = await loginAs('zippyenterprises26@gmail.com', 'M.zippy@909');
 
-    // Capture live HTTP push sent to the separate Zippy DSA Software app
-    const pushedWebhooks = [];
+    // Internal DSA modules / routes / roles are completely removed
+    assert.equal((await req('/api/v1/dsa-loans/confirmed', { cookie: ceoCookie })).status, 404);
+    assert.equal((await req('/api/v1/sales/dsa-loan-clients', { method: 'POST', cookie: salesExecCookie, body: {} })).status, 404);
+
+    // Capture live HTTP pushes sent to Zippy DSA Software -> Leads Portal
+    const pushedLeads = [];
     setDsaAppUrlOverride('http://separate-zippy-dsa.local');
     setDsaSyncFetchOverride(async (url, init) => {
-      pushedWebhooks.push({ url, headers: init.headers, body: JSON.parse(init.body) });
-      return new Response(JSON.stringify({ ok: true, id: 'DSA-REMOTE-1' }), {
+      pushedLeads.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: true, id: `LD-2026-00${pushedLeads.length}` }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       });
     });
 
-    // 1. Digital Marketing launches DSA Loan Ad Campaign & captures DSA Loan Ad Lead
+    // 1. Digital Marketing launches DSA Loan Ad Campaign (Digital Marketing Only)
     const campRes = await req('/api/v1/marketing/campaigns', {
       method: 'POST',
       cookie: mktCookie,
@@ -2082,163 +2084,167 @@ describe('Zippy Enterprises React + Node.js + MySQL Automation', () => {
     assert.equal(campRes.status, 201);
     assert.equal(campRes.json.campaign.service_track, 'dsa_loan');
 
-    const leadRes = await req('/api/v1/marketing/leads', {
+    // 2. Capture Facebook Ad DSA Lead -> auto-pushes directly to Zippy DSA Software Leads Portal
+    const fbDsaRes = await req('/api/v1/marketing/dsa-leads', {
       method: 'POST',
       cookie: mktCookie,
       body: {
         customer_name: 'Ramesh Housing Buyer',
         phone: '+919988776655',
         email: 'ramesh@housing.example.com',
-        campaign_id: campRes.json.campaign.id,
-        service_track: 'dsa_loan',
-        expected_budget_amount: 4500000,
-        requirements_summary: 'Need Home Loan ₹45 Lakhs for Madhapur flat + HDFC preference',
-        trigger_10min_sla: true,
-      },
-    });
-    assert.equal(leadRes.status, 201);
-    assert.equal(leadRes.json.service_track, 'dsa_loan');
-    const leadId = leadRes.json.lead.id;
-
-    await req(`/api/v1/telecaller/leads/${leadId}/call`, {
-      method: 'POST',
-      cookie: telCookie,
-      body: { outcome: 'interested', notes: 'Customer has PAN, Aadhaar, ITR & salary slips ready' },
-    });
-
-    // 2. Sales Dashboard shows DSA Loan Service leads & keeps web_sales isolated (403)
-    assert.equal((await req('/api/v1/sales/dashboard?track=dsa_loan', { cookie: webSalesCookie })).status, 403);
-    assert.equal((await req('/api/v1/dsa-loans/sync-feed', { cookie: webSalesCookie })).status, 403);
-
-    const salesDsa = await req('/api/v1/sales/dashboard?track=dsa_loan', { cookie: salesExecCookie });
-    assert.equal(salesDsa.status, 200);
-    assert.equal(salesDsa.json.dsa_app_url, 'http://separate-zippy-dsa.local');
-    assert.ok(salesDsa.json.role_counts.dsa_loan >= 1);
-    assert.ok(salesDsa.json.pipeline_leads.some((l) => l.id === leadId));
-
-    // 3. Sales Executive confirms client -> saves locally AND pushes webhook directly to Separate Zippy DSA Software App
-    const confirmDsaRes = await req('/api/v1/sales/dsa-loan-clients', {
-      method: 'POST',
-      cookie: salesExecCookie,
-      body: {
-        linked_lead_id: leadId,
-        customer_name: 'Ramesh Chowdary',
-        customer_phone: '+919988776655',
-        customer_email: 'ramesh@housing.example.com',
         city_location: 'Hyderabad',
-        employment_type: 'business_owner',
-        business_or_employer_name: 'Ramesh Traders',
-        loan_type: 'home_loan',
+        campaign_id: campRes.json.campaign.id,
+        platform: 'facebook',
+        loan_type: 'Home Loans',
         requested_amount: 4500000,
-        monthly_income: 280000,
-        cibil_score: 775,
-        bank_nbfc_partner: 'HDFC Bank',
-        dsa_commission_pct: 1.5,
-        requirements_notes: 'Madhapur 3BHK flat purchase, clean legal title, ready ITR 3 yrs',
+        requirements_summary: 'Need Home Loan ₹45 Lakhs for Madhapur flat',
       },
     });
-    assert.equal(confirmDsaRes.status, 201);
-    const caseId = confirmDsaRes.json.case.id;
-    const caseCode = confirmDsaRes.json.case.case_code;
-    assert.equal(confirmDsaRes.json.case.confirmed_by_sales, true);
-    assert.equal(Number(confirmDsaRes.json.case.dsa_commission_amount), 67500);
-    assert.equal(confirmDsaRes.json.dsa_sync.pushed, true);
-    assert.equal(pushedWebhooks.length, 1);
-    assert.equal(pushedWebhooks[0].url, 'http://separate-zippy-dsa.local/api/v1/sync/confirmed-client');
-    assert.equal(pushedWebhooks[0].body.source_case_code, caseCode);
-    assert.equal(pushedWebhooks[0].body.customer_name, 'Ramesh Chowdary');
+    assert.equal(fbDsaRes.status, 201);
+    assert.equal(fbDsaRes.json.dsa_sync.pushed, true);
+    assert.equal(fbDsaRes.json.lead.dsa_sync_status, 'synced');
+    assert.equal(pushedLeads.length, 1);
+    assert.equal(pushedLeads[0].url, 'http://separate-zippy-dsa.local/api/v1/sync/marketing-lead');
+    assert.equal(pushedLeads[0].body.sourceChannel, 'facebook_ads');
+    assert.equal(pushedLeads[0].body.loanType, 'Home Loans');
+    assert.equal(pushedLeads[0].body.requestedAmount, 4500000);
 
-    // 4. Separate Zippy DSA App can also pull confirmed clients via /api/v1/dsa-loans/sync-feed using sync key
-    const feedRes = await req('/api/v1/dsa-loans/sync-feed', {
-      headers: { 'X-Zippy-Sync-Key': 'zippy-test-encryption-key-32-chars' },
+    // 3. WhatsApp inbound DSA loan enquiry -> bypasses IT bot/Sales/10m SLA & pushes straight to Zippy DSA Leads Portal
+    const db = await getDb();
+    await db.execute(
+      `INSERT INTO api_integrations (provider, display_name, credentials_encrypted, webhook_secret_encrypted, verify_token_encrypted, is_active)
+       VALUES ('whatsapp_cloud', 'Zippy Official WA', ?, ?, ?, 1)`,
+      [
+        encryptJson({ phone_number_id: '123456789', access_token: 'wa-test-token' }),
+        encryptJson('zippy-meta-wa-secret'),
+        encryptJson('zippy-wa-verify'),
+      ]
+    );
+    const waReplies = [];
+    setWhatsAppFetchOverride(async (_url, init) => {
+      waReplies.push(JSON.parse(init.body));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ messaging_product: 'whatsapp', messages: [{ id: `wamid.dsa.${waReplies.length}` }] }),
+      };
     });
-    assert.equal(feedRes.status, 200);
-    assert.ok(feedRes.json.confirmed_clients.some((c) => c.source_case_code === caseCode));
-
-    // 5. Separate Zippy DSA App pushes back Application Form + Disbursed + Commission Paid update -> syncs Accountant & CEO
-    const syncStatusRes = await req('/api/v1/dsa-loans/sync-status', {
+    const waPayloadRaw = JSON.stringify({
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                contacts: [{ wa_id: '919777666555', profile: { name: 'Sita Business Loan' } }],
+                messages: [
+                  {
+                    from: '919777666555',
+                    id: 'wamid.dsa.in.1',
+                    timestamp: String(Date.now()),
+                    type: 'text',
+                    text: { body: 'Hi I need a Business Loan of 20 lakhs for my shop' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const waSig = `sha256=${crypto.createHmac('sha256', 'zippy-meta-wa-secret').update(waPayloadRaw).digest('hex')}`;
+    const waHookRes = await req('/api/v1/webhooks/whatsapp', {
       method: 'POST',
-      headers: { 'X-Zippy-Sync-Key': 'zippy-test-encryption-key-32-chars' },
-      body: {
-        source_case_code: caseCode,
-        pan_number: 'ABCPR1234K',
-        aadhaar_last4: '4321',
-        bank_application_ref: 'HDFC-HL-2026-901',
-        case_status: 'disbursed',
-        sanctioned_amount: 4200000,
-        sanction_letter_ref: 'SL-HDFC-42L',
-        interest_rate: 8.65,
-        tenure_months: 240,
-        disbursed_amount: 4200000,
-        lan_account_no: 'LAN-HDFC-88120',
-        dsa_commission_pct: 1.5,
-        dsa_commission_amount: 63000,
-        tds_deduction_amount: 3150,
-        net_commission_amount: 59850,
-        commission_status: 'received',
-        commission_payment_method: 'NEFT',
-        commission_utr: 'UTR-HDFC-DSA-2026',
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': waSig },
+      body: waPayloadRaw,
     });
-    assert.equal(syncStatusRes.status, 200);
-    assert.equal(syncStatusRes.json.case.case_status, 'disbursed');
-    assert.equal(syncStatusRes.json.case.commission_status, 'received');
-    assert.equal(Number(syncStatusRes.json.case.net_commission_amount), 59850);
+    assert.equal(waHookRes.status, 200);
+    assert.equal(pushedLeads.length, 2);
+    assert.equal(pushedLeads[1].body.sourceChannel, 'whatsapp');
+    assert.equal(pushedLeads[1].body.customerName, 'Sita Business Loan');
+    assert.ok(waReplies.length >= 1);
 
-    // 6. Accountant, CEO & Home reflect ₹59,850 credited DSA Commission while IT Dev Hub stays isolated
-    const acctDsa = await req('/api/v1/accountant/dashboard?track=dsa_loan', { cookie: acctCookie });
-    assert.equal(acctDsa.status, 200);
-    assert.ok(acctDsa.json.clients_revenue.role_revenue.dsa_loan >= 59850);
-    assert.ok(acctDsa.json.clients_revenue.deals.some((d) => d.client_display_name === 'Ramesh Chowdary' && d.total_paid_amount === 59850));
-
-    const ceoDsa = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
-    assert.equal(ceoDsa.status, 200);
-    assert.ok(ceoDsa.json.stats.dsa_loan_confirmed >= 1);
-    assert.ok(ceoDsa.json.stats.dsa_loan_commission_received >= 59850);
-    assert.ok(ceoDsa.json.dsa_loan_overview.cases.some((c) => c.id === caseId));
-
-    const homeDsa = await req('/api/v1/home/summary', { cookie: dsaCookie });
-    assert.equal(homeDsa.status, 200);
-    assert.equal(homeDsa.json.dsa_app_url, 'http://separate-zippy-dsa.local');
-    assert.ok(homeDsa.json.summary.dsa_loans.confirmed_clients >= 1);
-    assert.ok(homeDsa.json.summary.dsa_loans.received_commission >= 59850);
-
-    const devDash = await req('/api/v1/it-developers/dashboard', { cookie: devCookie });
-    assert.equal(devDash.status, 200);
-    assert.ok(!devDash.json.projects.some((p) => p.client_name === 'Ramesh Chowdary'));
-
-    // 7. Standard /sales/leads/:id/finalize for a dsa_loan lead also routes straight to Zippy DSA Software (zero dev leak)
-    const finDsaLeadRes = await req('/api/v1/marketing/leads', {
+    // 4. Referral / Other DSA Lead captured in Digital Marketing Leads Portal -> also pushes straight to Zippy DSA Leads Portal
+    const otherDsaRes = await req('/api/v1/marketing/dsa-leads', {
       method: 'POST',
       cookie: mktCookie,
       body: {
-        customer_name: 'Karthik Personal Loan Buyer',
-        phone: '+919876500112',
-        campaign_id: campRes.json.campaign.id,
-        service_track: 'dsa_loan',
-        expected_budget_amount: 800000,
-        requirements_summary: 'Personal loan 8L urgent',
+        customer_name: 'Kiran LAP Enquiry',
+        phone: '+919666554433',
+        platform: 'referral',
+        loan_type: 'Loan Against Property (LAP)',
+        requested_amount: 6000000,
+        requirements_summary: 'Partner referral for commercial LAP',
       },
     });
-    assert.equal(finDsaLeadRes.status, 201);
-    const finRes = await req(`/api/v1/sales/leads/${finDsaLeadRes.json.lead.id}/finalize`, {
+    assert.equal(otherDsaRes.status, 201);
+    assert.equal(pushedLeads.length, 3);
+    assert.equal(pushedLeads[2].body.sourceChannel, 'referral');
+
+    // 5. IT / Startup Ad Lead goes to Sales normally and NEVER pushes to Zippy DSA Software
+    const itLeadRes = await req('/api/v1/marketing/leads', {
       method: 'POST',
-      cookie: salesExecCookie,
+      cookie: mktCookie,
       body: {
-        final_amount: 800000,
-        final_sales_status: 'project_won',
-        service_track: 'dsa_loan',
-        loan_type: 'personal_loan',
-        dsa_commission_pct: 1.5,
-        total_requirements: 'Salaried 8L personal loan with 3-mo payslips',
+        customer_name: 'Anil Web Client',
+        phone: '+919555443322',
+        service_track: 'web_developer',
+        expected_budget_amount: 95000,
+        requirements_summary: 'Corporate ecommerce website needed',
       },
     });
-    assert.equal(finRes.status, 200);
-    assert.equal(finRes.json.dsa_sync.pushed, true);
-    assert.equal(pushedWebhooks.length, 2);
-    assert.equal(pushedWebhooks[1].body.source_case_code, finRes.json.case.case_code);
+    assert.equal(itLeadRes.status, 201);
+    assert.equal(itLeadRes.json.service_track, 'web_developer');
+    assert.equal(pushedLeads.length, 3); // Unchanged — IT leads never touch Zippy DSA
+
+    // 6. Sales, Telecaller, CRM Leads, CEO, Accountant & Developers NEVER see DSA leads or DSA metrics
+    const salesDash = await req('/api/v1/sales/dashboard', { cookie: salesExecCookie });
+    assert.equal(salesDash.status, 200);
+    assert.equal(salesDash.json.role_counts.dsa_loan, undefined);
+    assert.ok(!salesDash.json.pipeline_leads.some((l) => l.service_track === 'dsa_loan'));
+    assert.ok(salesDash.json.pipeline_leads.some((l) => l.customer_name === 'Anil Web Client'));
+
+    const telDash = await req('/api/v1/telecaller/dashboard', { cookie: telCookie });
+    assert.equal(telDash.status, 200);
+    assert.ok(!telDash.json.due_within_10min.some((t) => t.customer_name === 'Ramesh Housing Buyer' || t.customer_name === 'Sita Business Loan'));
+
+    const crmLeads = await req('/api/v1/leads', { cookie: salesExecCookie });
+    assert.equal(crmLeads.status, 200);
+    assert.ok(!crmLeads.json.leads.some((l) => l.service_track === 'dsa_loan'));
+
+    const ceoDash = await req('/api/v1/ceo/dashboard', { cookie: ceoCookie });
+    assert.equal(ceoDash.status, 200);
+    assert.equal(ceoDash.json.dsa_loan_overview, undefined);
+
+    const acctDash = await req('/api/v1/accountant/dashboard', { cookie: acctCookie });
+    assert.equal(acctDash.status, 200);
+    assert.equal(acctDash.json.clients_revenue.role_revenue.dsa_loan, undefined);
+
+    const devDash = await req('/api/v1/it-developers/dashboard', { cookie: devCookie });
+    assert.equal(devDash.status, 200);
+    assert.ok(!devDash.json.projects.some((p) => p.client_name === 'Ramesh Housing Buyer'));
+
+    // 7. Marketing DSA Leads Portal & sync-feed expose ONLY the 3 DSA leads cleanly
+    const portalRes = await req('/api/v1/marketing/dsa-leads', { cookie: mktCookie });
+    assert.equal(portalRes.status, 200);
+    assert.equal(portalRes.json.dsa_leads.length, 3);
+    assert.equal(portalRes.json.stats.synced_count, 3);
+    assert.equal(portalRes.json.stats.whatsapp_leads, 1);
+
+    const syncFeedRes = await req('/api/v1/marketing/dsa-leads/sync-feed', {
+      headers: { 'X-Zippy-Sync-Key': 'zippy-test-encryption-key-32-chars' },
+    });
+    assert.equal(syncFeedRes.status, 200);
+    assert.equal(syncFeedRes.json.dsa_leads.length, 3);
+    assert.ok(!syncFeedRes.json.dsa_leads.some((l) => l.customerName === 'Anil Web Client'));
+
+    const homeMktRes = await req('/api/v1/home/summary', { cookie: mktCookie });
+    assert.equal(homeMktRes.status, 200);
+    assert.equal(homeMktRes.json.summary.dsa_loans, undefined);
+    assert.equal(homeMktRes.json.summary.marketing.dsa_loan_leads, 3);
+    assert.equal(homeMktRes.json.summary.marketing.dsa_synced_leads, 3);
 
     setDsaAppUrlOverride(null);
     setDsaSyncFetchOverride(null);
+    setWhatsAppFetchOverride(null);
   });
 });

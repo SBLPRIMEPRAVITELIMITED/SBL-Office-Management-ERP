@@ -594,10 +594,10 @@ export default function AccountantDashboardPage() {
               <div>
                 <h5 className="fw-bold mb-0">
                   <i className="bi bi-cash-coin text-success me-2" />
-                  Manager-Closed Deals, Startup Product Sales &amp; DSA Commissions ({(rev.deals || []).length})
+                  Manager-Closed Deals &amp; Startup Product Sales ({(rev.deals || []).length})
                 </h5>
                 <div className="small text-secondary">
-                  Automatically saved here when Manager closes client deals, Startup Product sales are paid, or DSA Loan commissions are credited.
+                  Automatically saved here when Manager closes client deals or Startup Product sales are paid.
                 </div>
               </div>
               <select

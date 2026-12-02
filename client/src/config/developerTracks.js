@@ -1,4 +1,3 @@
-import { DSA_LOAN_META } from './dsaLoans.js';
 import { STARTUP_PRODUCT_META } from './startupProducts.js';
 
 export const TRACK_META = {
@@ -34,26 +33,39 @@ export const TRACK_META = {
   },
 };
 
+export const DSA_MARKETING_CAMPAIGN_META = {
+  key: 'dsa_loan',
+  label: 'DSA Loan Ad Campaigns (Auto-Send to Zippy DSA App)',
+  shortLabel: 'DSA Campaign',
+  route: '/marketing/dsa-leads',
+  icon: 'bi-funnel-fill',
+  color: 'danger',
+  subtitle: 'Digital Marketing Ads, WhatsApp & Other DSA leads routed straight to Zippy DSA Software Leads Portal',
+};
+
 export const TRACK_LIST = Object.values(TRACK_META);
 export const SERVICE_TRACK_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META];
-export const MARKETING_SALES_TRACK_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META, DSA_LOAN_META];
+export const MARKETING_SALES_TRACK_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META];
+export const MARKETING_CAMPAIGN_TARGET_LIST = [...TRACK_LIST, STARTUP_PRODUCT_META, DSA_MARKETING_CAMPAIGN_META];
 export const ALL_TRACK_META = {
   ...TRACK_META,
   [STARTUP_PRODUCT_META.key]: STARTUP_PRODUCT_META,
-  [DSA_LOAN_META.key]: DSA_LOAN_META,
 };
-export { DSA_LOAN_META, STARTUP_PRODUCT_META };
+export const MARKETING_TARGET_META = {
+  ...ALL_TRACK_META,
+  [DSA_MARKETING_CAMPAIGN_META.key]: DSA_MARKETING_CAMPAIGN_META,
+};
+export { STARTUP_PRODUCT_META };
 
 export const SALES_ROLE_TO_TRACK = {
   web_sales: 'web_developer',
   app_sales: 'app_developer',
   ai_agent_sales: 'ai_agent_developer',
-  dsa_loan_officer: 'dsa_loan',
 };
 
 /**
  * Returns null if the user can view all Sales tracks (CEO, Sales Manager, Senior Sales Executive),
- * or an array of allowed track keys for track-scoped Sales roles (web_sales, app_sales, ai_agent_sales, dsa_loan_officer).
+ * or an array of allowed track keys for track-scoped Sales roles (web_sales, app_sales, ai_agent_sales).
  */
 export function resolveSalesTrackScope(user) {
   if (!user) return [];
@@ -83,7 +95,6 @@ export function inferTrackFromLead(modelCode, divisionCode) {
   if (div === 'SOFTWARE_PRODUCTS' || ['LOAN_CONNECTOR', 'DSA_LOAN_SW', 'RICE_MILL_SW', 'CONSTRUCTION_SW', 'STARTUP_IDEAS'].includes(model)) {
     return 'startup_product';
   }
-  if (div === 'DSA_LOAN' || ['LOAN_ENQUIRY', 'LOAN_REQ', 'LOAN_FOLLOWUP'].includes(model)) return 'dsa_loan';
   if (div === 'RICE_EXPORTER') return 'none';
   if (model.includes('APP')) return 'app_developer';
   if (model.includes('AI')) return 'ai_agent_developer';

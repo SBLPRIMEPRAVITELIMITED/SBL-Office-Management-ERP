@@ -14,7 +14,6 @@ const STAGE_TABS = [
   { key: 'mgr_pending', label: 'Manager Pending Money', icon: 'bi-cash-coin' },
   { key: 'maintenance', label: 'Delivered & Maintenance', icon: 'bi-shield-check' },
   { key: 'startup', label: 'Startup Builds, Expenses & Buyers', icon: 'bi-rocket-takeoff-fill' },
-  { key: 'dsa_loans', label: 'DSA Loan Operations & Commissions', icon: 'bi-bank2' },
 ];
 
 const EMPTY_CEO_DATA = {
@@ -27,7 +26,6 @@ const EMPTY_CEO_DATA = {
   manager_pending_deals_list: [],
   completed_maintenance_list: [],
   startup_overview: { stats: {}, products: [], internal_projects: [], confirmed_clients: [] },
-  dsa_loan_overview: { stats: {}, cases: [] },
 };
 
 export default function CeoDashboardPage() {
@@ -119,7 +117,6 @@ export default function CeoDashboardPage() {
 
   const startupInternalList = data.startup_overview?.internal_projects || [];
   const startupClientsList = data.startup_overview?.confirmed_clients || [];
-  const dsaLoanCasesList = data.dsa_loan_overview?.cases || [];
 
   const stageCounts = {
     all: interestedList.length + confirmedList.length + devPendingList.length + mgrPendingList.length + maintList.length,
@@ -129,7 +126,6 @@ export default function CeoDashboardPage() {
     mgr_pending: mgrPendingList.length,
     maintenance: maintList.length,
     startup: startupInternalList.length + startupClientsList.length,
-    dsa_loans: dsaLoanCasesList.length,
   };
 
   const showSection = (key) => stageTab === 'all' || stageTab === key;
@@ -645,75 +641,6 @@ export default function CeoDashboardPage() {
                       <td className="fw-bold text-success small">{formatInr(c.sale_amount)}</td>
                       <td className="small">{c.sold_by_name || '-'}</td>
                       <td><span className="badge bg-success-subtle text-success">{String(c.maintenance_status || 'active').toUpperCase()}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* STAGE 8: Zippy DSA Loan Services Pipeline, Disbursed Volume & Commissions */}
-      {showSection('dsa_loans') && (
-        <div className="zippy-card bg-body p-4 mb-4 border border-danger">
-          <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-            <div>
-              <h5 className="fw-bold mb-0">
-                <i className="bi bi-bank2 text-danger me-2" />
-                Stage 8 — Zippy DSA Loan Sales Executive &amp; Commission Pipeline ({dsaLoanCasesList.length})
-              </h5>
-              <div className="small text-secondary">
-                Sales-confirmed DSA loan clients synced automatically in the backend with Bank Disbursements &amp; Commissions.
-              </div>
-            </div>
-            <div className="d-flex gap-2">
-              <Link to="/sales?track=dsa_loan" className="btn btn-sm btn-outline-danger fw-semibold">Sales DSA Confirmations</Link>
-            </div>
-          </div>
-          <div className="row g-2 mb-3">
-            <div className="col-6 col-md-3">
-              <div className="p-2 rounded-3 bg-body-tertiary">
-                <div className="small text-secondary">Confirmed Loan Clients</div>
-                <div className="fs-5 fw-bold text-danger">{data.dsa_loan_overview?.stats?.confirmed_clients || 0}</div>
-              </div>
-            </div>
-            <div className="col-6 col-md-3">
-              <div className="p-2 rounded-3 bg-body-tertiary">
-                <div className="small text-secondary">Requested Volume</div>
-                <div className="fs-5 fw-bold text-primary">{formatInr(data.dsa_loan_overview?.stats?.requested_volume || 0)}</div>
-              </div>
-            </div>
-            <div className="col-6 col-md-3">
-              <div className="p-2 rounded-3 bg-body-tertiary">
-                <div className="small text-secondary">Disbursed Volume</div>
-                <div className="fs-5 fw-bold text-success">{formatInr(data.dsa_loan_overview?.stats?.disbursed_volume || 0)}</div>
-              </div>
-            </div>
-            <div className="col-6 col-md-3">
-              <div className="p-2 rounded-3 bg-body-tertiary">
-                <div className="small text-secondary">Commission Received</div>
-                <div className="fs-5 fw-bold text-success">{formatInr(data.dsa_loan_overview?.stats?.received_commission || 0)}</div>
-              </div>
-            </div>
-          </div>
-          {dsaLoanCasesList.length === 0 ? (
-            <div className="text-secondary small">No DSA Loan confirmed clients yet.</div>
-          ) : (
-            <div className="table-responsive">
-              <table className="table table-sm table-hover align-middle mb-0">
-                <thead className="table-light">
-                  <tr><th>Case</th><th>Customer</th><th>Loan &amp; Requested</th><th>Stage &amp; Bank</th><th>Disbursed</th><th>Commission</th></tr>
-                </thead>
-                <tbody>
-                  {dsaLoanCasesList.slice(0, 15).map((d) => (
-                    <tr key={d.id}>
-                      <td className="fw-bold small">{d.case_code}</td>
-                      <td className="small"><div className="fw-semibold">{d.customer_name}</div><div className="text-secondary">{d.customer_phone}</div></td>
-                      <td className="small"><div>{String(d.loan_type).replace(/_/g, ' ')}</div><strong>{formatInr(d.requested_amount)}</strong></td>
-                      <td className="small"><div>{String(d.case_status).replace(/_/g, ' ').toUpperCase()}</div><div className="text-secondary">{d.bank_nbfc_partner || '-'}</div></td>
-                      <td className="fw-bold text-primary small">{d.disbursed_amount ? formatInr(d.disbursed_amount) : '-'}</td>
-                      <td className="fw-bold text-success small">{formatInr(d.net_commission_amount ?? d.dsa_commission_amount ?? 0)} ({String(d.commission_status).toUpperCase()})</td>
                     </tr>
                   ))}
                 </tbody>

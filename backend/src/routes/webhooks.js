@@ -65,14 +65,21 @@ router.post('/webhooks/meta', async (req, res, next) => {
           const fields = Object.fromEntries((details.field_data || []).map((f) => [f.name, f.values?.[0] || null]));
           const sourceCode = details.platform === 'ig' ? 'instagram_lead_ad' : 'facebook_lead_ad';
 
-          await captureLead({
+          const capRes = await captureLead({
             customer_name: fields.full_name || fields.first_name || 'Meta Ad Lead',
             phone: fields.phone_number || '',
             email: fields.email || null,
             source_code: sourceCode,
             external_lead_id: leadgenId,
             external_campaign_id: details.campaign_id || null,
+            city_location: fields.city || null,
+            loan_type: fields.loan_type || null,
+            requested_amount: fields.loan_amount || null,
+            requirements_summary: fields.loan_type ? `Meta Lead Ad: ${fields.loan_type}` : null,
           });
+          if (capRes?.lead?.service_track !== 'dsa_loan') {
+            await createTenMinuteTask(capRes.lead);
+          }
           await db.execute("UPDATE webhook_logs SET processing_status = 'processed' WHERE id = ?", [logRes.insertId]);
           processed += 1;
         } catch (err) {
@@ -171,6 +178,17 @@ router.post('/public/enquiries', async (req, res, next) => {
       source_reference: req.get('referer') || 'Website Enquiry API',
       ip_address: req.ip,
     });
+
+    if (result.lead?.service_track === 'dsa_loan') {
+      return res.status(result.created ? 201 : 200).json({
+        status: 'registered',
+        lead_code: result.lead.lead_code,
+        duplicate_merged: !result.created,
+        service_track: 'dsa_loan',
+        dsa_sync: result.dsa_sync || null,
+        message: 'Your loan enquiry has been registered and forwarded directly to our DSA Loan Team.',
+      });
+    }
 
     const task = await createTenMinuteTask(result.lead);
     res.status(result.created ? 201 : 200).json({

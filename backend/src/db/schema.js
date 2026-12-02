@@ -744,91 +744,6 @@ const TABLES_DDL = [
     FOREIGN KEY (assigned_developer_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (reported_by_user_id) REFERENCES users(id) ON DELETE SET NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
-
-  `CREATE TABLE IF NOT EXISTS dsa_loan_cases (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    case_code VARCHAR(40) NOT NULL UNIQUE,
-    linked_lead_id BIGINT UNSIGNED NULL,
-    confirmed_by_sales TINYINT(1) NOT NULL DEFAULT 0,
-    confirmed_by_user_id BIGINT UNSIGNED NULL,
-    confirmed_at DATETIME NULL,
-    customer_name VARCHAR(160) NOT NULL,
-    customer_phone VARCHAR(40) NOT NULL,
-    customer_email VARCHAR(190) NULL,
-    city_location VARCHAR(120) NULL,
-    employment_type VARCHAR(40) NULL,
-    business_or_employer_name VARCHAR(200) NULL,
-    loan_type VARCHAR(50) NOT NULL DEFAULT 'personal_loan',
-    requested_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
-    monthly_income DECIMAL(14,2) NULL,
-    cibil_score INT UNSIGNED NULL,
-    requirements_notes TEXT NULL,
-    required_docs_summary TEXT NULL,
-    pan_number VARCHAR(20) NULL,
-    aadhaar_last4 VARCHAR(12) NULL,
-    date_of_birth DATE NULL,
-    residential_address TEXT NULL,
-    co_applicant_name VARCHAR(160) NULL,
-    co_applicant_phone VARCHAR(40) NULL,
-    collateral_details TEXT NULL,
-    bank_nbfc_partner VARCHAR(150) NULL,
-    bank_application_ref VARCHAR(120) NULL,
-    interest_rate DECIMAL(5,2) NULL,
-    tenure_months INT UNSIGNED NULL,
-    sanctioned_amount DECIMAL(14,2) NULL,
-    sanction_letter_ref VARCHAR(120) NULL,
-    sanctioned_at DATETIME NULL,
-    disbursed_amount DECIMAL(14,2) NULL,
-    lan_account_no VARCHAR(120) NULL,
-    disbursed_at DATETIME NULL,
-    dsa_commission_pct DECIMAL(5,2) NULL,
-    dsa_commission_amount DECIMAL(14,2) NULL,
-    tds_deduction_amount DECIMAL(14,2) NULL,
-    net_commission_amount DECIMAL(14,2) NULL,
-    commission_status VARCHAR(30) NOT NULL DEFAULT 'pending',
-    commission_payment_method VARCHAR(50) NULL,
-    commission_utr VARCHAR(120) NULL,
-    commission_received_at DATETIME NULL,
-    case_status VARCHAR(40) NOT NULL DEFAULT 'confirmed_client',
-    assigned_handler_id BIGINT UNSIGNED NULL,
-    source_channel VARCHAR(60) NULL,
-    internal_notes TEXT NULL,
-    logged_in_at DATETIME NULL,
-    created_by_user_id BIGINT UNSIGNED NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (linked_lead_id) REFERENCES leads(id) ON DELETE SET NULL,
-    FOREIGN KEY (confirmed_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (assigned_handler_id) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
-
-  `CREATE TABLE IF NOT EXISTS dsa_loan_documents (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    dsa_loan_case_id BIGINT UNSIGNED NOT NULL,
-    doc_type VARCHAR(50) NOT NULL DEFAULT 'other',
-    doc_label VARCHAR(160) NOT NULL,
-    doc_status VARCHAR(30) NOT NULL DEFAULT 'pending',
-    file_url VARCHAR(500) NULL,
-    notes TEXT NULL,
-    updated_by_user_id BIGINT UNSIGNED NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (dsa_loan_case_id) REFERENCES dsa_loan_cases(id) ON DELETE CASCADE,
-    FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
-
-  `CREATE TABLE IF NOT EXISTS dsa_loan_activities (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    dsa_loan_case_id BIGINT UNSIGNED NOT NULL,
-    actor_user_id BIGINT UNSIGNED NULL,
-    activity_type VARCHAR(50) NOT NULL DEFAULT 'update',
-    title VARCHAR(200) NOT NULL,
-    notes TEXT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (dsa_loan_case_id) REFERENCES dsa_loan_cases(id) ON DELETE CASCADE,
-    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 async function ensureColumn(db, tableName, columnName, mysqlColDef, sqliteColDef = mysqlColDef) {
@@ -902,6 +817,11 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'campaigns', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
   await ensureColumn(db, 'leads', 'service_track', 'VARCHAR(40) NULL', 'TEXT NULL');
   await ensureColumn(db, 'leads', 'startup_product_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
+  await ensureColumn(db, 'leads', 'dsa_sync_status', 'VARCHAR(30) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'leads', 'dsa_synced_at', 'DATETIME NULL', 'TEXT NULL');
+  await ensureColumn(db, 'leads', 'external_dsa_lead_code', 'VARCHAR(48) NULL', 'TEXT NULL');
+  await ensureColumn(db, 'leads', 'dsa_sync_error', 'TEXT NULL', 'TEXT NULL');
+  await ensureColumn(db, 'leads', 'dsa_loan_meta_json', 'TEXT NULL', 'TEXT NULL');
 
   await ensureColumn(db, 'startup_products', 'linked_it_project_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
   await ensureColumn(db, 'startup_products', 'maintenance_check_enabled', 'TINYINT(1) NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0');
@@ -909,26 +829,6 @@ export async function runSchemaMigrations() {
   await ensureColumn(db, 'startup_product_sales', 'customer_site_url', 'VARCHAR(500) NULL', 'TEXT NULL');
   await ensureColumn(db, 'startup_product_sales', 'maintenance_status', "VARCHAR(30) NOT NULL DEFAULT 'active'", "TEXT NOT NULL DEFAULT 'active'");
   await ensureColumn(db, 'startup_product_sales', 'maintenance_renewal_date', 'DATE NULL', 'TEXT NULL');
-
-  // Upgrade legacy dsa_loan_cases tables created prior to sales confirmation & payout sync
-  await ensureColumn(db, 'dsa_loan_cases', 'confirmed_by_sales', 'TINYINT(1) NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0');
-  await ensureColumn(db, 'dsa_loan_cases', 'confirmed_by_user_id', 'BIGINT UNSIGNED NULL', 'INTEGER NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'confirmed_at', 'DATETIME NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'required_docs_summary', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'pan_number', 'VARCHAR(20) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'aadhaar_last4', 'VARCHAR(12) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'date_of_birth', 'DATE NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'residential_address', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'co_applicant_name', 'VARCHAR(160) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'co_applicant_phone', 'VARCHAR(40) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'collateral_details', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'bank_application_ref', 'VARCHAR(120) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'sanction_letter_ref', 'VARCHAR(120) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'lan_account_no', 'VARCHAR(120) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'tds_deduction_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'net_commission_amount', 'DECIMAL(14,2) NULL', 'REAL NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'commission_payment_method', 'VARCHAR(50) NULL', 'TEXT NULL');
-  await ensureColumn(db, 'dsa_loan_cases', 'commission_utr', 'VARCHAR(120) NULL', 'TEXT NULL');
 
   // Performance indexes for snappy dashboards & zero full-table scans
   const indexes = [
@@ -957,11 +857,6 @@ export async function runSchemaMigrations() {
     ['startup_product_client_tickets', 'idx_sp_tickets_sale_status', 'sale_id, status'],
     ['office_expenses', 'idx_office_exp_group_date', 'expense_group, expense_date'],
     ['audit_logs', 'idx_audit_logs_created', 'created_at'],
-    ['dsa_loan_cases', 'idx_dsa_cases_status_conf', 'confirmed_by_sales, case_status, commission_status'],
-    ['dsa_loan_cases', 'idx_dsa_cases_lead', 'linked_lead_id'],
-    ['dsa_loan_cases', 'idx_dsa_cases_type', 'loan_type'],
-    ['dsa_loan_documents', 'idx_dsa_docs_case', 'dsa_loan_case_id, doc_status'],
-    ['dsa_loan_activities', 'idx_dsa_act_case', 'dsa_loan_case_id, created_at'],
   ];
 
   for (const [tableName, indexName, colsSql] of indexes) {

@@ -11,7 +11,6 @@ import accountantRoutes from './routes/accountant.js';
 import authRoutes from './routes/auth.js';
 import ceoRoutes from './routes/ceo.js';
 import developerRoutes from './routes/developer.js';
-import dsaLoansRoutes from './routes/dsaLoans.js';
 import existingClientsRoutes from './routes/existingClients.js';
 import financeRoutes from './routes/finance.js';
 import homeRoutes from './routes/home.js';
@@ -96,7 +95,6 @@ export function createApp() {
   app.use('/api/v1/existing-clients', existingClientsRoutes);
   app.use('/api/v1/startup-products', startupProductsRoutes);
   app.use('/api/v1/startup-client-maintenance', startupClientMaintenanceRoutes);
-  app.use('/api/v1/dsa-loans', dsaLoansRoutes);
 
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });

@@ -45,7 +45,6 @@ export default function CompanyHomePage() {
   const canAccessSalesRole = hasAnyRole([
     'sales_manager',
     'sales_executive',
-    'dsa_loan_officer',
     'web_sales',
     'app_sales',
     'ai_agent_sales',
@@ -129,8 +128,8 @@ export default function CompanyHomePage() {
   const existingClientsPath =
     !canAllExisting && singleTrackKey ? `/existing-clients?track=${singleTrackKey}` : '/existing-clients';
 
-  const mktStats = summary.marketing || { campaigns: 0, total_ad_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
-  const salesStats = summary.sales || { pipeline_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0, dsa_loan_leads: 0 };
+  const mktStats = summary.marketing || { campaigns: 0, total_ad_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0, dsa_loan_leads: 0, dsa_synced_leads: 0 };
+  const salesStats = summary.sales || { pipeline_leads: 0, web_leads: 0, app_leads: 0, ai_agent_leads: 0 };
   const salesTrackScope = resolveSalesTrackScope(user);
   const singleSalesMeta =
     !user?.isCeo && salesTrackScope !== null && salesTrackScope.length === 1
@@ -204,7 +203,7 @@ export default function CompanyHomePage() {
                   </div>
                   <h4 className="fw-bold mb-2">Digital Marketing &amp; Ad Leads</h4>
                   <p className="text-secondary mb-3">
-                    Run FB, Instagram, Google Ads &amp; Web campaigns — captured customer leads auto-route into Sales by Project Role.
+                    Run FB, Instagram, Google Ads, WhatsApp &amp; Web campaigns — IT/Startup leads route to Sales; DSA campaign leads sync straight to Zippy DSA Leads Portal.
                   </p>
                   <div className="row g-2 text-center mb-3">
                     <div className="col-3">
@@ -235,6 +234,9 @@ export default function CompanyHomePage() {
                   <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                     <span className="text-primary fw-semibold">
                       Open Digital Marketing &amp; Leads <i className="bi bi-arrow-right" />
+                    </span>
+                    <span className="badge bg-danger-subtle text-danger">
+                      {mktStats.dsa_loan_leads || 0} DSA Leads
                     </span>
                   </div>
                 </div>
@@ -316,9 +318,6 @@ export default function CompanyHomePage() {
                     <div className="d-flex flex-wrap gap-1">
                       {summary.overdue_calls > 0 && (
                         <span className="badge bg-danger sla-pulse">{summary.overdue_calls} Overdue SLA</span>
-                      )}
-                      {!singleSalesMeta && (
-                        <span className="badge bg-danger-subtle text-danger">{salesStats.dsa_loan_leads || 0} DSA Loans</span>
                       )}
                       <span className="badge bg-success-subtle text-success">{summary.confirmed_clients ?? 0} Confirmed</span>
                     </div>
