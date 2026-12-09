@@ -1,5 +1,8 @@
 import dotenv from 'dotenv';
+import path from 'node:path';
+import { PROJECT_ROOT } from './paths.js';
 
+dotenv.config({ path: path.join(PROJECT_ROOT, '.env') });
 dotenv.config();
 
 export const env = {

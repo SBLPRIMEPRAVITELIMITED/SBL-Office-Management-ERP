@@ -10,7 +10,8 @@
   },
   "scripts": {
     "dev": "node --watch server.js",
-    "build": "npm --prefix client install --no-audit --no-fund && npm --prefix client run build",
+    "build": "node scripts/build-client.mjs",
+    "postinstall": "node scripts/build-client.mjs --postinstall",
     "start": "node server.js",
     "migrate": "node backend/src/db/migrate.js",
     "test": "node --test backend/tests/*.test.js"

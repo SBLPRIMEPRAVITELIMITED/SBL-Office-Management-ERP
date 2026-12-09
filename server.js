@@ -1,10 +1,13 @@
+import fs from 'node:fs';
 import { createApp } from './backend/src/app.js';
 import { env } from './backend/src/config/env.js';
+import { CLIENT_INDEX_HTML } from './backend/src/config/paths.js';
 import { getDb } from './backend/src/db/client.js';
 import { initializeDatabase } from './backend/src/db/migrate.js';
 import { notifyRole } from './backend/src/services/auditLogger.js';
 import { processOverdueCallingTasks } from './backend/src/services/callingSlaService.js';
 import { addDaysSql } from './backend/src/utils/crypto.js';
+import { buildClient } from './scripts/build-client.mjs';
 
 async function checkExpiringIntegrationTokens() {
   const db = await getDb();
@@ -34,10 +37,31 @@ async function bootstrap() {
     console.error('[SBL] Database initialization failed:', err.message);
   }
 
-  const app = createApp();
+  const frontendBuildState = {
+    building: false,
+    error: null,
+  };
+
+  const app = createApp({ getFrontendBuildState: () => frontendBuildState });
   app.listen(env.port, () => {
     console.log(`[SBL] Server running on port ${env.port} (${env.nodeEnv})`);
   });
+
+  if (!fs.existsSync(CLIENT_INDEX_HTML) && process.env.SKIP_CLIENT_BUILD !== '1') {
+    frontendBuildState.building = true;
+    console.warn(`[SBL] Frontend bundle missing at ${CLIENT_INDEX_HTML}. Building automatically...`);
+    buildClient({ force: false, skipInstallIfPresent: true })
+      .then(() => {
+        frontendBuildState.building = false;
+        frontendBuildState.error = null;
+        console.log('[SBL] Frontend bundle built and ready to serve.');
+      })
+      .catch((err) => {
+        frontendBuildState.building = false;
+        frontendBuildState.error = err.message;
+        console.error('[SBL] Automatic frontend build failed:', err.message);
+      });
+  }
 
   // 10-Minute Calling SLA background monitor every 60 seconds
   setInterval(() => {

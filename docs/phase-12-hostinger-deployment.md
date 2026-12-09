@@ -4,10 +4,12 @@
 **Stack:** React.js (Vite + Bootstrap 5 + PWA) · Node.js (Express) · MySQL 8.x
 
 ## 1. Hostinger Web App (Node.js) Configuration
-1. Choose **Web App (Node.js)** in Hostinger hPanel and connect `https://github.com/zippytechsystems/Zippy-Software-Management-App.git` (`main`).
+1. Choose **Web App (Node.js)** in Hostinger hPanel and connect `https://github.com/sblprimeofficeprojects/SBL-Office-Management-Software-OS.git` (`main`).
 2. **Node.js Version:** `20` or `22` (LTS).
-3. **Build Command:** `npm run build` (installs `client/` and builds React production bundle to `client/dist/`).
-4. **Start / Entry File:** `server.js` (`npm start` -> `node server.js`).
+3. **Root Directory:** `/` (or the folder containing `package.json` and `server.js`).
+4. **Build Command:** `npm run build` (installs `client/` dependencies including Vite even under `NODE_ENV=production` and builds `client/dist/`). Note: `postinstall` also builds `client/dist/` automatically during `npm install`.
+5. **Output Directory:** **Leave empty** for Express/Node.js apps so Hostinger runs `server.js` instead of bypassing Express.
+6. **Start / Entry File:** `server.js` (`npm start` -> `node server.js`).
 
 ## 2. Environment Variables on Hostinger
 Configure these environment variables in Hostinger's Web App settings:

@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import multer from 'multer';
-import path from 'node:path';
 import fs from 'node:fs';
+import { STORAGE_UPLOADS_DIR } from '../config/paths.js';
 import { getDb } from '../db/client.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { completeCallTask, processOverdueCallingTasks, startCallTask } from '../services/callingSlaService.js';
 
-const uploadDir = path.resolve('storage/uploads');
+const uploadDir = STORAGE_UPLOADS_DIR;
 fs.mkdirSync(uploadDir, { recursive: true });
 const upload = multer({ dest: uploadDir, limits: { fileSize: 20 * 1024 * 1024 } });
 

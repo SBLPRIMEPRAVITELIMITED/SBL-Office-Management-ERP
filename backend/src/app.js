@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
+import { CLIENT_DIST_DIR } from './config/paths.js';
 import { getDb } from './db/client.js';
 import { httpCompression } from './middleware/compression.js';
 import accountantRoutes from './routes/accountant.js';
@@ -25,7 +26,7 @@ import startupProductsRoutes from './routes/startupProducts.js';
 import telecallerRoutes from './routes/telecaller.js';
 import webhookRoutes from './routes/webhooks.js';
 
-export function createApp() {
+export function createApp({ clientDist = CLIENT_DIST_DIR, getFrontendBuildState = null } = {}) {
   const app = express();
   app.set('trust proxy', 1);
 
@@ -96,33 +97,75 @@ export function createApp() {
   app.use('/api/v1/startup-products', startupProductsRoutes);
   app.use('/api/v1/startup-client-maintenance', startupClientMaintenanceRoutes);
 
-  app.use('/api/*', (_req, res) => {
+  app.use(['/api', '/api/*'], (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   // Serve built React frontend SPA in production / full-stack mode
-  const clientDist = path.resolve('client/dist');
-  if (fs.existsSync(clientDist)) {
-    const assetsDir = path.join(clientDist, 'assets');
-    if (fs.existsSync(assetsDir)) {
-      app.use('/assets', express.static(assetsDir, { maxAge: '365d', immutable: true }));
-    }
-    app.use(
-      express.static(clientDist, {
-        maxAge: '1h',
-        setHeaders: (res, filePath) => {
-          if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          }
-        },
-      })
-    );
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/')) return next();
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      return res.sendFile(path.join(clientDist, 'index.html'));
-    });
+  const resolvedClientDist = path.resolve(clientDist);
+  const indexHtmlPath = path.join(resolvedClientDist, 'index.html');
+  const assetsDir = path.join(resolvedClientDist, 'assets');
+
+  if (!fs.existsSync(indexHtmlPath) && process.env.NODE_ENV !== 'test') {
+    console.warn(`[SBL] Frontend bundle missing at ${indexHtmlPath}. Run "npm run build" to generate client/dist.`);
   }
+
+  app.use('/assets', express.static(assetsDir, { maxAge: '365d', immutable: true }));
+  app.use('/assets/*', (_req, res) => res.status(404).end());
+  app.use(
+    express.static(resolvedClientDist, {
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    })
+  );
+
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+
+    if (fs.existsSync(indexHtmlPath)) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      return res.sendFile(indexHtmlPath);
+    }
+
+    const buildState = typeof getFrontendBuildState === 'function' ? getFrontendBuildState() : null;
+    const isBuilding = Boolean(buildState?.building);
+    if (isBuilding) {
+      res.setHeader('Retry-After', '5');
+    }
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return res.status(503).type('html').send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    ${isBuilding ? '<meta http-equiv="refresh" content="5" />' : ''}
+    <title>SBL Office Management Software — Preparing Application</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #0b132b; color: #f8fafc; margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+      .card { max-width: 560px; background: #14213d; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 28px; box-shadow: 0 12px 32px rgba(0,0,0,0.35); }
+      h1 { margin: 0 0 12px; font-size: 20px; }
+      p { margin: 0 0 12px; color: #cbd5e1; line-height: 1.5; }
+      code { background: rgba(15,23,42,0.75); padding: 2px 6px; border-radius: 4px; color: #93c5fd; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>${isBuilding ? 'Preparing Frontend Build...' : 'Frontend Build Not Found'}</h1>
+      <p>${
+        isBuilding
+          ? 'The server is compiling the React application bundle right now. This page will automatically refresh in a few seconds.'
+          : 'The React production bundle (<code>client/dist/index.html</code>) has not been built on this server yet.'
+      }</p>
+      <p>Run <code>npm run build</code> (or verify Hostinger Build Command is <code>npm run build</code> and Output Directory is empty) and restart <code>server.js</code>.</p>
+      ${buildState?.error ? `<p><strong>Build error:</strong> <code>${String(buildState.error).replace(/[<>&]/g, '')}</code></p>` : ''}
+    </div>
+  </body>
+</html>`);
+  });
 
   app.use((err, _req, res, _next) => {
     const status = err.status || 500;
