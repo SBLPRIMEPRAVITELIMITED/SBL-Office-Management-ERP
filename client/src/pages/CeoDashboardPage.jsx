@@ -142,6 +142,7 @@ export default function CeoDashboardPage() {
         </div>
         <div className="d-flex flex-wrap gap-1">
           <Link to="/marketing" className="btn btn-sm btn-outline-primary">Marketing</Link>
+          <Link to="/telecaller" className="btn btn-sm btn-outline-danger">Telecaller</Link>
           <Link to="/sales" className="btn btn-sm btn-outline-dark">Sales</Link>
           <Link to="/it-developers" className="btn btn-sm btn-outline-info">Developers</Link>
           <Link to="/manager" className="btn btn-sm btn-outline-success">Manager</Link>
@@ -149,6 +150,7 @@ export default function CeoDashboardPage() {
           <Link to="/startup-products" className="btn btn-sm btn-outline-primary">Startup Products</Link>
           <Link to="/startup-product-maintenance" className="btn btn-sm btn-outline-danger">Product Clients Maint.</Link>
           <Link to="/accountant" className="btn btn-sm btn-outline-danger">Accountant</Link>
+          <Link to="/ceo/employees" className="btn btn-sm btn-outline-dark">Employees &amp; Roles</Link>
         </div>
       </div>
 

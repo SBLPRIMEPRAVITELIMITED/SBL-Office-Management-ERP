@@ -51,6 +51,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter username or email"
+                  autoComplete="username"
                   required
                   autoFocus
                 />
@@ -63,6 +64,8 @@ export default function LoginPage() {
                     className="form-control"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password"
+                    autoComplete="current-password"
                     required
                   />
                   <button
@@ -84,7 +87,7 @@ export default function LoginPage() {
               <div className="mt-4 pt-3 border-top">
                 <div className="small text-secondary fw-semibold mb-2">Seeded Staff Accounts (DEV):</div>
                 <div className="row g-1 small text-secondary">
-                  <div className="col-6"><code>ceo@zippyenterprises.in</code></div>
+                  <div className="col-6"><code>ZippyEnterprises</code></div>
                   <div className="col-6"><code>marketing@zippyenterprises.in</code></div>
                   <div className="col-6"><code>telecaller@zippyenterprises.in</code></div>
                   <div className="col-6"><code>sales.exec@zippyenterprises.in</code></div>

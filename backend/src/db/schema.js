@@ -21,6 +21,7 @@ const TABLES_DDL = [
   `CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
+    username VARCHAR(100) NULL,
     email VARCHAR(160) NOT NULL UNIQUE,
     phone VARCHAR(30) NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -792,6 +793,7 @@ export async function runSchemaMigrations() {
   }
 
   // Idempotent additive columns for existing MySQL / SQLite deployments
+  await ensureColumn(db, 'users', 'username', 'VARCHAR(100) NULL', 'TEXT NULL');
   await ensureColumn(db, 'projects', 'service_track', 'VARCHAR(40) NULL');
   await ensureColumn(db, 'projects', 'requirements_summary', 'TEXT NULL');
 
@@ -832,6 +834,7 @@ export async function runSchemaMigrations() {
 
   // Performance indexes for snappy dashboards & zero full-table scans
   const indexes = [
+    ['users', 'idx_users_username', 'username'],
     ['leads', 'idx_leads_enquired_at', 'enquired_at'],
     ['leads', 'idx_leads_updated_at', 'updated_at'],
     ['leads', 'idx_leads_track_div', 'service_track, business_division_id'],

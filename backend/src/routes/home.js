@@ -49,6 +49,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       startupProductSalesAll,
       zippyInternalAll,
       startupClientTicketsOpenRow,
+      allRolesRows,
     ] = await Promise.all([
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads WHERE enquired_at LIKE ?', [`${todayPrefix}%`]),
       db.queryOne('SELECT COUNT(*) AS cnt FROM leads'),
@@ -98,6 +99,16 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
       db.query("SELECT id, sale_amount, payment_status, maintenance_status FROM startup_product_sales"),
       db.query("SELECT id, delivery_status, manager_expense_status, ceo_review_status FROM it_projects WHERE project_scope = 'zippy_internal'"),
       db.queryOne("SELECT COUNT(*) AS cnt FROM startup_product_client_tickets WHERE status IN ('open', 'in_progress')"),
+      req.user.isCeo
+        ? db.query('SELECT id, slug, name, description, dashboard_route FROM roles ORDER BY id ASC')
+        : db.query(
+            `SELECT r.id, r.slug, r.name, r.description, r.dashboard_route
+             FROM roles r
+             INNER JOIN role_user ru ON ru.role_id = r.id
+             WHERE ru.user_id = ?
+             ORDER BY r.id ASC`,
+            [req.user.id]
+          ),
     ]);
 
     const totalRevenueRow = await db.queryOne("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status = 'verified'");
@@ -220,6 +231,7 @@ router.get('/home/summary', authenticate, async (req, res, next) => {
             }
           : null,
       },
+      roles: allRolesRows,
     });
   } catch (err) {
     next(err);

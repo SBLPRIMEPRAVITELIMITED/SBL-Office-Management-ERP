@@ -69,7 +69,7 @@ export default function CeoEmployeesPage() {
                   {data.users.map((u) => (
                     <tr key={u.id}>
                       <td><code>{u.employee_code || '-'}</code></td>
-                      <td><div className="fw-semibold">{u.name}</div><div className="small text-secondary">{u.email}</div></td>
+                      <td><div className="fw-semibold">{u.name}</div><div className="small text-secondary">{u.username ? <span><code>{u.username}</code> · </span> : null}{u.email}</div></td>
                       <td><span className="badge bg-primary-subtle text-primary">{u.role_name}</span></td>
                       <td className="small">{u.department} · {u.designation}</td>
                       <td><span className={`badge ${u.is_active ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>{u.is_active ? 'Active' : 'Disabled'}</span></td>

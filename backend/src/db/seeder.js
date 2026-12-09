@@ -1,5 +1,5 @@
 import { getDb } from './client.js';
-import { hashPassword } from '../utils/crypto.js';
+import { hashPassword, verifyPassword } from '../utils/crypto.js';
 
 const PERMISSIONS = [
   ['ceo.dashboard', 'ceo', 'View CEO Command Center'],
@@ -278,26 +278,62 @@ export async function runSeeders() {
   // Seeded Staff Accounts (only created if missing; zero hardcoded customer records)
   const itDiv = await db.queryOne('SELECT id FROM business_divisions WHERE code = ?', ['IT_SERVICES']);
 
-  // Migrate legacy seeded CEO username to zippyenterprises26@gmail.com with configured password
+  // Migrate legacy seeded CEO account to username ZippyEnterprises with configured password
+  const ceoRoleRow = await db.queryOne("SELECT id FROM roles WHERE slug = 'ceo'");
   const legacyCeo = await db.queryOne('SELECT id FROM users WHERE email = ?', ['ceo@zippyenterprises.in']);
   const newCeoExists = await db.queryOne('SELECT id FROM users WHERE email = ?', ['zippyenterprises26@gmail.com']);
   if (legacyCeo && !newCeoExists) {
     const ceoHash = await hashPassword('M.zippy@909');
     await db.execute(
-      'UPDATE users SET email = ?, password_hash = ? WHERE id = ?',
-      ['zippyenterprises26@gmail.com', ceoHash, legacyCeo.id]
+      'UPDATE users SET email = ?, username = ?, password_hash = ?, is_active = 1 WHERE id = ?',
+      ['zippyenterprises26@gmail.com', 'ZippyEnterprises', ceoHash, legacyCeo.id]
     );
   }
 
+  let existingCeoUser = await db.queryOne(
+    'SELECT id, username, password_hash FROM users WHERE LOWER(username) = ? OR email = ?',
+    ['zippyenterprises', 'zippyenterprises26@gmail.com']
+  );
+  if (!existingCeoUser && ceoRoleRow) {
+    existingCeoUser = await db.queryOne(
+      `SELECT u.id, u.username, u.password_hash
+       FROM users u
+       INNER JOIN role_user ru ON ru.user_id = u.id
+       WHERE ru.role_id = ?
+       ORDER BY u.id ASC
+       LIMIT 1`,
+      [ceoRoleRow.id]
+    );
+  }
+  if (existingCeoUser) {
+    const hasExpectedUsername = existingCeoUser.username === 'ZippyEnterprises';
+    const hasExpectedPassword = await verifyPassword('M.zippy@909', existingCeoUser.password_hash);
+    if (!hasExpectedUsername || !hasExpectedPassword) {
+      const ceoHash = hasExpectedPassword ? existingCeoUser.password_hash : await hashPassword('M.zippy@909');
+      await db.execute(
+        'UPDATE users SET username = ?, password_hash = ?, is_active = 1 WHERE id = ?',
+        ['ZippyEnterprises', ceoHash, existingCeoUser.id]
+      );
+    }
+  }
+
   for (const [name, email, phone, roleSlug, code, dept, designation, calls, dev, plainPassword] of STAFF) {
-    let user = await db.queryOne('SELECT id FROM users WHERE email = ?', [email]);
+    const staffUsername = roleSlug === 'ceo' ? 'ZippyEnterprises' : null;
+    let user = await db.queryOne(
+      staffUsername
+        ? 'SELECT id, username FROM users WHERE email = ? OR LOWER(username) = ?'
+        : 'SELECT id, username FROM users WHERE email = ?',
+      staffUsername ? [email, staffUsername.toLowerCase()] : [email]
+    );
     if (!user) {
       const pwHash = await hashPassword(plainPassword);
       const res = await db.execute(
-        'INSERT INTO users (name, email, phone, password_hash, is_active, preferred_theme) VALUES (?, ?, ?, ?, 1, ?)',
-        [name, email, phone, pwHash, 'light']
+        'INSERT INTO users (name, username, email, phone, password_hash, is_active, preferred_theme) VALUES (?, ?, ?, ?, ?, 1, ?)',
+        [name, staffUsername, email, phone, pwHash, 'light']
       );
       user = { id: res.insertId };
+    } else if (staffUsername && user.username !== staffUsername) {
+      await db.execute('UPDATE users SET username = ? WHERE id = ?', [staffUsername, user.id]);
     }
 
     const role = await db.queryOne('SELECT id FROM roles WHERE slug = ?', [roleSlug]);

@@ -464,7 +464,7 @@ router.get('/employees', async (req, res, next) => {
     const db = await getDb();
     const [users, roles, divisions] = await Promise.all([
       db.query(
-        `SELECT u.id, u.name, u.email, u.phone, u.is_active, e.employee_code, e.department, e.designation,
+        `SELECT u.id, u.name, u.username, u.email, u.phone, u.is_active, e.employee_code, e.department, e.designation,
                 r.slug AS role_slug, r.name AS role_name
          FROM users u
          LEFT JOIN employees e ON e.user_id = u.id
@@ -483,18 +483,19 @@ router.get('/employees', async (req, res, next) => {
 
 router.post('/employees', async (req, res, next) => {
   try {
-    const { name, email, phone, password, role_slug, department, designation, primary_division_id, is_available_for_calls, is_available_for_dev } = req.body || {};
+    const { name, username, email, phone, password, role_slug, department, designation, primary_division_id, is_available_for_calls, is_available_for_dev } = req.body || {};
     if (!name || !email || !password || !role_slug || !department || !designation) {
       return res.status(422).json({ error: 'All required employee fields must be provided.' });
     }
+    const cleanUsername = username ? String(username).trim() : null;
     const passwordHash = await hashPassword(password);
     const userId = await withTransaction(async (tx) => {
       const role = await tx.queryOne('SELECT id FROM roles WHERE slug = ?', [role_slug]);
       if (!role) throw new Error('Invalid role slug');
 
       const uRes = await tx.execute(
-        'INSERT INTO users (name, email, phone, password_hash, is_active) VALUES (?, ?, ?, ?, 1)',
-        [name, email, phone || null, passwordHash]
+        'INSERT INTO users (name, username, email, phone, password_hash, is_active) VALUES (?, ?, ?, ?, ?, 1)',
+        [name, cleanUsername, email, phone || null, passwordHash]
       );
       await tx.execute('INSERT INTO role_user (role_id, user_id) VALUES (?, ?)', [role.id, uRes.insertId]);
       await tx.execute(

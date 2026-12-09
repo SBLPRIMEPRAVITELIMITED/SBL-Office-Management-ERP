@@ -26,7 +26,7 @@ export async function loadUserWithRoles(userId, { bypassCache = false } = {}) {
   const db = await getDb();
   const [user, roles, employee] = await Promise.all([
     db.queryOne(
-      'SELECT id, name, email, phone, is_active, preferred_theme, last_login_at FROM users WHERE id = ?',
+      'SELECT id, name, username, email, phone, is_active, preferred_theme, last_login_at FROM users WHERE id = ?',
       [uid]
     ),
     db.query(

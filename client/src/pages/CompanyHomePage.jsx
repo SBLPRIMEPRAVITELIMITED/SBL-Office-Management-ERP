@@ -6,6 +6,26 @@ import { COMPANY_MODULES } from '../config/zippyModules.js';
 import { ALL_TRACK_META, TRACK_META, resolveSalesTrackScope } from '../config/developerTracks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
+const ROLE_CARD_META = {
+  ceo: { icon: 'bi-speedometer2', color: 'dark' },
+  digital_marketing_manager: { icon: 'bi-megaphone-fill', color: 'primary' },
+  digital_marketing_employee: { icon: 'bi-badge-ad-fill', color: 'primary' },
+  sales_manager: { icon: 'bi-briefcase-fill', color: 'dark' },
+  sales_telecaller: { icon: 'bi-telephone-inbound-fill', color: 'danger' },
+  sales_executive: { icon: 'bi-person-workspace', color: 'secondary' },
+  web_sales: { icon: 'bi-globe', color: 'primary' },
+  app_sales: { icon: 'bi-phone-fill', color: 'success' },
+  ai_agent_sales: { icon: 'bi-robot', color: 'info' },
+  manager: { icon: 'bi-cash-coin', color: 'success' },
+  maintenance_manager: { icon: 'bi-shield-check', color: 'warning' },
+  developer: { icon: 'bi-code-square', color: 'info' },
+  web_developer: { icon: 'bi-window-fullscreen', color: 'primary' },
+  app_developer: { icon: 'bi-phone', color: 'success' },
+  ai_agent_developer: { icon: 'bi-cpu-fill', color: 'info' },
+  accountant: { icon: 'bi-calculator-fill', color: 'danger' },
+  finance_employee: { icon: 'bi-bank', color: 'danger' },
+};
+
 function HomeModuleCard({
   colCls,
   to,
@@ -111,11 +131,13 @@ export default function CompanyHomePage() {
     },
   };
   const [summary, setSummary] = useState(() => getCachedApi('/home/summary')?.summary || defaultSummary);
+  const [roles, setRoles] = useState(() => getCachedApi('/home/summary')?.roles || user?.roles || []);
 
   useEffect(() => {
     apiFetch('/home/summary')
       .then((res) => {
         if (res?.summary) setSummary(res.summary);
+        if (Array.isArray(res?.roles)) setRoles(res.roles);
       })
       .catch(() => {});
   }, []);
@@ -582,6 +604,63 @@ export default function CompanyHomePage() {
             />
           ))}
         </div>
+
+        {roles.length > 0 && (
+          <div className="mt-4 pt-3 border-top">
+            <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+              <div>
+                <h5 className="fw-bold mb-0">
+                  <i className="bi bi-people-fill text-primary me-2" />
+                  {user?.isCeo ? `All Company Roles & Direct Dashboards (${roles.length})` : `My Assigned Roles (${roles.length})`}
+                </h5>
+                <div className="text-secondary small">
+                  {user?.isCeo
+                    ? 'Open any department or staff role workspace directly from the company dashboard.'
+                    : 'Your authorized department role workspaces.'}
+                </div>
+              </div>
+              {user?.isCeo && (
+                <Link to="/ceo/employees" className="btn btn-sm btn-outline-dark">
+                  <i className="bi bi-person-gear me-1" /> Manage Employees &amp; Roles
+                </Link>
+              )}
+            </div>
+
+            <div className="row g-2">
+              {roles.map((r) => {
+                const meta = ROLE_CARD_META[r.slug] || { icon: 'bi-person-badge', color: 'primary' };
+                const badgeTone = meta.color === 'dark' ? 'bg-dark-subtle text-dark' : `bg-${meta.color}-subtle text-${meta.color}`;
+                return (
+                  <div className="col-12 col-sm-6 col-md-4 col-lg-3" key={r.slug}>
+                    <Link to={r.dashboard_route || '/home'} className="text-decoration-none text-body">
+                      <div className="zippy-module-box bg-body p-3 h-100 d-flex flex-column justify-content-between border">
+                        <div>
+                          <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <span className={`badge ${badgeTone} px-2 py-1`}>
+                              <i className={`bi ${meta.icon} me-1`} />
+                              {r.name}
+                            </span>
+                          </div>
+                          {r.description && (
+                            <p className="text-secondary mb-2" style={{ fontSize: '0.74rem', lineHeight: 1.35 }}>
+                              {r.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="d-flex justify-content-between align-items-center pt-2 border-top small">
+                          <code className="text-secondary" style={{ fontSize: '0.68rem' }}>{r.dashboard_route || '/home'}</code>
+                          <span className={`fw-semibold text-${meta.color}`}>
+                            Open <i className="bi bi-arrow-right" />
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </Layout>
   );
