@@ -226,6 +226,14 @@ export default function App() {
             }
           />
           <Route
+            path="/it-developers/sbl-projects"
+            element={
+              <Protected roles={DEVELOPER_ROLES}>
+                <ItDevelopersHubPage activeTrack="zippy_internal" />
+              </Protected>
+            }
+          />
+          <Route
             path="/it-developers/zippy-projects"
             element={
               <Protected roles={DEVELOPER_ROLES}>

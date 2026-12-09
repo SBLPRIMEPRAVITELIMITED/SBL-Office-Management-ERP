@@ -8,7 +8,7 @@ import { DSA_MARKETING_TARGET, inferLeadServiceTrack } from '../utils/trackAcces
 
 const DICT = {
   en: {
-    welcome_division: "Welcome to Zippy Enterprises Private Limited!\n\nThank you for contacting us.\nWhich business service are you interested in?",
+    welcome_division: "Welcome to SBL Management Office Software!\n\nThank you for contacting us.\nWhich business service are you interested in?",
     ask_project: 'Which project or service category are you interested in?',
     ask_requirements: 'Please briefly explain your project requirements.',
     ask_budget: 'What is your approximate project budget?',
@@ -18,12 +18,12 @@ const DICT = {
     btn_select_budget: 'Select Budget',
     btn_yes_now: 'Yes, Call Me Now',
     btn_schedule: 'Preferred Time',
-    final_10min_reply: "Thank you for your interest in Zippy Enterprises Private Limited.\n\nYour enquiry has been successfully registered.\n\nOur Sales Team will contact you within 10 minutes to discuss your project requirements and pricing.\n\nThank you!",
-    dsa_loan_reply: "Thank you for contacting Zippy Enterprises Private Limited!\n\nYour loan enquiry has been registered and forwarded directly to our DSA Loan Team. Our loan executive will contact you shortly.",
+    final_10min_reply: "Thank you for your interest in SBL Management Office Software.\n\nYour enquiry has been successfully registered.\n\nOur Sales Team will contact you within 10 minutes to discuss your project requirements and pricing.\n\nThank you!",
+    dsa_loan_reply: "Thank you for contacting SBL Management Office Software!\n\nYour loan enquiry has been registered and forwarded directly to our DSA Loan Team. Our loan executive will contact you shortly.",
     already_registered: 'Your enquiry is already registered! Our team will reach out shortly.',
   },
   te: {
-    welcome_division: "జిప్పీ ఎంటర్‌ప్రైజెస్ ప్రైవేట్ లిమిటెడ్‌కు స్వాగతం!\n\nమమ్మల్ని సంప్రదించినందుకు ధన్యవాదాలు.\nమీకు ఏ బిజినెస్ సర్వీస్ కావాలి?",
+    welcome_division: "SBL మేనేజ్‌మెంట్ ఆఫీస్ సాఫ్ట్‌వేర్‌కు స్వాగతం!\n\nమమ్మల్ని సంప్రదించినందుకు ధన్యవాదాలు.\nమీకు ఏ బిజినెస్ సర్వీస్ కావాలి?",
     ask_project: 'మీకు ఏ ప్రాజెక్ట్ మోడల్ / సర్వీస్ కావాలి?',
     ask_requirements: 'దయచేసి మీ ప్రాజెక్ట్ అవసరాలను సంక్షిప్తంగా వివరించండి.',
     ask_budget: 'మీ అంచనా ప్రాజెక్ట్ బడ్జెట్ ఎంత?',
@@ -33,12 +33,12 @@ const DICT = {
     btn_select_budget: 'బడ్జెట్ ఎంచుకోండి',
     btn_yes_now: 'అవును, ఇప్పుడే కాల్ చేయండి',
     btn_schedule: 'సమయం సూచించండి',
-    final_10min_reply: "జిప్పీ ఎంటర్‌ప్రైజెస్ ప్రైవేట్ లిమిటెడ్ పట్ల మీ ఆసక్తికి ధన్యవాదాలు.\n\nమీ ఎంక్వైరీ విజయవంతంగా నమోదు చేయబడింది.\n\nమీ ప్రాజెక్ట్ అవసరాలు మరియు ధర గురించి మాట్లాడటానికి మా సేల్స్ టీమ్ 10 నిమిషాల్లో మిమ్మల్ని సంప్రదిస్తుంది.\n\nధన్యవాదాలు!",
-    dsa_loan_reply: "జిప్పీ ఎంటర్‌ప్రైజెస్‌కు స్వాగతం!\n\nమీ లోన్ ఎంక్వైరీ నేరుగా మా DSA లోన్ టీమ్‌కు పంపబడింది. మా లోన్ ఎగ్జిక్యూటివ్ త్వరలో మిమ్మల్ని సంప్రదిస్తారు.",
+    final_10min_reply: "SBL మేనేజ్‌మెంట్ ఆఫీస్ సాఫ్ట్‌వేర్ పట్ల మీ ఆసక్తికి ధన్యవాదాలు.\n\nమీ ఎంక్వైరీ విజయవంతంగా నమోదు చేయబడింది.\n\nమీ ప్రాజెక్ట్ అవసరాలు మరియు ధర గురించి మాట్లాడటానికి మా సేల్స్ టీమ్ 10 నిమిషాల్లో మిమ్మల్ని సంప్రదిస్తుంది.\n\nధన్యవాదాలు!",
+    dsa_loan_reply: "SBL మేనేజ్‌మెంట్ ఆఫీస్‌కు స్వాగతం!\n\nమీ లోన్ ఎంక్వైరీ నేరుగా మా DSA లోన్ టీమ్‌కు పంపబడింది. మా లోన్ ఎగ్జిక్యూటివ్ త్వరలో మిమ్మల్ని సంప్రదిస్తారు.",
     already_registered: 'మీ ఎంక్వైరీ ఇప్పటికే నమోదైంది! మా సేల్స్ టీమ్ త్వరలో సంప్రదిస్తుంది.',
   },
   hi: {
-    welcome_division: "ज़िप्पी एंटरप्राइजेज प्राइवेट लिमिटेड में आपका स्वागत है!\n\nसंपर्क करने के लिए धन्यवाद।\nआप किस बिजनेस सेवा में रुचि रखते हैं?",
+    welcome_division: "SBL मैनेजमेंट ऑफिस सॉफ्टवेयर में आपका स्वागत है!\n\nसंपर्क करने के लिए धन्यवाद।\nआप किस बिजनेस सेवा में रुचि रखते हैं?",
     ask_project: 'आप किस प्रोजेक्ट मॉडल या सेवा में रुचि रखते हैं?',
     ask_requirements: 'कृपया अपनी प्रोजेक्ट आवश्यकताओं के बारे में संक्षेप में बताएं।',
     ask_budget: 'आपका अनुमानित प्रोजेक्ट बजट क्या है?',
@@ -48,8 +48,8 @@ const DICT = {
     btn_select_budget: 'बजट चुनें',
     btn_yes_now: 'हाँ, अभी कॉल करें',
     btn_schedule: 'समय बताएं',
-    final_10min_reply: "ज़िप्पी एंटरप्राइजेज प्राइवेट लिमिटेड में रुचि दिखाने के लिए धन्यवाद।\n\nआपकी पूछताछ सफलतापूर्वक दर्ज कर ली गई है।\n\nहमारी सेल्स टीम प्रोजेक्ट आवश्यकताओं और मूल्य पर चर्चा करने के लिए 10 मिनट के भीतर आपसे संपर्क करेगी।\n\nधन्यवाद!",
-    dsa_loan_reply: "ज़िप्पी एंटरप्राइजेज में संपर्क करने के लिए धन्यवाद!\n\nआपकी लोन पूछताछ सीधे हमारी DSA लोन टीम को भेज दी गई है। हमारे लोन अधिकारी शीघ्र ही आपसे संपर्क करेंगे।",
+    final_10min_reply: "SBL मैनेजमेंट ऑफिस सॉफ्टवेयर में रुचि दिखाने के लिए धन्यवाद।\n\nआपकी पूछताछ सफलतापूर्वक दर्ज कर ली गई है।\n\nहमारी सेल्स टीम प्रोजेक्ट आवश्यकताओं और मूल्य पर चर्चा करने के लिए 10 मिनट के भीतर आपसे संपर्क करेगी।\n\nधन्यवाद!",
+    dsa_loan_reply: "SBL मैनेजमेंट ऑफिस में संपर्क करने के लिए धन्यवाद!\n\nआपकी लोन पूछताछ सीधे हमारी DSA लोन टीम को भेज दी गई है। हमारे लोन अधिकारी शीघ्र ही आपसे संपर्क करेंगे।",
     already_registered: 'आपकी पूछताछ पहले से दर्ज है! हमारी टीम शीघ्र ही संपर्क करेगी।',
   },
 };
@@ -189,7 +189,7 @@ export async function handleInboundWhatsAppMessage(incoming) {
         description: String(d.description || '').slice(0, 70),
       };
     });
-    await sendWhatsAppList(conv, lead, t(lang, 'welcome_division'), t(lang, 'btn_select_service'), 'Zippy Divisions', rows);
+    await sendWhatsAppList(conv, lead, t(lang, 'welcome_division'), t(lang, 'btn_select_service'), 'SBL Divisions', rows);
   };
 
   const sendModels = async (division) => {

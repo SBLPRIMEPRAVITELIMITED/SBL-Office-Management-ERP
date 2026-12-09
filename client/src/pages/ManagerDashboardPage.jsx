@@ -15,7 +15,7 @@ import {
 export default function ManagerDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTrack = searchParams.get('track') || '';
-  const initialTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'deals';
+  const initialTab = ['sbl_internal', 'zippy_internal'].includes(searchParams.get('tab')) ? 'zippy_internal' : 'deals';
   const [data, setData] = useState({
     stats: {},
     submitted_projects: [],
@@ -82,7 +82,7 @@ export default function ManagerDashboardPage() {
 
   useEffect(() => {
     const paramTrack = searchParams.get('track') || '';
-    const paramTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'deals';
+    const paramTab = ['sbl_internal', 'zippy_internal'].includes(searchParams.get('tab')) ? 'zippy_internal' : 'deals';
     if (paramTrack !== trackFilter) setTrackFilter(paramTrack);
     if (paramTab !== activeTab) setActiveTab(paramTab);
   }, [searchParams]);
@@ -92,7 +92,7 @@ export default function ManagerDashboardPage() {
   const selectTab = (nextTab) => {
     setActiveTab(nextTab);
     const nextParams = new URLSearchParams(searchParams);
-    if (nextTab === 'zippy_internal') nextParams.set('tab', 'zippy_internal');
+    if (nextTab === 'zippy_internal') nextParams.set('tab', 'sbl_internal');
     else nextParams.delete('tab');
     setSearchParams(nextParams, { replace: true });
   };
@@ -260,7 +260,7 @@ export default function ManagerDashboardPage() {
       )}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
-      {/* Top Switcher: Custom Client Deal Closures vs Zippy Enterprises Pvt Ltd Build Expenses */}
+      {/* Top Switcher: Custom Client Deal Closures vs SBL Management Office Build Expenses */}
       <div className="d-flex flex-wrap gap-2 mb-4">
         <button
           type="button"
@@ -276,7 +276,7 @@ export default function ManagerDashboardPage() {
           className={`btn ${activeTab === 'zippy_internal' ? 'btn-danger fw-semibold' : 'btn-outline-danger'}`}
         >
           <i className="bi bi-building-fill-gear me-1" />
-          Zippy Enterprises Pvt Ltd — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
+          SBL Management Office — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
           {(data.zippy_internal_stats?.pending_expense_check || 0) > 0 && (
             <span className="badge bg-warning text-dark ms-2">
               {data.zippy_internal_stats.pending_expense_check} Pending Check
@@ -295,7 +295,7 @@ export default function ManagerDashboardPage() {
                 Check Internal Build Expense — {expenseTarget.project_title} ({expenseTarget.project_code})
               </h5>
               <div className="small text-secondary">
-                Developer: {expenseTarget.developer_name || 'Zippy Team'} · Live/Demo: {expenseTarget.latest_deliverable_url || expenseTarget.live_url || 'N/A'}
+                Developer: {expenseTarget.developer_name || 'SBL Team'} · Live/Demo: {expenseTarget.latest_deliverable_url || expenseTarget.live_url || 'N/A'}
               </div>
             </div>
             <button type="button" className="btn-close" onClick={() => setExpenseTarget(null)} />
@@ -330,7 +330,7 @@ export default function ManagerDashboardPage() {
                   checked={expenseForm.record_office_expense}
                   onChange={(e) => setExpenseForm({ ...expenseForm, record_office_expense: e.target.checked })}
                 />
-                Also sync this build expense to Accountant Zippy Office Expenses ledger
+                Also sync this build expense to Accountant SBL Office Expenses ledger
               </label>
               <div className="d-flex gap-2">
                 <button type="button" className="btn btn-outline-secondary" onClick={() => setExpenseTarget(null)}>Cancel</button>
@@ -344,14 +344,14 @@ export default function ManagerDashboardPage() {
         </div>
       )}
 
-      {/* Zippy Enterprises Private Limited Internal Builds Queue (Visible when zippy_internal tab active or always accessible cleanly) */}
+      {/* SBL Management Office Internal Builds Queue */}
       {activeTab === 'zippy_internal' && (
         <div className="zippy-card bg-body p-4 mb-4 border border-danger-subtle">
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
               <h5 className="fw-bold mb-0">
                 <i className="bi bi-building-fill-gear text-danger me-2" />
-                Zippy Enterprises Private Limited — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
+                SBL Management Office — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
               </h5>
               <div className="small text-secondary">
                 Check how much expense was incurred building our own company websites, apps &amp; startup ideas, then forward to CEO Dashboard.
@@ -366,7 +366,7 @@ export default function ManagerDashboardPage() {
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr>
-                  <th>Zippy Project &amp; Product</th>
+                  <th>SBL Project &amp; Product</th>
                   <th>Developer &amp; Build Links</th>
                   <th>Build Stage</th>
                   <th>Build Expense (INR)</th>
@@ -378,7 +378,7 @@ export default function ManagerDashboardPage() {
                 {(data.zippy_internal_projects || []).length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center text-secondary py-4">
-                      No Zippy Enterprises Pvt Ltd internal projects sent from Startup Ideas Portal yet.
+                      No SBL Management Office internal projects sent from Startup Ideas Portal yet.
                     </td>
                   </tr>
                 ) : (
@@ -394,7 +394,7 @@ export default function ManagerDashboardPage() {
                           </div>
                         </td>
                         <td className="small">
-                          <div>Dev: <strong>{p.developer_name || 'Zippy Team'}</strong></div>
+                          <div>Dev: <strong>{p.developer_name || 'SBL Team'}</strong></div>
                           {liveUrl && (
                             <a href={liveUrl} target="_blank" rel="noreferrer" className="text-decoration-none">
                               <i className="bi bi-box-arrow-up-right me-1" />{liveUrl}

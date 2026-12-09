@@ -110,7 +110,7 @@ export default function TelecallerLeadPage() {
             ) : (
               waMsgs.map((m) => (
                 <div key={m.id} className={`p-2 rounded-3 mb-2 small ${m.direction === 'inbound' ? 'bg-body-tertiary' : 'bg-primary-subtle'}`}>
-                  <div className="fw-semibold">{m.direction === 'inbound' ? lead.customer_name : 'Zippy Bot'}</div>
+                  <div className="fw-semibold">{m.direction === 'inbound' ? lead.customer_name : 'SBL Bot'}</div>
                   <div style={{ whiteSpace: 'pre-line' }}>{m.body_text}</div>
                 </div>
               ))

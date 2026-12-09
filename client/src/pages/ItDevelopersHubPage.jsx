@@ -231,7 +231,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         type: 'success',
         text:
           res.project.project_scope === 'zippy_internal'
-            ? `Submitted Zippy Pvt Ltd build ${res.project.project_code} (${res.project.project_title}) to Manager Dashboard for internal expense review!`
+            ? `Submitted SBL Office build ${res.project.project_code} (${res.project.project_title}) to Manager Dashboard for internal expense review!`
             : `Submitted ${res.project.project_code} (${res.project.business_name}) to Manager Dashboard — ready for Manager to close deal money!`,
       });
       await loadDashboard();
@@ -315,7 +315,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const stats = data.stats || {};
   const activeMeta = !isZippyInternal && activeTrack !== 'all' ? (ALL_TRACK_META[activeTrack] || TRACK_META[activeTrack]) : null;
   const pageTitle = isZippyInternal
-    ? 'Zippy Enterprises Private Limited Projects'
+    ? 'SBL Management Office Projects'
     : activeMeta
       ? `${activeMeta.label} — Confirmed Clients Dashboard`
       : 'Developers Dashboard — Confirmed Clients Hub';
@@ -326,12 +326,12 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         <div>
           <span className={`badge mb-1 ${isZippyInternal ? 'bg-danger-subtle text-danger' : 'bg-info-subtle text-info'}`}>
             {isZippyInternal
-              ? 'ZIPPY ENTERPRISES PRIVATE LIMITED · INTERNAL COMPANY PROJECTS'
+              ? 'SBL MANAGEMENT OFFICE SOFTWARE · INTERNAL OFFICE PROJECTS'
               : 'DEVELOPERS WORKSPACE · CLIENTS SUCCESS DASHBOARD'}
           </span>
           <h3 className="fw-bold mb-1">
             {isZippyInternal
-              ? 'Zippy Enterprises Private Limited Projects'
+              ? 'SBL Management Office Projects'
               : activeMeta
                 ? `${activeMeta.label} — Confirmed Clients`
                 : 'Developers Dashboard — Main Confirmed Clients Hub'}
@@ -341,7 +341,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               ? 'Internal company startup ideas, own websites & business apps sent from the Startup Ideas Portal — Start build, develop & submit to Manager for expense check.'
               : activeMeta
                 ? `${activeMeta.subtitle} · Review confirmed client requirements from Sales and click Start Project.`
-                : 'Main Clients Success dashboard for Web Developer, App Developer, AI Agent Automation & Zippy Pvt Ltd Projects — review requirements, start projects & manage maintenance.'}
+                : 'Main Clients Success dashboard for Web Developer, App Developer, AI Agent Automation & SBL Office Projects — review requirements, start projects & manage maintenance.'}
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -384,7 +384,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               <h5 className="fw-bold text-success mb-0">
                 <i className="bi bi-cloud-check-fill me-2" />
                 {submitForm.service_track === 'zippy_internal'
-                  ? 'Submit Zippy Enterprises Pvt Ltd Project to Manager (Expense Check)'
+                  ? 'Submit SBL Management Office Project to Manager (Expense Check)'
                   : 'Submit Completed Client Project to Manager Dashboard'}
               </h5>
               <div className="small text-secondary">
@@ -406,7 +406,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                 {allowedTracks.map((t) => (
                   <option key={t.key} value={t.key}>{t.label}</option>
                 ))}
-                <option value="zippy_internal">Zippy Enterprises Pvt Ltd Projects (Internal)</option>
+                <option value="zippy_internal">SBL Management Office Projects (Internal)</option>
               </select>
             </div>
             <div className="col-md-8">
@@ -540,13 +540,13 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         <div className={canSeeAllTracks ? 'col-md-3' : 'col-md-6'}>
           <button
             type="button"
-            onClick={() => navigate('/it-developers/zippy-projects')}
+            onClick={() => navigate('/it-developers/sbl-projects')}
             className={`w-100 text-start zippy-card p-3 bg-body border ${isZippyInternal ? 'border-danger border-2 shadow-sm' : ''}`}
           >
             <div className="d-flex justify-content-between align-items-center mb-1">
               <span className="fw-bold">
                 <i className="bi bi-building-fill-gear text-danger me-2" />
-                Zippy Enterprises Pvt Ltd Projects
+                SBL Management Office Projects
               </span>
               <span className="badge bg-danger">{isZippyInternal ? (stats.total || 0) : (stats.zippy_internal || 0)}</span>
             </div>
@@ -889,7 +889,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                         <div className="fw-semibold">
                           {p.project_title}
                           {isZippyInternal && (
-                            <span className="badge bg-danger text-white ms-2">Zippy Pvt Ltd</span>
+                            <span className="badge bg-danger text-white ms-2">SBL Office</span>
                           )}
                         </div>
                         <div className="text-secondary small">

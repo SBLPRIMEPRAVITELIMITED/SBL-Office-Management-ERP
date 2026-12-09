@@ -524,14 +524,14 @@ export default function CeoDashboardPage() {
         </div>
       )}
 
-      {/* STAGE 7: Startup Ideas, Internal Zippy Pvt Ltd Builds (Expenses Checked by Manager) & Confirmed Buyers */}
+      {/* STAGE 7: Startup Ideas, Internal SBL Office Builds (Expenses Checked by Manager) & Confirmed Buyers */}
       {showSection('startup') && (
         <div className="zippy-card bg-body p-4 mb-4 border border-danger-subtle">
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
               <h5 className="fw-bold mb-0">
                 <i className="bi bi-rocket-takeoff-fill text-danger me-2" />
-                Stage 7 — Startup Ideas, Zippy Pvt Ltd Internal Builds &amp; Confirmed Buyers
+                Stage 7 — Startup Ideas, SBL Office Internal Builds &amp; Confirmed Buyers
               </h5>
               <div className="small text-secondary">
                 Review Manager-checked internal build expenses, approve to enable Startup Maintenance Checking, and monitor Startup Product Confirm Clients.
@@ -570,9 +570,9 @@ export default function CeoDashboardPage() {
             </div>
           </div>
 
-          <h6 className="fw-bold mb-2">Zippy Enterprises Pvt Ltd — Internal Projects ({(data.startup_overview?.internal_projects || []).length})</h6>
+          <h6 className="fw-bold mb-2">SBL Management Office — Internal Projects ({(data.startup_overview?.internal_projects || []).length})</h6>
           {(data.startup_overview?.internal_projects || []).length === 0 ? (
-            <div className="text-secondary small mb-3">No internal Zippy startup builds sent from Startup Portal yet.</div>
+            <div className="text-secondary small mb-3">No internal SBL startup builds sent from Startup Portal yet.</div>
           ) : (
             <div className="table-responsive mb-4">
               <table className="table table-sm table-hover align-middle mb-0">

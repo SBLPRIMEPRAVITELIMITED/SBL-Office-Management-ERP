@@ -5,7 +5,9 @@ dotenv.config();
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 3000),
-  appName: process.env.APP_NAME || 'Zippy Enterprises Automation',
+  appName: process.env.APP_NAME && !/zippy/i.test(process.env.APP_NAME)
+    ? process.env.APP_NAME
+    : 'SBL Management Office Software',
   appUrl: process.env.APP_URL || 'https://evident-yellowgreen-echidna-62.hostingersite.com',
   jwtSecret: process.env.JWT_SECRET || process.env.APP_KEY || 'zippy-dev-jwt-secret-change-in-production',
   encryptionKey: process.env.APP_ENCRYPTION_KEY || process.env.APP_KEY || 'zippy-dev-encryption-key-32-chars',

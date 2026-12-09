@@ -640,8 +640,8 @@ router.post('/products/:id/send-to-dev', async (req, res, next) => {
       it_project: result.itProject,
       product: result.product,
       message: result.alreadyLinked
-        ? `Already linked to Zippy Enterprises Pvt Ltd Developer Project ${result.itProject.project_code}.`
-        : `Sent "${result.product.product_name}" directly to Developer Portal under Zippy Enterprises Private Limited Projects (${result.itProject.project_code}).`,
+        ? `Already linked to SBL Management Office Developer Project ${result.itProject.project_code}.`
+        : `Sent "${result.product.product_name}" directly to Developer Portal under SBL Management Office Projects (${result.itProject.project_code}).`,
     });
   } catch (err) {
     next(err);
@@ -709,9 +709,9 @@ router.post('/products/:id/internal-maintenance', async (req, res, next) => {
 
       const alert = {
         category: 'zippy_internal_maintenance',
-        title: `Zippy Maintenance Check: ${product.product_name}`,
+        title: `SBL Maintenance Check: ${product.product_name}`,
         message: `${freshItProj.project_code} — ${b.title.trim()} (ready in Developer Maintenance)`,
-        actionUrl: '/existing-clients?tab=zippy_internal',
+        actionUrl: '/existing-clients?tab=sbl_internal',
         meta: { startup_product_id: product.id, it_project_id: freshItProj.id, log_id: log.id },
       };
       await notifyRole('developer', alert, tx);

@@ -18,7 +18,7 @@ const PERMISSIONS = [
   ['it_developers.manage', 'it_developers', 'Manage IT Service Projects, Submissions & Maintenance'],
   ['manager.dashboard', 'manager', 'View Manager Dashboard & Close Deals'],
   ['existing_clients.manage', 'existing_clients', 'View & Manage Existing Clients & Maintenance'],
-  ['accountant.dashboard', 'accountant', 'Manage Zippy Office Expenses, Client Revenue & Net Remaining Balance'],
+  ['accountant.dashboard', 'accountant', 'Manage SBL Management Office Expenses, Client Revenue & Net Remaining Balance'],
   ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
   ['startup_products.manage', 'startup_products', 'Manage IT Software Startup Ideas, Product Builds & Digital Marketing Sales'],
 ];
@@ -39,7 +39,7 @@ const ROLES = [
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
-  ['accountant', 'Accountant', 'Manages Zippy Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'startup_products.manage']],
+  ['accountant', 'Accountant', 'Manages SBL Management Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'startup_products.manage']],
   ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'startup_products.manage']],
 ];
 
@@ -62,14 +62,14 @@ const DIVISIONS = [
   },
   {
     code: 'INNOVATION_HUB',
-    name: 'Zippy Innovation Hub',
-    slug: 'zippy-innovation-hub',
+    name: 'SBL Innovation Hub',
+    slug: 'sbl-innovation-hub',
     description: 'Software startup ideas, founders, investors, and startup development.',
     requires_developer_option: 1,
     default_sla_minutes: 10,
     sort_order: 2,
     budget_ranges: ['₹1,00,000 - ₹3,00,000', '₹3,00,000 - ₹10,00,000', '₹10,00,000+ / Equity Partnership'],
-    i18n: { en: 'Zippy Innovation Hub', te: 'జిప్పీ ఇన్నోవేషన్ హబ్', hi: 'ज़िप्पी इनोवेशन हब' },
+    i18n: { en: 'SBL Innovation Hub', te: 'SBL ఇన్నోవేషన్ హబ్', hi: 'SBL इनोवेशन हब' },
     models: [
       ['STARTUP_IDEAS', 'Software Startup Ideas', 'software-startup-ideas', { en: 'Software Startup Ideas', te: 'సాఫ్ట్‌వేర్ స్టార్టప్ ఐడియాస్', hi: 'सॉफ्टवेयर स्टार्टअप आइडियाज' }],
       ['FOUNDERS', 'Founders', 'founders', { en: 'Founders', te: 'ఫౌండర్స్', hi: 'फाउंडर्स' }],
@@ -79,14 +79,14 @@ const DIVISIONS = [
   },
   {
     code: 'RICE_EXPORTER',
-    name: 'Zippy Rice Exporter',
-    slug: 'zippy-rice-exporter',
+    name: 'SBL Rice Exporter',
+    slug: 'sbl-rice-exporter',
     description: 'Raw rice, boiled rice, wholesale and international export enquiries.',
     requires_developer_option: 0,
     default_sla_minutes: 10,
     sort_order: 3,
     budget_ranges: ['₹1,00,000 - ₹5,00,000', '₹5,00,000 - ₹20,00,000', '₹20,00,000+ / Container Export'],
-    i18n: { en: 'Zippy Rice Exporter', te: 'జిప్పీ రైస్ ఎక్స్‌పోర్టర్', hi: 'ज़िप्पी राइस एक्सपोर्टर' },
+    i18n: { en: 'SBL Rice Exporter', te: 'SBL రైస్ ఎక్స్‌పోర్టర్', hi: 'SBL राइस एक्सपोर्टर' },
     models: [
       ['RAW_RICE', 'Raw Rice', 'raw-rice', { en: 'Raw Rice', te: 'రా రైస్ (ముడి బియ్యం)', hi: 'कच्चा चावल (Raw Rice)' }],
       ['BOILED_RICE', 'Boiled Rice', 'boiled-rice', { en: 'Boiled Rice', te: 'బాయిల్డ్ రైస్', hi: 'उबला चावल (Boiled Rice)' }],
@@ -98,7 +98,7 @@ const DIVISIONS = [
     code: 'SOFTWARE_PRODUCTS',
     name: 'Software Products',
     slug: 'software-products',
-    description: 'Ready-to-deploy proprietary enterprise software products by Zippy.',
+    description: 'Ready-to-deploy proprietary enterprise software products by SBL Management Office Software.',
     requires_developer_option: 1,
     default_sla_minutes: 10,
     sort_order: 4,
@@ -124,7 +124,7 @@ const LEAD_SOURCES = [
 ];
 
 const STAFF = [
-  ['Zippy CEO', 'zippyenterprises26@gmail.com', '+919000000001', 'ceo', 'ZIP-EMP-001', 'Executive', 'Chief Executive Officer', 0, 0, 'M.zippy@909'],
+  ['SBL CEO', 'zippyenterprises26@gmail.com', '+919000000001', 'ceo', 'ZIP-EMP-001', 'Executive', 'Chief Executive Officer', 0, 0, 'M.zippy@909'],
   ['Marketing Manager', 'marketing.manager@zippyenterprises.in', '+919000000002', 'digital_marketing_manager', 'ZIP-EMP-002', 'Digital Marketing', 'Digital Marketing Manager', 0, 0, 'Zippy@2026!'],
   ['Marketing Specialist', 'marketing@zippyenterprises.in', '+919000000003', 'digital_marketing_employee', 'ZIP-EMP-003', 'Digital Marketing', 'Performance Marketer', 0, 0, 'Zippy@2026!'],
   ['Sales Manager', 'sales.manager@zippyenterprises.in', '+919000000004', 'sales_manager', 'ZIP-EMP-004', 'Sales', 'Sales Operations Manager', 1, 0, 'Zippy@2026!'],
@@ -240,8 +240,29 @@ export async function runSeeders() {
     }
   }
 
-  // Retire legacy internal DSA_LOAN division cleanly (all DSA leads route straight to standalone Zippy DSA Software)
+  // Retire legacy internal DSA_LOAN division cleanly (all DSA leads route straight to standalone SBL DSA Software)
   await db.execute("UPDATE business_divisions SET is_active = 0 WHERE code = 'DSA_LOAN'");
+
+  // Refresh legacy Zippy brand labels on existing databases without breaking user logins or IDs
+  await db.execute("UPDATE users SET name = 'SBL CEO' WHERE name = 'Zippy CEO'");
+  await db.execute("UPDATE permissions SET name = ? WHERE slug = 'accountant.dashboard'", [
+    'Manage SBL Management Office Expenses, Client Revenue & Net Remaining Balance',
+  ]);
+  await db.execute("UPDATE roles SET description = ? WHERE slug = 'accountant'", [
+    'Manages SBL Management Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.',
+  ]);
+  await db.execute(
+    "UPDATE business_divisions SET name = ?, i18n_labels_json = ? WHERE code = 'INNOVATION_HUB' AND name = 'Zippy Innovation Hub'",
+    ['SBL Innovation Hub', JSON.stringify({ en: 'SBL Innovation Hub', te: 'SBL ఇన్నోవేషన్ హబ్', hi: 'SBL इनोवेशन हब' })]
+  );
+  await db.execute(
+    "UPDATE business_divisions SET name = ?, i18n_labels_json = ? WHERE code = 'RICE_EXPORTER' AND name = 'Zippy Rice Exporter'",
+    ['SBL Rice Exporter', JSON.stringify({ en: 'SBL Rice Exporter', te: 'SBL రైస్ ఎక్స్‌పోర్టర్', hi: 'SBL राइस एक्सपोर्टर' })]
+  );
+  await db.execute(
+    "UPDATE business_divisions SET description = ? WHERE code = 'SOFTWARE_PRODUCTS' AND description LIKE '%by Zippy.%'",
+    ['Ready-to-deploy proprietary enterprise software products by SBL Management Office Software.']
+  );
 
   // Lead Sources
   for (const [code, name, channelType] of LEAD_SOURCES) {

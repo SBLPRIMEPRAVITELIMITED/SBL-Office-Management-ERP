@@ -38,7 +38,7 @@ function canAccessDeveloperProject(user, project) {
   return canAccessTrack(user, project.service_track);
 }
 
-router.get('/zippy-projects', ...IT_DEV_GUARD, async (req, res, next) => {
+router.get(['/sbl-projects', '/zippy-projects'], ...IT_DEV_GUARD, async (req, res, next) => {
   try {
     const db = await getDb();
     const { status, search } = req.query;
@@ -584,7 +584,7 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
       [
         project.startup_product_id,
         user.id,
-        `Developer Submitted Zippy Pvt Ltd Build (${project.project_code})`,
+        `Developer Submitted SBL Office Build (${project.project_code})`,
         notes || title.trim(),
         now,
       ]
@@ -625,9 +625,9 @@ async function submitDeliverableAndSyncManager(db, project, user, body) {
     const alertPayload = isInternalZippy
       ? {
           category: 'zippy_internal_submitted_for_expense',
-          title: `Zippy Pvt Ltd Build Submitted — Check Expense: ${project.project_title}`,
+          title: `SBL Office Build Submitted — Check Expense: ${project.project_title}`,
           message: `${user.name} submitted internal project ${project.project_title} (${project.project_code}) — check build expense on Manager Dashboard.`,
-          actionUrl: '/manager?tab=zippy_internal',
+          actionUrl: '/manager?tab=sbl_internal',
           meta: { it_project_id: project.id, startup_product_id: project.startup_product_id, deliverable_id: resDeliv.insertId },
         }
       : {

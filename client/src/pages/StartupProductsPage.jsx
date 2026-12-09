@@ -292,11 +292,11 @@ export default function StartupProductsPage() {
     setCampaignForm({
       product_id: p.id,
       product_name: p.product_name,
-      name: `Zippy Enterprises Pvt Ltd — ${p.product_name}`,
+      name: `SBL Management Office — ${p.product_name}`,
       platform: 'facebook',
       assigned_employee_id: p.marketing_owner_id ? String(p.marketing_owner_id) : '',
       budget: '15000',
-      utm_campaign: `${String(p.product_code || 'zippy').toLowerCase()}-launch`,
+      utm_campaign: `${String(p.product_code || 'sbl').toLowerCase()}-launch`,
     });
     scrollToTopIfNeeded();
   };
@@ -407,7 +407,7 @@ export default function StartupProductsPage() {
   const canOpenMarketing = hasAnyRole(['digital_marketing_manager', 'digital_marketing_employee']);
 
   return (
-    <Layout title="Zippy Own Company Websites, Startup Ideas & Products">
+    <Layout title="SBL Own Company Websites, Startup Ideas & Products">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
           <span className="badge mb-1 text-white" style={{ backgroundColor: '#6f42c1' }}>
@@ -416,7 +416,7 @@ export default function StartupProductsPage() {
           </span>
           <h4 className="fw-bold mb-1">Manage Own Company Websites, Apps &amp; Sell Startup Products</h4>
           <p className="text-secondary small mb-0">
-            Track our own company websites &amp; portals, build Zippy startup ideas &amp; applications, launch Digital Marketing campaigns, and manage sales &amp; maintenance.
+            Track our own company websites &amp; portals, build SBL startup ideas &amp; applications, launch Digital Marketing campaigns, and manage sales &amp; maintenance.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -444,12 +444,12 @@ export default function StartupProductsPage() {
         </div>
       </div>
 
-      {/* Two-Flow Zippy Enterprises Operations Map */}
+      {/* Two-Flow SBL Management Office Operations Map */}
       <div className="zippy-card bg-body p-3 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <span className="small fw-bold text-uppercase text-secondary">
             <i className="bi bi-diagram-3-fill me-1 text-primary" />
-            Zippy Enterprises Private Limited — Own Company Builds &amp; Product Sales Flow
+            SBL Management Office Software — Own Company Builds &amp; Product Sales Flow
           </span>
           <span className="badge bg-danger-subtle text-danger">Own Company + Commercial Track Live</span>
         </div>
@@ -458,11 +458,11 @@ export default function StartupProductsPage() {
           <span className="badge bg-dark text-white">Flow A (Own Builds)</span>
           {[
             { step: '1. Idea/Site', label: 'Add in Portal', onClick: openNewProductForm, cls: 'btn-outline-dark' },
-            { step: '2. Dev Build', label: 'Zippy Pvt Ltd Projects', to: '/it-developers/zippy-projects', ok: hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer']), cls: 'btn-outline-danger' },
-            { step: '3. Expense', label: 'Manager Check', to: '/manager?tab=zippy_internal', ok: hasAnyRole(['manager']), cls: 'btn-outline-warning' },
+            { step: '2. Dev Build', label: 'SBL Office Projects', to: '/it-developers/sbl-projects', ok: hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer']), cls: 'btn-outline-danger' },
+            { step: '3. Expense', label: 'Manager Check', to: '/manager?tab=sbl_internal', ok: hasAnyRole(['manager']), cls: 'btn-outline-warning' },
             { step: '4. Approve', label: 'CEO Startup Review', to: '/ceo?stage=startup', ok: hasAnyRole(['ceo']), cls: 'btn-outline-primary' },
             { step: '5. Own Check', label: 'Maint. Checking', onClick: () => selectTab('maintenance_checking'), cls: 'btn-outline-info' },
-            { step: '6. Dev Maint.', label: 'Own Co. Maintenance', to: '/existing-clients?tab=zippy_internal', ok: hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'manager', 'maintenance_manager']), cls: 'btn-outline-success' },
+            { step: '6. Dev Maint.', label: 'Own Co. Maintenance', to: '/existing-clients?tab=sbl_internal', ok: hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'manager', 'maintenance_manager']), cls: 'btn-outline-success' },
           ].map((item, idx) => (
             <React.Fragment key={item.step}>
               {idx > 0 && <i className="bi bi-arrow-right text-secondary" />}
@@ -487,7 +487,7 @@ export default function StartupProductsPage() {
           <span className="badge bg-primary text-white">Flow B (Ad Sales &amp; Buyers)</span>
           {[
             { step: '1. Ads', label: 'Company Campaigns', to: '/marketing?track=startup_product', ok: canOpenMarketing, cls: 'btn-outline-primary' },
-            { step: '2. Call Leads', label: 'Sales: Zippy Startup Ideas', to: '/sales?track=startup_product', ok: hasAnyRole(['sales_executive', 'sales_manager']), cls: 'btn-outline-success' },
+            { step: '2. Call Leads', label: 'Sales: SBL Startup Ideas', to: '/sales?track=startup_product', ok: hasAnyRole(['sales_executive', 'sales_manager']), cls: 'btn-outline-success' },
             { step: '3. Saved Here', label: 'Product Confirm Clients', onClick: () => selectTab('confirm_clients'), cls: 'btn-outline-success' },
             { step: '4. Customer Support', label: 'Startup Product Clients Maint.', to: '/startup-product-maintenance', ok: hasAnyRole(['maintenance_manager', 'manager', 'sales_manager', 'sales_executive', 'developer', 'web_developer', 'app_developer', 'ai_agent_developer']), cls: 'btn-outline-dark' },
           ].map((item, idx) => (
@@ -656,7 +656,7 @@ export default function StartupProductsPage() {
               <input
                 type="text"
                 className="form-control fw-semibold"
-                placeholder="e.g. Zippy Rice Mill ERP, Zippy AI Receptionist"
+                placeholder="e.g. SBL Rice Mill ERP, SBL AI Receptionist"
                 value={productForm.product_name}
                 onChange={(e) => setProductForm({ ...productForm, product_name: e.target.value })}
                 required
@@ -777,7 +777,7 @@ export default function StartupProductsPage() {
               <input
                 type="text"
                 className="form-control"
-                placeholder="https://app.zippy..."
+                placeholder="https://app.sbl..."
                 value={productForm.demo_url}
                 onChange={(e) => setProductForm({ ...productForm, demo_url: e.target.value })}
               />
@@ -787,7 +787,7 @@ export default function StartupProductsPage() {
               <input
                 type="text"
                 className="form-control"
-                placeholder="https://zippy..."
+                placeholder="https://sbl..."
                 value={productForm.landing_page_url}
                 onChange={(e) => setProductForm({ ...productForm, landing_page_url: e.target.value })}
               />
@@ -858,7 +858,7 @@ export default function StartupProductsPage() {
                     onChange={(e) => setProductForm({ ...productForm, send_to_dev: e.target.checked })}
                   />
                   <label className="form-check-label small fw-semibold text-danger-emphasis" htmlFor="sendToZippyDevCheck">
-                    Send directly to <strong>Zippy Enterprises Private Limited Projects</strong> (Developer Portal &rarr; Manager Expense Check &rarr; CEO Startup Review &rarr; Maintenance Checking)
+                    Send directly to <strong>SBL Management Office Projects</strong> (Developer Portal &rarr; Manager Expense Check &rarr; CEO Startup Review &rarr; Maintenance Checking)
                   </label>
                 </div>
               </div>
@@ -1159,7 +1159,7 @@ export default function StartupProductsPage() {
               <tr>
                 <th>Product / Own Site</th>
                 <th>Type &amp; Tech</th>
-                <th>Stage &amp; Zippy Build Pipeline</th>
+                <th>Stage &amp; SBL Build Pipeline</th>
                 <th>Pricing</th>
                 <th>Marketing &amp; Sales</th>
                 <th>Revenue</th>
@@ -1172,7 +1172,7 @@ export default function StartupProductsPage() {
               ) : (data.products || []).length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center text-secondary py-4">
-                    No startup ideas or products yet. Click <strong>Add Startup Idea / Product</strong> to create your first Zippy website, app, or software product.
+                    No startup ideas or products yet. Click <strong>Add Startup Idea / Product</strong> to create your first SBL website, app, or software product.
                   </td>
                 </tr>
               ) : (
@@ -1199,7 +1199,7 @@ export default function StartupProductsPage() {
                         <div className="d-flex flex-wrap gap-1 mt-1">
                           {p.it_project_code ? (
                             <span className="badge bg-danger-subtle text-danger">
-                              Zippy Dev: {p.it_project_code} ({String(p.it_delivery_status || '').replace(/_/g, ' ')})
+                              SBL Dev: {p.it_project_code} ({String(p.it_delivery_status || '').replace(/_/g, ' ')})
                             </span>
                           ) : (
                             <span className="badge bg-secondary-subtle text-secondary">Not in Dev Queue</span>
@@ -1236,7 +1236,7 @@ export default function StartupProductsPage() {
                         <div className="d-inline-flex flex-wrap justify-content-end gap-1">
                           {!p.linked_it_project_id && (
                             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleSendToDev(p)}>
-                              <i className="bi bi-code-slash me-1" />Send to Zippy Dev
+                              <i className="bi bi-code-slash me-1" />Send to SBL Dev
                             </button>
                           )}
                           {canMaintCheck && (
@@ -1282,7 +1282,7 @@ export default function StartupProductsPage() {
                 </p>
               </div>
               {hasAnyRole(['developer', 'web_developer', 'app_developer', 'ai_agent_developer', 'manager', 'maintenance_manager']) && (
-                <Link to="/existing-clients?tab=zippy_internal" className="btn btn-sm btn-outline-dark fw-semibold">
+                <Link to="/existing-clients?tab=sbl_internal" className="btn btn-sm btn-outline-dark fw-semibold">
                   <i className="bi bi-wrench-adjustable me-1" /> View Developer Own-Company Maintenance Queue
                 </Link>
               )}
@@ -1293,7 +1293,7 @@ export default function StartupProductsPage() {
                 <thead className="table-light">
                   <tr>
                     <th>Own Website / App / AI Product</th>
-                    <th>Zippy Dev Build &amp; Live URL</th>
+                    <th>SBL Dev Build &amp; Live URL</th>
                     <th>Manager Expense &amp; CEO Approval</th>
                     <th>Maint. Status</th>
                     <th className="text-end">Action</th>
@@ -1303,7 +1303,7 @@ export default function StartupProductsPage() {
                   {(data.products || []).filter((p) => p.linked_it_project_id || p.product_type === 'company_website' || p.ceo_review_status === 'approved' || p.maintenance_check_enabled).length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center text-secondary py-4">
-                        No own company websites, apps, or startup builds linked yet. Send any idea to Zippy Enterprises Private Limited Projects first.
+                        No own company websites, apps, or startup builds linked yet. Send any idea to SBL Management Office Projects first.
                       </td>
                     </tr>
                   ) : (
@@ -1369,7 +1369,7 @@ export default function StartupProductsPage() {
                               <div className="d-inline-flex flex-wrap justify-content-end gap-1">
                                 {!p.linked_it_project_id && (
                                   <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleSendToDev(p)}>
-                                    Send to Zippy Dev
+                                    Send to SBL Dev
                                   </button>
                                 )}
                                 {p.linked_it_project_id && (
@@ -1449,7 +1449,7 @@ export default function StartupProductsPage() {
                 Product Confirm Clients ({(data.confirmed_clients || []).length})
               </h5>
               <p className="text-secondary small mb-0">
-                Customers confirmed via Sales Executive Dashboard (<strong>Zippy Enterprises Startup Ideas</strong>) and direct Startup Product sales.
+                Customers confirmed via Sales Executive Dashboard (<strong>SBL Startup Ideas</strong>) and direct Startup Product sales.
                 Customer support &amp; site bugs are managed separately inside <strong>Startup Product Clients Maintenance</strong>.
               </p>
             </div>
@@ -1462,7 +1462,7 @@ export default function StartupProductsPage() {
 
           {(data.confirmed_clients || []).length === 0 ? (
             <div className="text-secondary small py-3">
-              No product confirmed clients saved yet. Sales executives can call ad leads under "Zippy Enterprises Startup Ideas" and click "Confirm Product Client" in Sales Dashboard.
+              No product confirmed clients saved yet. Sales executives can call ad leads under "SBL Startup Ideas" and click "Confirm Product Client" in Sales Dashboard.
             </div>
           ) : (
             <div className="table-responsive">
@@ -1530,7 +1530,7 @@ export default function StartupProductsPage() {
             <div>
               <h5 className="fw-bold mb-0">{detailData.product.product_code} — {detailData.product.product_name}</h5>
               <div className="small text-secondary">
-                {detailData.product.tagline || detailData.product.problem_statement || 'Internal Zippy Software Product'}
+                {detailData.product.tagline || detailData.product.problem_statement || 'Internal SBL Software Product'}
               </div>
             </div>
             <button type="button" className="btn-close" onClick={() => setDetailData(null)} />

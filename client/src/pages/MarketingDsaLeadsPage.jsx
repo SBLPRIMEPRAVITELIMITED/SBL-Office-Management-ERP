@@ -155,7 +155,7 @@ export default function MarketingDsaLeadsPage() {
           service_track: 'dsa_loan',
         },
       });
-      setMsg('DSA Ad Campaign created — all leads captured under this campaign auto-forward straight to Zippy DSA Software Leads Portal.');
+      setMsg('DSA Ad Campaign created — all leads captured under this campaign auto-forward straight to SBL DSA Software Leads Portal.');
       setShowCampModal(false);
       setCampForm({ name: '', platform: 'facebook', utm_campaign: '', external_campaign_id: '', budget: 15000 });
       await load();
@@ -203,9 +203,9 @@ export default function MarketingDsaLeadsPage() {
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
           <span className="badge bg-danger-subtle text-danger mb-1">DIGITAL MARKETING · DSA CAMPAIGN LEADS PORTAL</span>
-          <h4 className="fw-bold mb-1">Ads, WhatsApp &amp; Other DSA Leads &rarr; Direct Zippy DSA Software Leads Portal</h4>
+          <h4 className="fw-bold mb-1">Ads, WhatsApp &amp; Other DSA Leads &rarr; Direct SBL DSA Software Leads Portal</h4>
           <p className="text-secondary small mb-0">
-            Strictly Digital Marketing only — captures DSA campaign leads from Facebook, Instagram, Google Ads, WhatsApp &amp; Other channels and saves ONLY DSA leads straight into Zippy DSA Software Leads Portal automatically.
+            Strictly Digital Marketing only — captures DSA campaign leads from Facebook, Instagram, Google Ads, WhatsApp &amp; Other channels and saves ONLY DSA leads straight into SBL DSA Software Leads Portal automatically.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -245,10 +245,10 @@ export default function MarketingDsaLeadsPage() {
             <div>
               <h5 className="fw-bold text-danger mb-0">
                 <i className="bi bi-send-check-fill me-2" />
-                Capture DSA Campaign Lead (Ads / WhatsApp / Other) &rarr; Zippy DSA Leads Portal
+                Capture DSA Campaign Lead (Ads / WhatsApp / Other) &rarr; SBL DSA Leads Portal
               </h5>
               <div className="small text-secondary">
-                Saved directly to Digital Marketing DSA Leads Portal and auto-forwarded to Zippy DSA Software Leads Portal for DSA staff. Zero IT/Sales overlap.
+                Saved directly to Digital Marketing DSA Leads Portal and auto-forwarded to SBL DSA Software Leads Portal for DSA staff. Zero IT/Sales overlap.
               </div>
             </div>
             <button type="button" className="btn-close" onClick={() => setShowAddLead(false)} />
@@ -378,7 +378,7 @@ export default function MarketingDsaLeadsPage() {
             <div className="col-12 d-flex justify-content-end gap-2">
               <button type="button" className="btn btn-outline-secondary" onClick={() => setShowAddLead(false)}>Cancel</button>
               <button type="submit" disabled={savingLead} className="btn btn-danger fw-semibold">
-                {savingLead ? 'Saving & Sending...' : 'Save & Auto-Send to Zippy DSA Leads Portal'}
+                {savingLead ? 'Saving & Sending...' : 'Save & Auto-Send to SBL DSA Leads Portal'}
               </button>
             </div>
           </form>
@@ -437,7 +437,7 @@ export default function MarketingDsaLeadsPage() {
             onClick={() => setChannelFilter(channelFilter === 'pending' ? 'all' : 'pending')}
             className={`w-100 text-start zippy-card bg-body p-3 border-2 ${channelFilter === 'pending' ? 'border-danger shadow-sm' : ''}`}
           >
-            <div className="small text-danger fw-semibold"><i className="bi bi-cloud-check-fill me-1" />Zippy DSA Synced</div>
+            <div className="small text-danger fw-semibold"><i className="bi bi-cloud-check-fill me-1" />SBL DSA Synced</div>
             <div className="fs-4 fw-bold text-success">{s.synced_count || 0}</div>
             <div className="text-secondary" style={{ fontSize: '.72rem' }}>{s.pending_count || 0} pending retry</div>
           </button>
@@ -449,10 +449,10 @@ export default function MarketingDsaLeadsPage() {
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
           <div>
             <h5 className="fw-bold mb-0">
-              DSA Campaign Leads Forwarded to Zippy DSA Software ({filteredLeads.length})
+              DSA Campaign Leads Forwarded to SBL DSA Software ({filteredLeads.length})
             </h5>
             <div className="small text-secondary">
-              Automatic backend sync pushes ONLY DSA leads straight into Zippy DSA Software Leads Portal for DSA employees.
+              Automatic backend sync pushes ONLY DSA leads straight into SBL DSA Software Leads Portal for DSA employees.
             </div>
           </div>
           <div className="d-flex gap-2 align-items-center">
@@ -475,7 +475,7 @@ export default function MarketingDsaLeadsPage() {
                 <th>Customer</th>
                 <th>Channel / Ad Campaign</th>
                 <th>Loan Requirement</th>
-                <th>Zippy DSA Leads Portal Sync</th>
+                <th>SBL DSA Leads Portal Sync</th>
                 <th className="text-end">Action</th>
               </tr>
             </thead>
@@ -517,7 +517,7 @@ export default function MarketingDsaLeadsPage() {
                           <div>
                             <span className="badge bg-success-subtle text-success">
                               <i className="bi bi-check-circle-fill me-1" />
-                              Saved in Zippy DSA Leads Portal
+                              Saved in SBL DSA Leads Portal
                             </span>
                             {l.external_dsa_lead_code && (
                               <div className="text-secondary mt-1">DSA Lead: <strong>{l.external_dsa_lead_code}</strong></div>
@@ -605,7 +605,7 @@ export default function MarketingDsaLeadsPage() {
                   <input className="form-control" value={campForm.external_campaign_id} onChange={(e) => setCampForm({ ...campForm, external_campaign_id: e.target.value })} />
                 </div>
                 <div className="col-12 small text-secondary">
-                  All leads arriving under this campaign automatically bypass Zippy IT Sales and save directly inside Zippy DSA Software Leads Portal.
+                  All leads arriving under this campaign automatically bypass SBL IT Sales and save directly inside SBL DSA Software Leads Portal.
                 </div>
               </div>
               <div className="d-flex justify-content-end gap-2 px-4 py-3 border-top bg-body-tertiary">

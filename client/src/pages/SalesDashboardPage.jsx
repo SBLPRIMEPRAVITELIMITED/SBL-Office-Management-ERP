@@ -151,7 +151,7 @@ export default function SalesDashboardPage() {
             <div>
               <h5 className="fw-bold text-danger mb-0">
                 <i className="bi bi-rocket-takeoff-fill me-2" />
-                Confirm Startup Product Client — Zippy Enterprises Startup Ideas
+                Confirm Startup Product Client — SBL Startup Ideas
               </h5>
               <div className="small text-secondary">
                 Enter buyer details and price after calling — saves into Startup Ideas Portal &rarr; <strong>Product Confirm Clients</strong> and the separate <strong>Startup Product Clients Maintenance</strong> portal.
@@ -161,7 +161,7 @@ export default function SalesDashboardPage() {
           </div>
           <form onSubmit={handleConfirmProductClient} className="row g-3">
             <div className="col-md-4">
-              <label className="form-label small fw-semibold">Select Zippy Product / Site / App *</label>
+              <label className="form-label small fw-semibold">Select SBL Product / Site / App *</label>
               <select
                 className="form-select fw-semibold"
                 value={prodClientForm.startup_product_id}
@@ -262,7 +262,7 @@ export default function SalesDashboardPage() {
               <label className="form-label small fw-semibold">Customer Live Site / Portal URL</label>
               <input
                 className="form-control"
-                placeholder="https://customer-app.zippy.in"
+                placeholder="https://customer-app.sbloffice.in"
                 value={prodClientForm.customer_site_url}
                 onChange={(e) => setProdClientForm({ ...prodClientForm, customer_site_url: e.target.value })}
               />
@@ -325,13 +325,13 @@ export default function SalesDashboardPage() {
                   <div className="d-flex justify-content-between align-items-center mb-1">
                     <span className={`badge bg-${t.color}-subtle text-${t.color}`}>
                       <i className={`bi ${t.icon} me-1`} />
-                      {isStartup ? 'Zippy Startup Ideas' : t.shortLabel}
+                      {isStartup ? 'SBL Startup Ideas' : t.shortLabel}
                     </span>
                     {isSelected && <i className={`bi bi-check-circle-fill text-${t.color}`} />}
                   </div>
                   <div className={`fs-4 fw-bold text-${t.color}`}>{rc[t.key] || 0}</div>
                   <div className="text-secondary text-truncate" style={{ fontSize: '.74rem' }}>
-                    {isStartup ? 'Zippy Enterprises Startup Ideas' : `Ad Leads for ${t.shortLabel}`}
+                    {isStartup ? 'SBL Startup Ideas' : `Ad Leads for ${t.shortLabel}`}
                   </div>
                 </button>
               </div>
@@ -367,7 +367,7 @@ export default function SalesDashboardPage() {
               {lockedMeta
                 ? `${lockedMeta.shortLabel} Sales Pipeline (Auto-Saved Leads & Confirm Clients)`
                 : trackFilter === 'startup_product'
-                  ? 'Zippy Enterprises Startup Ideas — Product Buyer Leads & Direct Confirmation'
+                  ? 'SBL Startup Ideas — Product Buyer Leads & Direct Confirmation'
                   : 'Sales Pipeline (Auto-Saved Digital Marketing Leads, Pricing & Confirm Clients)'}
             </h5>
             <div className="small text-secondary">

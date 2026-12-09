@@ -35,9 +35,9 @@ export default function LoginPage() {
         <div className="col-md-6 col-lg-5">
           <div className="zippy-card bg-body p-4 p-md-5">
             <div className="text-center mb-4">
-              <img src="/images/zippy-icon.svg" width="56" height="56" alt="Zippy" className="mb-3" />
-              <h4 className="fw-bold mb-1">ZIPPY ENTERPRISES PRIVATE LIMITED</h4>
-              <p className="text-secondary small mb-0">Company App Portal — Employees & Management</p>
+              <img src="/images/sbl-icon.svg" width="56" height="56" alt="SBL" className="mb-3" />
+              <h4 className="fw-bold mb-1">SBL MANAGEMENT OFFICE SOFTWARE</h4>
+              <p className="text-secondary small mb-0">Office Software Portal — Employees &amp; Management</p>
             </div>
 
             {error && <div className="alert alert-danger py-2 small">{error}</div>}
@@ -50,7 +50,7 @@ export default function LoginPage() {
                   className="form-control form-control-lg"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="zippyenterprises26@gmail.com"
+                  placeholder="Enter username or email"
                   required
                   autoFocus
                 />
@@ -76,13 +76,13 @@ export default function LoginPage() {
                 </div>
               </div>
               <button type="submit" disabled={busy} className="btn btn-primary btn-lg w-100 fw-semibold">
-                <i className="bi bi-shield-lock me-1" /> {busy ? 'Signing In...' : 'Sign In to Company App'}
+                <i className="bi bi-shield-lock me-1" /> {busy ? 'Signing In...' : 'Sign In to SBL Office Portal'}
               </button>
             </form>
 
             {import.meta.env.DEV && (
               <div className="mt-4 pt-3 border-top">
-                <div className="small text-secondary fw-semibold mb-2">Seeded Staff Accounts (Password: <code>Zippy@2026!</code>):</div>
+                <div className="small text-secondary fw-semibold mb-2">Seeded Staff Accounts (DEV):</div>
                 <div className="row g-1 small text-secondary">
                   <div className="col-6"><code>ceo@zippyenterprises.in</code></div>
                   <div className="col-6"><code>marketing@zippyenterprises.in</code></div>

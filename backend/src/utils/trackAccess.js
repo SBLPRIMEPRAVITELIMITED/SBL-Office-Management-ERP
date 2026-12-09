@@ -173,7 +173,7 @@ export function inferLeadServiceTrack({
   if (/(website|web app|web platform|ecommerce|e-commerce|web portal|landing page|\bweb\b)/.test(text)) {
     return 'web_developer';
   }
-  if (/(startup product|saas product|software license|product demo|zippy product)/.test(text)) {
+  if (/(startup product|saas product|software license|product demo|sbl product|zippy product)/.test(text)) {
     return STARTUP_PRODUCT_TRACK;
   }
   return null;

@@ -77,7 +77,7 @@ export default function LeadDetailPage() {
               waMsgs.map((m) => (
                 <div key={m.id} className={`p-2 rounded-3 mb-2 small ${m.direction === 'inbound' ? 'bg-body-tertiary' : 'bg-primary-subtle'}`}>
                   <div className="d-flex justify-content-between text-secondary mb-1">
-                    <strong>{m.direction === 'inbound' ? lead.customer_name : 'Zippy WhatsApp Bot'}</strong>
+                    <strong>{m.direction === 'inbound' ? lead.customer_name : 'SBL WhatsApp Bot'}</strong>
                     <span>{m.sent_at} ({m.delivery_status})</span>
                   </div>
                   <div style={{ whiteSpace: 'pre-line' }}>{m.body_text}</div>

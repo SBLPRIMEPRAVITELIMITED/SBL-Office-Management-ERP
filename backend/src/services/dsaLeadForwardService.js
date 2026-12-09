@@ -106,7 +106,7 @@ export function formatDsaLeadPayload(lead, extra = {}) {
 /**
  * Automatically forwards ONLY DSA campaign leads (`service_track === 'dsa_loan'`)
  * captured in Digital Marketing (Ads / WhatsApp / Web / Other) straight to the
- * standalone Zippy DSA Software Leads Portal. IT / Startup leads are never forwarded.
+ * standalone SBL DSA Software Leads Portal. IT / Startup leads are never forwarded.
  */
 export async function pushDsaLeadToDsaApp(leadId, extra = {}) {
   const db = await getDb();
@@ -143,6 +143,7 @@ export async function pushDsaLeadToDsaApp(leadId, extra = {}) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'X-Sbl-Sync-Key': env.dsaSyncKey,
         'X-Zippy-Sync-Key': env.dsaSyncKey,
       },
       body: JSON.stringify(payload),
@@ -175,7 +176,7 @@ export async function pushDsaLeadToDsaApp(leadId, extra = {}) {
         await logLeadActivity({
           leadId: lead.id,
           type: 'dsa_leads_portal_synced',
-          title: 'Auto-saved to Zippy DSA Software -> Leads Portal',
+          title: 'Auto-saved to SBL DSA Software -> Leads Portal',
           description: `Forwarded ${payload.sourceChannel} DSA campaign lead${remoteLeadCode ? ` as ${remoteLeadCode}` : ''}.`,
           metadata: { sourceChannel: payload.sourceChannel, remoteLeadCode },
         });
@@ -188,7 +189,7 @@ export async function pushDsaLeadToDsaApp(leadId, extra = {}) {
       };
       if (attemptRes.res.status < 500) break;
     } catch (err) {
-      lastResult = { pushed: false, reason: err?.message || 'Unable to reach Zippy DSA Software Leads Portal' };
+      lastResult = { pushed: false, reason: err?.message || 'Unable to reach SBL DSA Software Leads Portal' };
     }
     if (attempt === 1) {
       await new Promise((r) => setTimeout(r, 600));

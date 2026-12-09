@@ -65,7 +65,7 @@ export function createApp() {
       await db.queryOne('SELECT 1 AS ok');
       res.json({
         status: 'ok',
-        service: 'zippy-automation-system',
+        service: 'sbl-management-office-software',
         dialect: db.dialect,
         uptime_seconds: Math.round(process.uptime()),
       });

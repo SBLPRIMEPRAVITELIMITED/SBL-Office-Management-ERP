@@ -287,11 +287,11 @@ export default function ItDeveloperProjectPage() {
         <div>
           <div className="d-flex align-items-center gap-2 mb-1">
             <Link
-              to={project.project_scope === 'zippy_internal' ? '/it-developers/zippy-projects' : (tm.devRoute || tm.route)}
+              to={project.project_scope === 'zippy_internal' ? '/it-developers/sbl-projects' : (tm.devRoute || tm.route)}
               className="btn btn-sm btn-outline-secondary"
             >
               <i className="bi bi-arrow-left" />{' '}
-              {project.project_scope === 'zippy_internal' ? 'Zippy Enterprises Pvt Ltd Projects' : tm.label}
+              {project.project_scope === 'zippy_internal' ? 'SBL Management Office Projects' : tm.label}
             </Link>
             <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>
               <i className={`bi ${tm.icon} me-1`} />

@@ -366,7 +366,7 @@ export async function finalizeSalesLead(leadId, salesExec, data, externalTx = nu
       const modelRow = lead.business_model_id
         ? await tx.queryOne('SELECT name FROM business_models WHERE id = ?', [lead.business_model_id])
         : null;
-      const projectName = data.project_name || data.project_title || reqRow?.project_name || `${modelRow?.name || 'Zippy Project'} - ${lead.customer_name}`;
+      const projectName = data.project_name || data.project_title || reqRow?.project_name || `${modelRow?.name || 'SBL Project'} - ${lead.customer_name}`;
 
       project = await tx.queryOne('SELECT * FROM projects WHERE lead_id = ?', [lead.id]);
       if (project) {

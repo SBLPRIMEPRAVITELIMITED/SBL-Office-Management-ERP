@@ -208,7 +208,7 @@ export default function StartupProductClientsMaintenancePage() {
           </span>
           <h3 className="fw-bold mb-1">Startup Product Clients Maintenance</h3>
           <p className="text-secondary small mb-0">
-            Dedicated maintenance portal (separate from custom client agency maintenance) displaying all confirmed Zippy Startup Product buyers — handle any site or product issue directly here.
+            Dedicated maintenance portal (separate from custom client agency maintenance) displaying all confirmed SBL Startup Product buyers — handle any site or product issue directly here.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">

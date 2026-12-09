@@ -36,7 +36,7 @@ const EMPTY_EXISTING_FORM = {
 export default function ExistingClientsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTrack = searchParams.get('track') || '';
-  const initialTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'clients';
+  const initialTab = ['sbl_internal', 'zippy_internal'].includes(searchParams.get('tab')) ? 'zippy_internal' : 'clients';
 
   const [data, setData] = useState({
     stats: {},
@@ -61,7 +61,7 @@ export default function ExistingClientsPage() {
 
   useEffect(() => {
     const paramTrack = searchParams.get('track') || '';
-    const paramTab = searchParams.get('tab') === 'zippy_internal' ? 'zippy_internal' : 'clients';
+    const paramTab = ['sbl_internal', 'zippy_internal'].includes(searchParams.get('tab')) ? 'zippy_internal' : 'clients';
     if (paramTrack !== trackFilter) {
       setTrackFilter(paramTrack);
     }
@@ -206,7 +206,7 @@ export default function ExistingClientsPage() {
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
-      {/* Custom Client Maintenance vs Own Company (Zippy Pvt Ltd) Maintenance */}
+      {/* Custom Client Maintenance vs Own Company (SBL Management Office) Maintenance */}
       <div className="d-flex flex-wrap gap-2 mb-4">
         <button
           type="button"
@@ -226,13 +226,13 @@ export default function ExistingClientsPage() {
           onClick={() => {
             setActiveTab('zippy_internal');
             const np = new URLSearchParams(searchParams);
-            np.set('tab', 'zippy_internal');
+            np.set('tab', 'sbl_internal');
             setSearchParams(np, { replace: true });
           }}
           className={`btn ${activeTab === 'zippy_internal' ? 'btn-danger fw-semibold' : 'btn-outline-danger'}`}
         >
           <i className="bi bi-building-fill-gear me-1" />
-          Own Company Maintenance — Zippy Pvt Ltd ({(data.internal_zippy_projects || []).length})
+          Own Company Maintenance — SBL Office ({(data.internal_zippy_projects || []).length})
           {(data.internal_zippy_tickets || []).filter((t) => ['open', 'in_progress'].includes(t.status)).length > 0 && (
             <span className="badge bg-warning text-dark ms-2">
               {(data.internal_zippy_tickets || []).filter((t) => ['open', 'in_progress'].includes(t.status)).length} Open Checks
@@ -247,14 +247,14 @@ export default function ExistingClientsPage() {
             <div>
               <h5 className="fw-bold mb-0">
                 <i className="bi bi-building-fill-gear text-danger me-2" />
-                Zippy Enterprises Pvt Ltd — Own Websites, Apps &amp; AI Maintenance ({(data.internal_zippy_projects || []).length})
+                SBL Management Office — Own Websites, Apps &amp; AI Maintenance ({(data.internal_zippy_projects || []).length})
               </h5>
               <div className="small text-secondary">
-                Internal Zippy builds approved by CEO and flagged from Startup Product Maintenance Checking for Developer maintenance.
+                Internal SBL builds approved by CEO and flagged from Startup Product Maintenance Checking for Developer maintenance.
               </div>
             </div>
-            <Link to="/it-developers/zippy-projects" className="btn btn-sm btn-outline-danger">
-              Open Zippy Pvt Ltd Dev Projects
+            <Link to="/it-developers/sbl-projects" className="btn btn-sm btn-outline-danger">
+              Open SBL Office Dev Projects
             </Link>
           </div>
 
@@ -262,7 +262,7 @@ export default function ExistingClientsPage() {
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr>
-                  <th>Zippy Asset / Website / App</th>
+                  <th>SBL Asset / Website / App</th>
                   <th>Live URL &amp; Developer</th>
                   <th>Status &amp; Tickets</th>
                   <th className="text-end">Action</th>
@@ -272,7 +272,7 @@ export default function ExistingClientsPage() {
                 {(data.internal_zippy_projects || []).length === 0 ? (
                   <tr>
                     <td colSpan={4} className="text-center text-secondary py-4">
-                      No CEO-approved internal Zippy websites/apps active in maintenance yet.
+                      No CEO-approved internal SBL websites/apps active in maintenance yet.
                     </td>
                   </tr>
                 ) : (
@@ -280,7 +280,7 @@ export default function ExistingClientsPage() {
                     <tr key={p.id}>
                       <td>
                         <div className="fw-bold">{p.project_title}</div>
-                        <div className="small text-secondary">{p.project_code} · Zippy Enterprises Pvt Ltd</div>
+                        <div className="small text-secondary">{p.project_code} · SBL Management Office Software</div>
                       </td>
                       <td className="small">
                         <div>Dev: <strong>{p.developer_name || 'Developer Team'}</strong></div>

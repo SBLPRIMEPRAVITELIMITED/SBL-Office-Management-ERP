@@ -98,8 +98,8 @@ router.get('/dashboard', async (req, res, next) => {
         business_name: s.buyer_business || s.buyer_name,
         client_name: s.buyer_name,
         client_display_name: s.buyer_business || s.buyer_name,
-        closed_by_name: s.sold_by_name || 'Zippy Sales',
-        sales_exec_name: s.sold_by_name || 'Zippy Sales',
+        closed_by_name: s.sold_by_name || 'SBL Sales',
+        sales_exec_name: s.sold_by_name || 'SBL Sales',
         maintenance_plan: 'none',
         maintenance_status: 'inactive',
         maintenance_amount: null,
@@ -117,7 +117,7 @@ router.get('/dashboard', async (req, res, next) => {
       payment_method: s.payment_method || 'UPI / Razorpay',
       reference_number: s.reference_number || s.sale_code,
       paid_at: s.sold_at,
-      recorded_by_name: s.sold_by_name || 'Zippy Sales',
+      recorded_by_name: s.sold_by_name || 'SBL Sales',
     }));
 
     const allPayments = [...paymentsRaw, ...productPaymentItems].sort((a, b) =>

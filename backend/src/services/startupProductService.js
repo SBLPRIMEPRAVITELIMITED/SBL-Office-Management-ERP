@@ -8,7 +8,7 @@ export async function generateStartupCode(tx, tableName, prefix) {
   const row = await tx.queryOne(`SELECT COUNT(*) AS cnt FROM ${tableName}`);
   const seq = Number(row?.cnt || 0) + 1;
   const suffix = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `ZIP-${prefix}-${String(seq).padStart(3, '0')}-${suffix}`;
+  return `SBL-${prefix}-${String(seq).padStart(3, '0')}-${suffix}`;
 }
 
 export async function recordStartupProductActivity(tx, { productId, actorUserId = null, type = 'update', title, notes = null }) {
@@ -21,7 +21,7 @@ export async function recordStartupProductActivity(tx, { productId, actorUserId 
 
 /**
  * Links an internal Startup Idea / Own Company Website / App to Developer Portal
- * under "Zippy Enterprises Private Limited Projects" (project_scope = 'zippy_internal').
+ * under "SBL Management Office Projects" (project_scope = 'zippy_internal').
  */
 export async function sendStartupProductToZippyDev(tx, { product, actorUser, assignedDeveloperId = null, notes = null, req = null }) {
   if (product.linked_it_project_id) {
@@ -35,7 +35,7 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
   const code = await generateItProjectCode(tx, 'startup_product');
   const assignee = assignedDeveloperId ? Number(assignedDeveloperId) : product.lead_developer_id || null;
   const reqSummary = [
-    `[Zippy Enterprises Private Limited — Internal ${String(product.product_type || 'web_saas').replace(/_/g, ' ').toUpperCase()}]`,
+    `[SBL Management Office — Internal ${String(product.product_type || 'web_saas').replace(/_/g, ' ').toUpperCase()}]`,
     product.tagline ? `Summary: ${product.tagline}` : null,
     product.problem_statement ? `Problem / Goal: ${product.problem_statement}` : null,
     product.core_features ? `Scope & Features:\n${product.core_features}` : null,
@@ -56,8 +56,8 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
     [
       code,
       product.id,
-      'Zippy Enterprises Private Limited',
-      'Zippy Enterprises Pvt Ltd (Internal)',
+      'SBL Management Office Software',
+      'SBL Management Office (Internal)',
       product.product_name,
       reqSummary,
       product.tech_stack || 'React.js + Node.js + MySQL',
@@ -85,15 +85,15 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
     productId: product.id,
     actorUserId: actorUser.id,
     type: 'sent_to_dev',
-    title: `Sent to Zippy Pvt Ltd Developer Projects (${code})`,
+    title: `Sent to SBL Office Developer Projects (${code})`,
     notes: notes || `Assigned to internal company developer build queue.`,
   });
 
   const notifyPayload = {
     category: 'zippy_internal_project_assigned',
-    title: `Zippy Pvt Ltd Build Assigned: ${product.product_name}`,
-    message: `${code} (${product.product_code}) sent from Startup Ideas Portal to Zippy Enterprises Private Limited Projects.`,
-    actionUrl: '/it-developers/zippy-projects',
+    title: `SBL Office Build Assigned: ${product.product_name}`,
+    message: `${code} (${product.product_code}) sent from Startup Ideas Portal to SBL Management Office Projects.`,
+    actionUrl: '/it-developers/sbl-projects',
     meta: { startup_product_id: product.id, it_project_id: itProject.id, project_scope: 'zippy_internal' },
   };
   await notifyRole('developer', notifyPayload, tx);
@@ -122,7 +122,7 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
 
 /**
  * Shared helper for recording a Startup Product confirmed client / sale from either
- * the Startup Products Portal or Sales Dashboard ("Zippy Enterprises Startup Ideas").
+ * the Startup Products Portal or Sales Dashboard ("SBL Startup Ideas").
  */
 export async function createStartupProductSale(tx, { product, body, actorUser, req = null }) {
   const b = body || {};

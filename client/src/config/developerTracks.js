@@ -35,12 +35,12 @@ export const TRACK_META = {
 
 export const DSA_MARKETING_CAMPAIGN_META = {
   key: 'dsa_loan',
-  label: 'DSA Loan Ad Campaigns (Auto-Send to Zippy DSA App)',
+  label: 'DSA Loan Ad Campaigns (Auto-Send to SBL DSA App)',
   shortLabel: 'DSA Campaign',
   route: '/marketing/dsa-leads',
   icon: 'bi-funnel-fill',
   color: 'danger',
-  subtitle: 'Digital Marketing Ads, WhatsApp & Other DSA leads routed straight to Zippy DSA Software Leads Portal',
+  subtitle: 'Digital Marketing Ads, WhatsApp & Other DSA leads routed straight to SBL DSA Software Leads Portal',
 };
 
 export const TRACK_LIST = Object.values(TRACK_META);

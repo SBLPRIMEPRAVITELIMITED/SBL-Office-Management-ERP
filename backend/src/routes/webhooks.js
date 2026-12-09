@@ -158,7 +158,8 @@ router.post('/webhooks/whatsapp', async (req, res, next) => {
 
 router.post('/public/enquiries', async (req, res, next) => {
   try {
-    if (env.zippyPublicApiKey && !safeCompare(env.zippyPublicApiKey, req.header('X-Zippy-Api-Key'))) {
+    const apiKeyHeader = req.header('X-Sbl-Api-Key') || req.header('X-Zippy-Api-Key');
+    if (env.zippyPublicApiKey && !safeCompare(env.zippyPublicApiKey, apiKeyHeader)) {
       return res.status(401).json({ error: 'Unauthorized API key' });
     }
 

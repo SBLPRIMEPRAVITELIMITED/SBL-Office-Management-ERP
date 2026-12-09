@@ -21,7 +21,7 @@ import { MARKETING_VALID_TARGETS } from '../utils/trackAccess.js';
 const router = Router();
 
 const syncFeedAuth = (req, res, next) => {
-  const syncKey = req.header('X-Zippy-Sync-Key') || req.query.sync_key || '';
+  const syncKey = req.header('X-Sbl-Sync-Key') || req.header('X-Zippy-Sync-Key') || req.query.sync_key || '';
   if (syncKey && verifyDsaSyncKey(String(syncKey))) {
     return next();
   }
@@ -267,8 +267,8 @@ router.post('/leads', async (req, res, next) => {
       dsa_sync: result.dsa_sync || null,
       message: isFreshDsa
         ? (result.dsa_sync?.pushed
-            ? `DSA Lead ${freshLead.lead_code} saved in Digital Marketing DSA Leads Portal & auto-saved directly to Zippy DSA Software Leads Portal.`
-            : `DSA Lead ${freshLead.lead_code} saved in Digital Marketing DSA Leads Portal (queued for Zippy DSA Software Leads Portal sync).`)
+            ? `DSA Lead ${freshLead.lead_code} saved in Digital Marketing DSA Leads Portal & auto-saved directly to SBL DSA Software Leads Portal.`
+            : `DSA Lead ${freshLead.lead_code} saved in Digital Marketing DSA Leads Portal (queued for SBL DSA Software Leads Portal sync).`)
         : `Ad Lead ${freshLead.lead_code} saved in Digital Marketing & auto-routed to Sales Dashboard${freshLead.service_track ? ` (${freshLead.service_track})` : ''}.`,
     });
   } catch (err) {
@@ -386,7 +386,7 @@ router.post('/dsa-leads', async (req, res, next) => {
       created: result.created,
       dsa_sync: result.dsa_sync || null,
       message: result.dsa_sync?.pushed
-        ? `DSA Campaign Lead ${freshLead.lead_code} saved in Digital Marketing & auto-saved in Zippy DSA Software Leads Portal.`
+        ? `DSA Campaign Lead ${freshLead.lead_code} saved in Digital Marketing & auto-saved in SBL DSA Software Leads Portal.`
         : `DSA Campaign Lead ${freshLead.lead_code} saved in Digital Marketing Leads Portal (sync pending: ${result.dsa_sync?.reason || 'will retry'}).`,
     });
   } catch (err) {
@@ -416,7 +416,7 @@ router.post('/dsa-leads/:id/retry-sync', async (req, res, next) => {
       lead: enrichDsaMarketingLeadRow(updated),
       dsa_sync: dsaSync,
       message: dsaSync.pushed
-        ? `Lead ${lead.lead_code} synced directly to Zippy DSA Software Leads Portal.`
+        ? `Lead ${lead.lead_code} synced directly to SBL DSA Software Leads Portal.`
         : `Sync failed for ${lead.lead_code}: ${dsaSync.reason || 'Remote unavailable'}`,
     });
   } catch (err) {
@@ -443,7 +443,7 @@ router.post('/dsa-leads/sync-all', async (req, res, next) => {
       attempted: pending.length,
       pushed,
       failed,
-      message: `Synced ${pushed} pending DSA campaign lead(s) to Zippy DSA Software Leads Portal.${failed > 0 ? ` ${failed} failed.` : ''}`,
+      message: `Synced ${pushed} pending DSA campaign lead(s) to SBL DSA Software Leads Portal.${failed > 0 ? ` ${failed} failed.` : ''}`,
     });
   } catch (err) {
     next(err);

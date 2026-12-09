@@ -29,27 +29,27 @@ async function checkExpiringIntegrationTokens() {
 async function bootstrap() {
   try {
     await initializeDatabase();
-    console.log('[Zippy] Database schema and seeders verified.');
+    console.log('[SBL] Database schema and seeders verified.');
   } catch (err) {
-    console.error('[Zippy] Database initialization failed:', err.message);
+    console.error('[SBL] Database initialization failed:', err.message);
   }
 
   const app = createApp();
   app.listen(env.port, () => {
-    console.log(`[Zippy] Server running on port ${env.port} (${env.nodeEnv})`);
+    console.log(`[SBL] Server running on port ${env.port} (${env.nodeEnv})`);
   });
 
   // 10-Minute Calling SLA background monitor every 60 seconds
   setInterval(() => {
     processOverdueCallingTasks().catch((err) => {
-      console.error('[Zippy SLA Monitor Error]', err.message);
+      console.error('[SBL SLA Monitor Error]', err.message);
     });
   }, 60_000);
 
   // Integration token expiry check every 24 hours
   setInterval(() => {
     checkExpiringIntegrationTokens().catch((err) => {
-      console.error('[Zippy Token Monitor Error]', err.message);
+      console.error('[SBL Token Monitor Error]', err.message);
     });
   }, 24 * 60 * 60_000);
 }

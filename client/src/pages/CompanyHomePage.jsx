@@ -271,7 +271,7 @@ export default function CompanyHomePage() {
           : 'col-12 col-sm-6 col-lg-4 col-xl-3';
 
   return (
-    <Layout title="Zippy Enterprises — Company App Home" hideSidebar>
+    <Layout title="SBL Management Office Software — Home" hideSidebar>
       <div className="container py-3">
         <div className="row g-3">
           {canAccessMarketing && (
@@ -284,7 +284,7 @@ export default function CompanyHomePage() {
               badge="Marketing & Ad Leads"
               badgeCls="bg-primary-subtle text-primary"
               title="Digital Marketing & Ad Leads"
-              desc="Run FB, Instagram, Google Ads, WhatsApp & Web campaigns — IT/Startup leads route to Sales; DSA campaign leads sync straight to Zippy DSA Leads Portal."
+              desc="Run FB, Instagram, Google Ads, WhatsApp & Web campaigns — IT/Startup leads route to Sales; DSA campaign leads sync straight to SBL DSA Leads Portal."
               metrics={[
                 { label: 'Campaigns', value: mktStats.campaigns || 0, cls: 'text-primary' },
                 { label: 'Ad Leads', value: mktStats.total_ad_leads || summary.today_leads || 0 },
@@ -530,7 +530,7 @@ export default function CompanyHomePage() {
               badge="Product Buyers Support"
               badgeCls="bg-danger-subtle text-danger"
               title="Startup Product Clients Maintenance"
-              desc="Separate maintenance portal for confirmed Zippy Startup Product buyers — view every product customer & resolve site issues directly."
+              desc="Separate maintenance portal for confirmed SBL Startup Product buyers — view every product customer & resolve site issues directly."
               metrics={[
                 { label: 'Customers', value: spMaintStats.total_customers || 0, cls: 'text-danger' },
                 { label: 'Active Support', value: spMaintStats.active_support || 0, cls: 'text-success' },

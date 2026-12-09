@@ -600,7 +600,7 @@ router.post('/startup-projects/:id/approve', async (req, res, next) => {
         [req.params.id]
       );
       if (!itProject) {
-        const err = new Error('Zippy Enterprises internal startup project not found.');
+        const err = new Error('SBL Management Office internal startup project not found.');
         err.status = 404;
         throw err;
       }
@@ -659,7 +659,7 @@ router.post('/startup-projects/:id/approve', async (req, res, next) => {
           category: 'zippy_startup_ceo_approved',
           title: `CEO Approved Startup Project: ${itProject.project_title}`,
           message: `${itProject.project_code} approved by CEO — active for Startup Maintenance Checking & Developer Maintenance.`,
-          actionUrl: '/existing-clients?tab=zippy_internal',
+          actionUrl: '/existing-clients?tab=sbl_internal',
           meta: { it_project_id: itProject.id, startup_product_id: itProject.startup_product_id },
         },
         tx

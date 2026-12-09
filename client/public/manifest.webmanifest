@@ -1,7 +1,7 @@
 {
-  "name": "Zippy Enterprises Automation",
-  "short_name": "Zippy CRM",
-  "description": "ZIPPY ENTERPRISES PRIVATE LIMITED — AI Lead Management, Marketing & Sales Automation",
+  "name": "SBL Management Office Software",
+  "short_name": "SBL Office",
+  "description": "SBL Management Office Software — AI Lead Management, Marketing & Sales Automation",
   "start_url": "/home",
   "display": "standalone",
   "background_color": "#0b132b",
@@ -9,7 +9,7 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/images/zippy-icon.svg",
+      "src": "/images/sbl-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

@@ -128,7 +128,7 @@ export default function DeveloperAssignmentPage() {
             <h6 className="fw-bold mb-2"><i className="bi bi-whatsapp text-success me-1" /> WhatsApp Transcript</h6>
             {waMsgs.length === 0 ? <div className="text-secondary small">No WhatsApp messages.</div> : waMsgs.map((m) => (
               <div key={m.id} className={`p-2 rounded-3 mb-2 small ${m.direction === 'inbound' ? 'bg-body-tertiary' : 'bg-primary-subtle'}`}>
-                <strong>{m.direction === 'inbound' ? lead.customer_name : 'Zippy Bot'}:</strong>{' '}
+                <strong>{m.direction === 'inbound' ? lead.customer_name : 'SBL Bot'}:</strong>{' '}
                 <span style={{ whiteSpace: 'pre-line' }}>{m.body_text}</span>
               </div>
             ))}

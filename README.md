@@ -1,4 +1,4 @@
-# ZIPPY ENTERPRISES PRIVATE LIMITED — AI Business Automation & Sales Management System
+# SBL Management Office Software — AI Business Automation & Sales Management System
 
 Full-stack internal business automation web app built with **React.js (Vite + Bootstrap 5 + PWA)**, **Node.js (Express)**, and **MySQL 8.x**.
 

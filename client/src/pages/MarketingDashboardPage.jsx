@@ -187,7 +187,7 @@ export default function MarketingDashboardPage() {
           <span className="badge bg-primary-subtle text-primary mb-1">DIGITAL MARKETING &amp; AD LEADS</span>
           <h4 className="fw-bold mb-1">Ad Campaigns, Customer Leads &amp; Auto-Routing</h4>
           <p className="text-secondary small mb-0">
-            Capture Meta, Instagram, Google Ads, WhatsApp &amp; Web leads — IT/Startup leads route to Sales, while ONLY DSA campaign leads route through the Digital Marketing DSA Leads Portal into Zippy DSA Software.
+            Capture Meta, Instagram, Google Ads, WhatsApp &amp; Web leads — IT/Startup leads route to Sales, while ONLY DSA campaign leads route through the Digital Marketing DSA Leads Portal into SBL DSA Software.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -215,7 +215,7 @@ export default function MarketingDashboardPage() {
           <i className="bi bi-megaphone-fill me-1" /> Ad Campaigns &amp; All Leads
         </span>
         <Link to="/marketing/dsa-leads" className="btn btn-sm btn-outline-danger fw-semibold">
-          <i className="bi bi-funnel-fill me-1" /> DSA Leads Portal (Ads / WA / Other &rarr; Zippy DSA App) · {s.dsa_synced_leads || 0}/{s.dsa_loan_leads || 0} Synced
+          <i className="bi bi-funnel-fill me-1" /> DSA Leads Portal (Ads / WA / Other &rarr; SBL DSA App) · {s.dsa_synced_leads || 0}/{s.dsa_loan_leads || 0} Synced
         </Link>
       </div>
 
@@ -284,7 +284,7 @@ export default function MarketingDashboardPage() {
               >
                 {MARKETING_CAMPAIGN_TARGET_LIST.map((t) => (
                   <option key={t.key} value={t.key}>
-                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : t.key === 'dsa_loan' ? 'Auto-Save to Zippy DSA Leads Portal' : 'Auto-Route to Sales'})
+                    {t.label} ({t.key === 'startup_product' ? 'Product Buyer / Demo Lead' : t.key === 'dsa_loan' ? 'Auto-Save to SBL DSA Leads Portal' : 'Auto-Route to Sales'})
                   </option>
                 ))}
                 <option value="none">General / Non-IT Lead</option>
@@ -293,7 +293,7 @@ export default function MarketingDashboardPage() {
 
             {leadForm.service_track === 'startup_product' && (
               <div className="col-md-4">
-                <label className="form-label small fw-semibold">Zippy Software Product / App</label>
+                <label className="form-label small fw-semibold">SBL Software Product / App</label>
                 <select
                   className="form-select"
                   value={leadForm.startup_product_id}
@@ -372,7 +372,7 @@ export default function MarketingDashboardPage() {
               <div className="col-md-4 d-flex align-items-end">
                 <div className="alert alert-danger py-2 px-3 mb-0 w-100 small">
                   <i className="bi bi-funnel-fill me-1" />
-                  Bypasses IT Sales &amp; auto-saves directly to <strong>Zippy DSA Leads Portal</strong>.
+                  Bypasses IT Sales &amp; auto-saves directly to <strong>SBL DSA Leads Portal</strong>.
                 </div>
               </div>
             ) : (
@@ -408,7 +408,7 @@ export default function MarketingDashboardPage() {
                 {savingLead
                   ? 'Saving & Syncing...'
                   : leadForm.service_track === 'dsa_loan'
-                    ? 'Save & Auto-Send to Zippy DSA Leads Portal'
+                    ? 'Save & Auto-Send to SBL DSA Leads Portal'
                     : 'Save Ad Lead & Send to Sales Role'}
               </button>
             </div>
@@ -452,7 +452,7 @@ export default function MarketingDashboardPage() {
                 {t.key === 'startup_product'
                   ? 'Synced to Startup Products & Sales'
                   : t.key === 'dsa_loan'
-                    ? 'Auto-saved to Zippy DSA Leads Portal'
+                    ? 'Auto-saved to SBL DSA Leads Portal'
                     : `Auto-synced to ${t.shortLabel} in Sales`}
               </div>
             </button>
@@ -485,7 +485,7 @@ export default function MarketingDashboardPage() {
               <i className="bi bi-people-fill text-success me-2" />
               Ad Customer Leads ({(data.ad_leads || []).length})
             </h5>
-            <div className="small text-secondary">IT/Startup leads auto-route to Sales; DSA campaign leads sync directly to Zippy DSA Software Leads Portal.</div>
+            <div className="small text-secondary">IT/Startup leads auto-route to Sales; DSA campaign leads sync directly to SBL DSA Software Leads Portal.</div>
           </div>
           <div className="d-flex gap-2">
             <Link to="/marketing/dsa-leads" className="btn btn-sm btn-outline-danger fw-semibold">Open DSA Leads Portal</Link>
@@ -625,13 +625,13 @@ export default function MarketingDashboardPage() {
                   <input
                     className="form-control"
                     value={form.name}
-                    placeholder={form.service_track === 'startup_product' ? 'e.g. Zippy Enterprises Pvt Ltd — Product Campaign' : 'Campaign Name'}
+                    placeholder={form.service_track === 'startup_product' ? 'e.g. SBL Management Office — Product Campaign' : 'Campaign Name'}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     required
                   />
                   {form.service_track === 'startup_product' && (
                     <div className="form-text">
-                      Company-named ad campaigns for Startup Products route leads to Sales Executive under <strong>Zippy Enterprises Startup Ideas</strong>.
+                      Company-named ad campaigns for Startup Products route leads to Sales Executive under <strong>SBL Startup Ideas</strong>.
                     </div>
                   )}
                 </div>
@@ -668,7 +668,7 @@ export default function MarketingDashboardPage() {
                 </div>
                 {form.service_track === 'startup_product' && (
                   <div className="col-12">
-                    <label className="form-label">Zippy Software Product / App</label>
+                    <label className="form-label">SBL Software Product / App</label>
                     <select
                       className="form-select"
                       value={form.startup_product_id}

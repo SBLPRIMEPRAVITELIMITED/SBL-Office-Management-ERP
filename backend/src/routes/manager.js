@@ -666,7 +666,7 @@ router.post('/internal-projects/:id/check-expense', async (req, res, next) => {
         [req.params.id]
       );
       if (!itProject) {
-        const err = new Error('Zippy Enterprises Private Limited internal project not found.');
+        const err = new Error('SBL Management Office internal project not found.');
         err.status = 404;
         throw err;
       }
@@ -698,9 +698,9 @@ router.post('/internal-projects/:id/check-expense', async (req, res, next) => {
            (expense_group, category_label, department_role, recipient_user_id, recipient_name, expense_month, amount, expense_date, payment_method, reference_number, notes, recorded_by_user_id)
            VALUES ('startup_product_build', ?, 'startup_product', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            `Zippy Startup Build Expense: ${itProject.project_title}`,
+            `SBL Startup Build Expense: ${itProject.project_title}`,
             itProject.assigned_developer_id || null,
-            'Zippy Enterprises Pvt Ltd',
+            'SBL Management Office',
             now.slice(0, 7),
             expenseAmount,
             now.slice(0, 10),

@@ -27,11 +27,12 @@ const PRESET_DEPARTMENTS = [
 
 export default function AccountantDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') || 'zippy_office';
+  const rawInitialTab = searchParams.get('tab') || 'sbl_office';
+  const initialTab = rawInitialTab === 'zippy_office' ? 'sbl_office' : rawInitialTab;
   const initialTrack = searchParams.get('track') || '';
 
   const [activeTab, setActiveTab] = useState(
-    ['zippy_office', 'clients_revenue', 'remaining_balance'].includes(initialTab) ? initialTab : 'zippy_office'
+    ['sbl_office', 'clients_revenue', 'remaining_balance'].includes(initialTab) ? initialTab : 'sbl_office'
   );
   const [trackFilter, setTrackFilter] = useState(initialTrack);
   const [groupFilter, setGroupFilter] = useState('');
@@ -63,9 +64,10 @@ export default function AccountantDashboardPage() {
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    const paramTab = searchParams.get('tab');
+    const rawParamTab = searchParams.get('tab');
+    const paramTab = rawParamTab === 'zippy_office' ? 'sbl_office' : rawParamTab;
     const paramTrack = searchParams.get('track') || '';
-    if (paramTab && ['zippy_office', 'clients_revenue', 'remaining_balance'].includes(paramTab) && paramTab !== activeTab) {
+    if (paramTab && ['sbl_office', 'clients_revenue', 'remaining_balance'].includes(paramTab) && paramTab !== activeTab) {
       setActiveTab(paramTab);
     }
     if (paramTrack !== trackFilter) setTrackFilter(paramTrack);
@@ -156,7 +158,7 @@ export default function AccountantDashboardPage() {
           recipient_user_id: expForm.recipient_user_id || null,
         },
       });
-      setMsg(`Saved ${res.expense.category_label} (${formatInr(res.expense.amount)}) under Zippy Office.`);
+      setMsg(`Saved ${res.expense.category_label} (${formatInr(res.expense.amount)}) under SBL Office.`);
       setExpForm((prev) => ({
         ...prev,
         recipient_name: prev.expense_group === 'salary' ? '' : prev.recipient_name,
@@ -193,11 +195,11 @@ export default function AccountantDashboardPage() {
   const netBalance = Number(summary.net_remaining_balance || 0);
 
   return (
-    <Layout title="Accountant Dashboard — Zippy Office, Clients Revenue & Net Balance">
+    <Layout title="Accountant Dashboard — SBL Management Office, Clients Revenue & Net Balance">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
           <span className="badge bg-primary-subtle text-primary mb-1">ACCOUNTANT DASHBOARD · PRIVATE LEDGER</span>
-          <h3 className="fw-bold mb-1">Zippy Office Expenses, Clients Revenue &amp; Remaining Balance</h3>
+          <h3 className="fw-bold mb-1">SBL Management Office Expenses, Clients Revenue &amp; Remaining Balance</h3>
           <p className="text-secondary small mb-0">
             Exclusive Accountant workspace: manage staff salaries &amp; office expenses, view Manager-closed client revenue by role, and check net profit remaining.
           </p>
@@ -215,14 +217,14 @@ export default function AccountantDashboardPage() {
         <div className="col-md-4">
           <button
             type="button"
-            onClick={() => switchTab('zippy_office')}
-            className={`w-100 text-start zippy-card bg-body p-3 border-2 ${activeTab === 'zippy_office' ? 'border-danger shadow-sm' : ''}`}
+            onClick={() => switchTab('sbl_office')}
+            className={`w-100 text-start zippy-card bg-body p-3 border-2 ${activeTab === 'sbl_office' ? 'border-danger shadow-sm' : ''}`}
           >
             <div className="d-flex justify-content-between align-items-center mb-1">
               <span className="badge bg-danger-subtle text-danger">
-                <i className="bi bi-building-gear me-1" />OPTION 1 · ZIPPY OFFICE
+                <i className="bi bi-building-gear me-1" />OPTION 1 · SBL OFFICE
               </span>
-              {activeTab === 'zippy_office' && <i className="bi bi-check-circle-fill text-danger" />}
+              {activeTab === 'sbl_office' && <i className="bi bi-check-circle-fill text-danger" />}
             </div>
             <div className="fs-4 fw-bold text-danger">{formatInr(expTotals.total)}</div>
             <div className="small text-secondary">Salaries, Workers, Office Rent &amp; Custom Expenses</div>
@@ -264,8 +266,8 @@ export default function AccountantDashboardPage() {
         </div>
       </div>
 
-      {/* OPTION 1: ZIPPY OFFICE (Salaries, Workers, Office Rents, Custom) */}
-      {activeTab === 'zippy_office' && (
+      {/* OPTION 1: SBL MANAGEMENT OFFICE (Salaries, Workers, Office Rents, Custom) */}
+      {activeTab === 'sbl_office' && (
         <div>
           <div className="row g-3 mb-4">
             <div className="col-6 col-lg-3">
@@ -301,7 +303,7 @@ export default function AccountantDashboardPage() {
           <div className="zippy-card bg-body p-4 mb-4 border border-primary">
             <h5 className="fw-bold mb-3">
               <i className="bi bi-building-add text-primary me-2" />
-              Zippy Office — Enter Salaries, Workers, Office Rent &amp; Other Expenses
+              SBL Management Office — Enter Salaries, Workers, Office Rent &amp; Other Expenses
             </h5>
 
             <div className="d-flex flex-wrap gap-2 mb-3">
@@ -456,7 +458,7 @@ export default function AccountantDashboardPage() {
               <div className="col-12 d-flex justify-content-end">
                 <button type="submit" className="btn btn-primary fw-semibold" disabled={saving}>
                   <i className="bi bi-check2-circle me-1" />
-                  {saving ? 'Saving Entry...' : 'Save Zippy Office Expense'}
+                  {saving ? 'Saving Entry...' : 'Save SBL Office Expense'}
                 </button>
               </div>
             </form>
@@ -464,7 +466,7 @@ export default function AccountantDashboardPage() {
 
           <div className="zippy-card bg-body p-4">
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <h5 className="fw-bold mb-0">Zippy Office Expense Register ({(exp.items || []).length})</h5>
+              <h5 className="fw-bold mb-0">SBL Management Office Expense Register ({(exp.items || []).length})</h5>
               <div className="d-flex flex-wrap gap-2">
                 <select
                   className="form-select form-select-sm"
@@ -500,7 +502,7 @@ export default function AccountantDashboardPage() {
             {loading ? (
               <div className="text-center text-secondary py-4">Loading office expenses...</div>
             ) : (exp.items || []).length === 0 ? (
-              <div className="text-center text-secondary py-4">No Zippy Office expenses recorded yet.</div>
+              <div className="text-center text-secondary py-4">No SBL Office expenses recorded yet.</div>
             ) : (
               <div className="table-responsive">
                 <table className="table table-hover align-middle mb-0">
@@ -764,7 +766,7 @@ export default function AccountantDashboardPage() {
               <div className="zippy-card bg-body p-4 h-100 border-danger border-2">
                 <h5 className="fw-bold text-danger mb-3">
                   <i className="bi bi-arrow-up-right-circle-fill me-2" />
-                  Total Zippy Office Expenses (-)
+                  Total SBL Management Office Expenses (-)
                 </h5>
                 <div className="d-flex justify-content-between py-2 border-bottom">
                   <span>Digital Marketing Staff Salaries</span>
@@ -791,7 +793,7 @@ export default function AccountantDashboardPage() {
                   <strong>{formatInr(expTotals.custom)}</strong>
                 </div>
                 <div className="d-flex justify-content-between pt-3 fs-5 fw-bold text-danger">
-                  <span>Total Zippy Office Expenses</span>
+                  <span>Total SBL Management Office Expenses</span>
                   <span>{formatInr(summary.total_office_expenses)}</span>
                 </div>
               </div>
@@ -830,7 +832,7 @@ export default function AccountantDashboardPage() {
                     <tr>
                       <th>Month</th>
                       <th>Clients Revenue (+)</th>
-                      <th>Zippy Office Expenses (-)</th>
+                      <th>SBL Office Expenses (-)</th>
                       <th>Remaining Net Balance (=)</th>
                     </tr>
                   </thead>

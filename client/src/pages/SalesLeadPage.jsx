@@ -228,7 +228,7 @@ export default function SalesLeadPage() {
             {(lead.service_track === 'startup_product' || lead.division_code === 'SOFTWARE_PRODUCTS') && (
               <div className="alert alert-info py-2 small mb-3 d-flex justify-content-between align-items-center gap-2">
                 <div>
-                  <strong><i className="bi bi-rocket-takeoff-fill me-1" />Zippy Startup Product / Software Buyer Lead</strong>
+                  <strong><i className="bi bi-rocket-takeoff-fill me-1" />SBL Startup Product / Software Buyer Lead</strong>
                   <div className="text-secondary">Record license/subscription sale &amp; link to Marketing inside Startup Ideas &amp; Products.</div>
                 </div>
                 <Link to="/startup-products" className="btn btn-sm btn-primary flex-shrink-0">Open Product Hub</Link>

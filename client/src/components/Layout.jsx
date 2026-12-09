@@ -33,7 +33,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
   if (pathname.startsWith('/it-developers/projects/')) {
     return !canAllDevTracks && resolvedExistingTrack ? `/it-developers/${resolvedExistingTrack === 'ai_agent_developer' ? 'ai-agent' : resolvedExistingTrack === 'app_developer' ? 'app' : 'web'}` : '/it-developers';
   }
-  if (/^\/it-developers\/(web|app|ai-agent|startup-products|zippy-projects)/.test(pathname)) {
+  if (/^\/it-developers\/(web|app|ai-agent|startup-products|sbl-projects|zippy-projects)/.test(pathname)) {
     return isCeo || canAllDevTracks ? '/it-developers' : '/home';
   }
   if (/^\/existing-clients\/[^/]+/.test(pathname)) {
@@ -55,7 +55,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
  * (while keeping /home free of the sidebar per layout settings) and global Back navigation.
  */
 export default function Layout({
-  title = 'ZIPPY ENTERPRISES PRIVATE LIMITED',
+  title = 'SBL MANAGEMENT OFFICE SOFTWARE',
   hideSidebar = false,
   backTo = null,
   backLabel = 'Back',
@@ -90,7 +90,9 @@ export default function Layout({
   const activeSearchParams = new URLSearchParams(search);
   const activeTrack = activeSearchParams.get('track') || '';
   const activeTab = activeSearchParams.get('tab') || '';
-  const activeAccountantTab = activeSearchParams.get('tab') || 'zippy_office';
+  const isInternalTab = activeTab === 'sbl_internal' || activeTab === 'zippy_internal';
+  const rawAcctTab = activeSearchParams.get('tab') || 'sbl_office';
+  const activeAccountantTab = rawAcctTab === 'zippy_office' ? 'sbl_office' : rawAcctTab;
 
   const handleLogout = async () => {
     await logout();
@@ -214,14 +216,14 @@ export default function Layout({
       <>
         <div>
           <Link to="/home" className="d-flex align-items-center gap-2 text-decoration-none mb-4 px-2" {...dismissProps}>
-            <img src="/images/zippy-icon.svg" width="36" height="36" alt="Zippy" />
+            <img src="/images/sbl-icon.svg" width="36" height="36" alt="SBL" />
             <div>
-              <div className="fw-bold text-body lh-1">ZIPPY</div>
-              <small className="text-secondary" style={{ fontSize: '.7rem' }}>ENTERPRISES PVT LTD</small>
+              <div className="fw-bold text-body lh-1">SBL</div>
+              <small className="text-secondary" style={{ fontSize: '.68rem' }}>MANAGEMENT OFFICE SOFTWARE</small>
             </div>
           </Link>
 
-          <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Company App</div>
+          <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Office Software</div>
           <nav className="d-flex flex-column gap-1 mb-3">
             <NavLink to="/home" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
               <i className="bi bi-grid-1x2-fill" /> Company Home
@@ -298,7 +300,7 @@ export default function Layout({
                     className={`zippy-nav-link ${pathname === '/sales' && activeTrack === 'startup_product' ? 'active' : ''}`}
                     {...dismissProps}
                   >
-                    <i className="bi bi-rocket-takeoff-fill" /> Zippy Enterprises Startup Ideas
+                    <i className="bi bi-rocket-takeoff-fill" /> SBL Startup Ideas
                   </Link>
                 )}
                 {hasAnyRole(['sales_manager', 'sales_executive', 'web_sales', 'app_sales', 'ai_agent_sales']) && (
@@ -343,8 +345,8 @@ export default function Layout({
                     <i className="bi bi-robot" /> AI Agent Automation
                   </NavLink>
                 )}
-                <NavLink to="/it-developers/zippy-projects" className={({ isActive }) => `zippy-nav-link ${isActive ? 'active' : ''}`} {...dismissProps}>
-                  <i className="bi bi-building-fill-gear text-danger" /> Zippy Enterprises Pvt Ltd Projects
+                <NavLink to="/it-developers/sbl-projects" className={({ isActive }) => `zippy-nav-link ${isActive || pathname === '/it-developers/zippy-projects' ? 'active' : ''}`} {...dismissProps}>
+                  <i className="bi bi-building-fill-gear text-danger" /> SBL Management Office Projects
                 </NavLink>
               </nav>
             </>
@@ -356,17 +358,17 @@ export default function Layout({
               <nav className="d-flex flex-column gap-1 mb-3">
                 <Link
                   to="/manager"
-                  className={`zippy-nav-link ${pathname === '/manager' && !activeTrack && activeTab !== 'zippy_internal' ? 'active' : ''}`}
+                  className={`zippy-nav-link ${pathname === '/manager' && !activeTrack && !isInternalTab ? 'active' : ''}`}
                   {...dismissProps}
                 >
                   <i className="bi bi-cash-coin" /> All Project Roles
                 </Link>
                 <Link
-                  to="/manager?tab=zippy_internal"
-                  className={`zippy-nav-link ${pathname === '/manager' && activeTab === 'zippy_internal' ? 'active' : ''}`}
+                  to="/manager?tab=sbl_internal"
+                  className={`zippy-nav-link ${pathname === '/manager' && isInternalTab ? 'active' : ''}`}
                   {...dismissProps}
                 >
-                  <i className="bi bi-building-fill-gear text-danger" /> Zippy Pvt Ltd Build Expenses
+                  <i className="bi bi-building-fill-gear text-danger" /> SBL Office Build Expenses
                 </Link>
                 <Link
                   to="/manager?track=web_developer"
@@ -450,8 +452,8 @@ export default function Layout({
                   </Link>
                 )}
                 <Link
-                  to="/existing-clients?tab=zippy_internal"
-                  className={`zippy-nav-link ${pathname === '/existing-clients' && activeTab === 'zippy_internal' ? 'active' : ''}`}
+                  to="/existing-clients?tab=sbl_internal"
+                  className={`zippy-nav-link ${pathname === '/existing-clients' && isInternalTab ? 'active' : ''}`}
                   {...dismissProps}
                 >
                   <i className="bi bi-building-fill-gear text-danger" /> Own Company Maintenance
@@ -542,11 +544,11 @@ export default function Layout({
               <div className="text-uppercase text-secondary fw-semibold px-2 mb-2" style={{ fontSize: '.72rem' }}>Accountant Options</div>
               <nav className="d-flex flex-column gap-1 mb-3">
                 <Link
-                  to="/accountant?tab=zippy_office"
-                  className={`zippy-nav-link ${inAccountantArea && activeAccountantTab === 'zippy_office' ? 'active' : ''}`}
+                  to="/accountant?tab=sbl_office"
+                  className={`zippy-nav-link ${inAccountantArea && activeAccountantTab === 'sbl_office' ? 'active' : ''}`}
                   {...dismissProps}
                 >
-                  <i className="bi bi-building-gear" /> Zippy Office
+                  <i className="bi bi-building-gear" /> SBL Office
                 </Link>
                 <Link
                   to="/accountant?tab=clients_revenue"
@@ -652,13 +654,13 @@ export default function Layout({
                 </button>
               )}
               <Link to="/home" className="d-flex align-items-center gap-2 text-decoration-none d-lg-none flex-shrink-0">
-                <img src="/images/zippy-icon.svg" width="28" height="28" alt="Zippy" />
+                <img src="/images/sbl-icon.svg" width="28" height="28" alt="SBL" />
               </Link>
               <span className="fw-semibold text-body text-truncate">{title}</span>
             </div>
             <div className="d-flex align-items-center gap-2">
               <Link to="/home" className="btn btn-sm btn-outline-secondary">
-                <i className="bi bi-grid-1x2" /> <span className="d-none d-sm-inline">Company Home</span>
+                <i className="bi bi-grid-1x2" /> <span className="d-none d-sm-inline">Office Home</span>
               </Link>
               <button type="button" onClick={toggleTheme} className="btn btn-sm btn-outline-secondary" title="Toggle Theme">
                 <i className={`bi ${user.preferred_theme === 'dark' ? 'bi-sun-fill' : 'bi-moon-stars-fill'}`} />
