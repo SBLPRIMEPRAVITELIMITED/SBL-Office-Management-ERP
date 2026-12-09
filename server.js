@@ -31,6 +31,11 @@ async function checkExpiringIntegrationTokens() {
 
 async function bootstrap() {
   try {
+    if (env.db.connection === 'mysql' && env.db.isDefaultRootWithoutPassword) {
+      console.warn(
+        '[SBL] MySQL credentials (DB_USERNAME / DB_PASSWORD / DB_DATABASE) are not configured in environment variables; falling back to root@127.0.0.1.'
+      );
+    }
     await initializeDatabase();
     console.log('[SBL] Database schema and seeders verified.');
   } catch (err) {

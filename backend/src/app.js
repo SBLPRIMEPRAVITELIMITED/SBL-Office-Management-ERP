@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
+import { env } from './config/env.js';
 import { CLIENT_DIST_DIR } from './config/paths.js';
 import { getDb } from './db/client.js';
 import { httpCompression } from './middleware/compression.js';
@@ -169,7 +170,14 @@ export function createApp({ clientDist = CLIENT_DIST_DIR, getFrontendBuildState 
 
   app.use((err, _req, res, _next) => {
     const status = err.status || 500;
-    res.status(status).json({ error: err.message || 'Internal Server Error' });
+    const msg = String(err.message || 'Internal Server Error');
+    if (err.code === 'ER_ACCESS_DENIED_ERROR' && env.db.isDefaultRootWithoutPassword) {
+      return res.status(503).json({
+        error:
+          'Database credentials are missing in hosting environment. Set DB_HOST, DB_DATABASE, DB_USERNAME, and DB_PASSWORD in Hostinger Environment Variables and redeploy.',
+      });
+    }
+    return res.status(status).json({ error: msg });
   });
 
   return app;

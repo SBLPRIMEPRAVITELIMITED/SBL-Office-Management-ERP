@@ -1,9 +1,43 @@
 import dotenv from 'dotenv';
+import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT } from './paths.js';
 
-dotenv.config({ path: path.join(PROJECT_ROOT, '.env') });
+for (const envPath of [
+  path.join(PROJECT_ROOT, '.env'),
+  path.resolve(PROJECT_ROOT, '../.env'),
+  path.resolve(PROJECT_ROOT, '../../.env'),
+]) {
+  if (fs.existsSync(envPath)) {
+    dotenv.config({ path: envPath });
+  }
+}
 dotenv.config();
+
+function parseDatabaseUrl(rawUrl) {
+  if (!rawUrl) return {};
+  try {
+    const u = new URL(rawUrl);
+    return {
+      host: u.hostname || undefined,
+      port: u.port ? Number(u.port) : undefined,
+      database: u.pathname ? u.pathname.replace(/^\/+/, '') : undefined,
+      user: u.username ? decodeURIComponent(u.username) : undefined,
+      password: u.password ? decodeURIComponent(u.password) : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+const urlDb = parseDatabaseUrl(process.env.DATABASE_URL || process.env.MYSQL_URL);
+const dbUser = process.env.DB_USERNAME || process.env.DB_USER || process.env.MYSQL_USER || urlDb.user || 'root';
+const dbPassword =
+  process.env.DB_PASSWORD ||
+  process.env.DB_PASS ||
+  process.env.MYSQL_PASSWORD ||
+  urlDb.password ||
+  '';
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -16,11 +50,17 @@ export const env = {
   encryptionKey: process.env.APP_ENCRYPTION_KEY || process.env.APP_KEY || 'zippy-dev-encryption-key-32-chars',
   db: {
     connection: process.env.DB_CONNECTION || (process.env.NODE_ENV === 'test' ? 'sqlite' : 'mysql'),
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT || 3306),
-    database: process.env.DB_DATABASE || process.env.DB_NAME || 'zippy_automation',
-    user: process.env.DB_USERNAME || process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
+    host: process.env.DB_HOST || process.env.MYSQL_HOST || urlDb.host || '127.0.0.1',
+    port: Number(process.env.DB_PORT || process.env.MYSQL_PORT || urlDb.port || 3306),
+    database:
+      process.env.DB_DATABASE ||
+      process.env.DB_NAME ||
+      process.env.MYSQL_DATABASE ||
+      urlDb.database ||
+      'zippy_automation',
+    user: dbUser,
+    password: dbPassword,
+    isDefaultRootWithoutPassword: dbUser === 'root' && !dbPassword,
   },
   meta: {
     appId: process.env.META_APP_ID || '',
