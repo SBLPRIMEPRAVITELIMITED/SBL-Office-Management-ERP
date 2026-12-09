@@ -30,74 +30,111 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="container py-5">
-      <div className="row justify-content-center align-items-center min-vh-100">
-        <div className="col-md-6 col-lg-5">
-          <div className="zippy-card bg-body p-4 p-md-5">
-            <div className="text-center mb-4">
-              <img src="/images/sbl-icon.svg" width="56" height="56" alt="SBL" className="mb-3" />
-              <h4 className="fw-bold mb-1">SBL OFFICE MANAGEMENT SOFTWARE</h4>
-              <p className="text-secondary small mb-0">Office Software Portal — Employees &amp; Management</p>
-            </div>
-
-            {error && <div className="alert alert-danger py-2 small">{error}</div>}
-
-            <form onSubmit={handleSubmit}>
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Username</label>
-                <input
-                  type="text"
-                  className="form-control form-control-lg"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter username or email"
-                  autoComplete="username"
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="mb-4">
-                <label className="form-label fw-semibold">Password</label>
-                <div className="input-group input-group-lg">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    className="form-control"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    autoComplete="current-password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
-                  </button>
-                </div>
-              </div>
-              <button type="submit" disabled={busy} className="btn btn-primary btn-lg w-100 fw-semibold">
-                <i className="bi bi-shield-lock me-1" /> {busy ? 'Signing In...' : 'Sign In to SBL Office Portal'}
-              </button>
-            </form>
-
-            {import.meta.env.DEV && (
-              <div className="mt-4 pt-3 border-top">
-                <div className="small text-secondary fw-semibold mb-2">Seeded Staff Accounts (DEV):</div>
-                <div className="row g-1 small text-secondary">
-                  <div className="col-6"><code>ZippyEnterprises</code></div>
-                  <div className="col-6"><code>marketing@zippyenterprises.in</code></div>
-                  <div className="col-6"><code>telecaller@zippyenterprises.in</code></div>
-                  <div className="col-6"><code>sales.exec@zippyenterprises.in</code></div>
-                  <div className="col-6"><code>developer@zippyenterprises.in</code></div>
-                  <div className="col-6"><code>finance@zippyenterprises.in</code></div>
-                </div>
-              </div>
-            )}
+    <div className="zippy-login-shell">
+      <div className="zippy-login-card bg-body p-4">
+        <div className="text-center mb-3 pb-1">
+          <div className="zippy-login-brand-icon mb-2">
+            <img src="/images/sbl-icon.svg" width="26" height="26" alt="SBL" />
           </div>
+          <h1 className="zippy-login-title fw-bold mb-1">SBL Office Management</h1>
+          <p className="zippy-login-subtitle text-secondary mb-0">
+            Sign in to access your company workspace
+          </p>
         </div>
+
+        {error && (
+          <div className="alert alert-danger py-2 px-3 mb-3 d-flex align-items-center gap-2" style={{ fontSize: '0.78rem' }}>
+            <i className="bi bi-exclamation-circle-fill flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <div className="mb-3">
+            <label htmlFor="login-username" className="form-label zippy-login-label text-body">
+              Username
+            </label>
+            <div className="input-group">
+              <span className="input-group-text bg-body-tertiary text-secondary">
+                <i className="bi bi-person" />
+              </span>
+              <input
+                id="login-username"
+                type="text"
+                className="form-control zippy-login-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter username or email"
+                autoComplete="username"
+                required
+                autoFocus
+              />
+            </div>
+          </div>
+
+          <div className="mb-3">
+            <label htmlFor="login-password" className="form-label zippy-login-label text-body">
+              Password
+            </label>
+            <div className="input-group">
+              <span className="input-group-text bg-body-tertiary text-secondary">
+                <i className="bi bi-lock" />
+              </span>
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                className="form-control zippy-login-input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                autoComplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                className="btn btn-outline-secondary zippy-login-input"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" disabled={busy} className="btn btn-primary w-100 fw-semibold py-2 mt-1 zippy-login-btn">
+            {busy ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
+                Signing In...
+              </>
+            ) : (
+              <>
+                <i className="bi bi-box-arrow-in-right me-1" /> Sign In
+              </>
+            )}
+          </button>
+        </form>
+
+        <div className="zippy-login-footer text-center text-secondary mt-3 pt-3 border-top">
+          <i className="bi bi-shield-check me-1 text-primary" />
+          Authorized SBL personnel only · Encrypted session
+        </div>
+
+        {import.meta.env.DEV && (
+          <div className="mt-3 pt-2 border-top">
+            <div className="text-secondary fw-semibold mb-1" style={{ fontSize: '0.7rem' }}>
+              Seeded Staff Accounts (DEV):
+            </div>
+            <div className="row g-1 text-secondary" style={{ fontSize: '0.7rem' }}>
+              <div className="col-6"><code>ZippyEnterprises</code></div>
+              <div className="col-6"><code>marketing@zippyenterprises.in</code></div>
+              <div className="col-6"><code>telecaller@zippyenterprises.in</code></div>
+              <div className="col-6"><code>sales.exec@zippyenterprises.in</code></div>
+              <div className="col-6"><code>developer@zippyenterprises.in</code></div>
+              <div className="col-6"><code>finance@zippyenterprises.in</code></div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
