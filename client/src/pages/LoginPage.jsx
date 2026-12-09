@@ -32,29 +32,29 @@ export default function LoginPage() {
   return (
     <div className="zippy-login-shell">
       <div className="zippy-login-card bg-body p-4">
-        <div className="text-center mb-3 pb-1">
+        <div className="text-center mb-3">
           <div className="zippy-login-brand-icon mb-2">
-            <img src="/images/sbl-icon.svg" width="26" height="26" alt="SBL" />
+            <img src="/images/sbl-icon.svg" width="20" height="20" alt="SBL" />
           </div>
-          <h1 className="zippy-login-title fw-bold mb-1">SBL Office Management</h1>
+          <h1 className="zippy-login-title fw-semibold mb-1">SBL Office Management</h1>
           <p className="zippy-login-subtitle text-secondary mb-0">
-            Sign in to access your company workspace
+            Employee &amp; Management Portal
           </p>
         </div>
 
         {error && (
-          <div className="alert alert-danger py-2 px-3 mb-3 d-flex align-items-center gap-2" style={{ fontSize: '0.78rem' }}>
+          <div className="alert alert-danger py-2 px-2 mb-3 d-flex align-items-center gap-2" style={{ fontSize: '0.73rem' }}>
             <i className="bi bi-exclamation-circle-fill flex-shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit}>
-          <div className="mb-3">
-            <label htmlFor="login-username" className="form-label zippy-login-label text-body">
+          <div className="mb-2 pb-1">
+            <label htmlFor="login-username" className="form-label zippy-login-label text-secondary">
               Username
             </label>
-            <div className="input-group">
+            <div className="input-group input-group-sm">
               <span className="input-group-text bg-body-tertiary text-secondary">
                 <i className="bi bi-person" />
               </span>
@@ -64,7 +64,7 @@ export default function LoginPage() {
                 className="form-control zippy-login-input"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter username or email"
+                placeholder="Username or email"
                 autoComplete="username"
                 required
                 autoFocus
@@ -73,10 +73,10 @@ export default function LoginPage() {
           </div>
 
           <div className="mb-3">
-            <label htmlFor="login-password" className="form-label zippy-login-label text-body">
+            <label htmlFor="login-password" className="form-label zippy-login-label text-secondary">
               Password
             </label>
-            <div className="input-group">
+            <div className="input-group input-group-sm">
               <span className="input-group-text bg-body-tertiary text-secondary">
                 <i className="bi bi-lock" />
               </span>
@@ -86,7 +86,7 @@ export default function LoginPage() {
                 className="form-control zippy-login-input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
+                placeholder="Password"
                 autoComplete="current-password"
                 required
               />
@@ -101,7 +101,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <button type="submit" disabled={busy} className="btn btn-primary w-100 fw-semibold py-2 mt-1 zippy-login-btn">
+          <button type="submit" disabled={busy} className="btn btn-primary btn-sm w-100 fw-semibold py-2 zippy-login-btn">
             {busy ? (
               <>
                 <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
@@ -115,9 +115,9 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="zippy-login-footer text-center text-secondary mt-3 pt-3 border-top">
+        <div className="zippy-login-footer text-center text-secondary mt-3 pt-2 border-top">
           <i className="bi bi-shield-check me-1 text-primary" />
-          Authorized SBL personnel only · Encrypted session
+          SBL Office Portal · Encrypted Session
         </div>
 
         {import.meta.env.DEV && (
