@@ -291,7 +291,7 @@ export default function ItDeveloperProjectPage() {
               className="btn btn-sm btn-outline-secondary"
             >
               <i className="bi bi-arrow-left" />{' '}
-              {project.project_scope === 'zippy_internal' ? 'SBL Management Office Projects' : tm.label}
+              {project.project_scope === 'zippy_internal' ? 'SBL Office Management Projects' : tm.label}
             </Link>
             <span className={`badge bg-${tm.color}-subtle text-${tm.color}`}>
               <i className={`bi ${tm.icon} me-1`} />

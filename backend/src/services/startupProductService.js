@@ -21,7 +21,7 @@ export async function recordStartupProductActivity(tx, { productId, actorUserId 
 
 /**
  * Links an internal Startup Idea / Own Company Website / App to Developer Portal
- * under "SBL Management Office Projects" (project_scope = 'zippy_internal').
+ * under "SBL Office Management Projects" (project_scope = 'zippy_internal').
  */
 export async function sendStartupProductToZippyDev(tx, { product, actorUser, assignedDeveloperId = null, notes = null, req = null }) {
   if (product.linked_it_project_id) {
@@ -35,7 +35,7 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
   const code = await generateItProjectCode(tx, 'startup_product');
   const assignee = assignedDeveloperId ? Number(assignedDeveloperId) : product.lead_developer_id || null;
   const reqSummary = [
-    `[SBL Management Office — Internal ${String(product.product_type || 'web_saas').replace(/_/g, ' ').toUpperCase()}]`,
+    `[SBL Office Management — Internal ${String(product.product_type || 'web_saas').replace(/_/g, ' ').toUpperCase()}]`,
     product.tagline ? `Summary: ${product.tagline}` : null,
     product.problem_statement ? `Problem / Goal: ${product.problem_statement}` : null,
     product.core_features ? `Scope & Features:\n${product.core_features}` : null,
@@ -56,8 +56,8 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
     [
       code,
       product.id,
-      'SBL Management Office Software',
-      'SBL Management Office (Internal)',
+      'SBL Office Management Software',
+      'SBL Office Management (Internal)',
       product.product_name,
       reqSummary,
       product.tech_stack || 'React.js + Node.js + MySQL',
@@ -92,7 +92,7 @@ export async function sendStartupProductToZippyDev(tx, { product, actorUser, ass
   const notifyPayload = {
     category: 'zippy_internal_project_assigned',
     title: `SBL Office Build Assigned: ${product.product_name}`,
-    message: `${code} (${product.product_code}) sent from Startup Ideas Portal to SBL Management Office Projects.`,
+    message: `${code} (${product.product_code}) sent from Startup Ideas Portal to SBL Office Management Projects.`,
     actionUrl: '/it-developers/sbl-projects',
     meta: { startup_product_id: product.id, it_project_id: itProject.id, project_scope: 'zippy_internal' },
   };

@@ -195,11 +195,11 @@ export default function AccountantDashboardPage() {
   const netBalance = Number(summary.net_remaining_balance || 0);
 
   return (
-    <Layout title="Accountant Dashboard — SBL Management Office, Clients Revenue & Net Balance">
+    <Layout title="Accountant Dashboard — SBL Office Management, Clients Revenue & Net Balance">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
           <span className="badge bg-primary-subtle text-primary mb-1">ACCOUNTANT DASHBOARD · PRIVATE LEDGER</span>
-          <h3 className="fw-bold mb-1">SBL Management Office Expenses, Clients Revenue &amp; Remaining Balance</h3>
+          <h3 className="fw-bold mb-1">SBL Office Management Expenses, Clients Revenue &amp; Remaining Balance</h3>
           <p className="text-secondary small mb-0">
             Exclusive Accountant workspace: manage staff salaries &amp; office expenses, view Manager-closed client revenue by role, and check net profit remaining.
           </p>
@@ -266,7 +266,7 @@ export default function AccountantDashboardPage() {
         </div>
       </div>
 
-      {/* OPTION 1: SBL MANAGEMENT OFFICE (Salaries, Workers, Office Rents, Custom) */}
+      {/* OPTION 1: SBL OFFICE MANAGEMENT (Salaries, Workers, Office Rents, Custom) */}
       {activeTab === 'sbl_office' && (
         <div>
           <div className="row g-3 mb-4">
@@ -303,7 +303,7 @@ export default function AccountantDashboardPage() {
           <div className="zippy-card bg-body p-4 mb-4 border border-primary">
             <h5 className="fw-bold mb-3">
               <i className="bi bi-building-add text-primary me-2" />
-              SBL Management Office — Enter Salaries, Workers, Office Rent &amp; Other Expenses
+              SBL Office Management — Enter Salaries, Workers, Office Rent &amp; Other Expenses
             </h5>
 
             <div className="d-flex flex-wrap gap-2 mb-3">
@@ -466,7 +466,7 @@ export default function AccountantDashboardPage() {
 
           <div className="zippy-card bg-body p-4">
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <h5 className="fw-bold mb-0">SBL Management Office Expense Register ({(exp.items || []).length})</h5>
+              <h5 className="fw-bold mb-0">SBL Office Management Expense Register ({(exp.items || []).length})</h5>
               <div className="d-flex flex-wrap gap-2">
                 <select
                   className="form-select form-select-sm"
@@ -766,7 +766,7 @@ export default function AccountantDashboardPage() {
               <div className="zippy-card bg-body p-4 h-100 border-danger border-2">
                 <h5 className="fw-bold text-danger mb-3">
                   <i className="bi bi-arrow-up-right-circle-fill me-2" />
-                  Total SBL Management Office Expenses (-)
+                  Total SBL Office Management Expenses (-)
                 </h5>
                 <div className="d-flex justify-content-between py-2 border-bottom">
                   <span>Digital Marketing Staff Salaries</span>
@@ -793,7 +793,7 @@ export default function AccountantDashboardPage() {
                   <strong>{formatInr(expTotals.custom)}</strong>
                 </div>
                 <div className="d-flex justify-content-between pt-3 fs-5 fw-bold text-danger">
-                  <span>Total SBL Management Office Expenses</span>
+                  <span>Total SBL Office Management Expenses</span>
                   <span>{formatInr(summary.total_office_expenses)}</span>
                 </div>
               </div>

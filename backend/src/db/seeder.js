@@ -18,7 +18,7 @@ const PERMISSIONS = [
   ['it_developers.manage', 'it_developers', 'Manage IT Service Projects, Submissions & Maintenance'],
   ['manager.dashboard', 'manager', 'View Manager Dashboard & Close Deals'],
   ['existing_clients.manage', 'existing_clients', 'View & Manage Existing Clients & Maintenance'],
-  ['accountant.dashboard', 'accountant', 'Manage SBL Management Office Expenses, Client Revenue & Net Remaining Balance'],
+  ['accountant.dashboard', 'accountant', 'Manage SBL Office Management Expenses, Client Revenue & Net Remaining Balance'],
   ['finance.dashboard', 'finance', 'Manage Payments & Revenue Ledger'],
   ['startup_products.manage', 'startup_products', 'Manage IT Software Startup Ideas, Product Builds & Digital Marketing Sales'],
 ];
@@ -39,7 +39,7 @@ const ROLES = [
   ['web_developer', 'Web Developer', 'Builds, submits and maintains client websites and web applications.', '/it-developers/web', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['app_developer', 'App Developer', 'Builds, submits and maintains client mobile applications (Android/iOS).', '/it-developers/app', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
   ['ai_agent_developer', 'AI Agent Automation Developer', 'Builds, deploys and maintains AI agents, workflows and automations.', '/it-developers/ai-agent', ['it_developers.manage', 'existing_clients.manage', 'startup_products.manage']],
-  ['accountant', 'Accountant', 'Manages SBL Management Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'startup_products.manage']],
+  ['accountant', 'Accountant', 'Manages SBL Office Management salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'startup_products.manage']],
   ['finance_employee', 'Finance Employee', 'Tracks project advances, payments, office accounts and marketing spend reconciliation.', '/accountant', ['accountant.dashboard', 'finance.dashboard', 'manager.dashboard', 'existing_clients.manage', 'leads.view', 'startup_products.manage']],
 ];
 
@@ -98,7 +98,7 @@ const DIVISIONS = [
     code: 'SOFTWARE_PRODUCTS',
     name: 'Software Products',
     slug: 'software-products',
-    description: 'Ready-to-deploy proprietary enterprise software products by SBL Management Office Software.',
+    description: 'Ready-to-deploy proprietary enterprise software products by SBL Office Management Software.',
     requires_developer_option: 1,
     default_sla_minutes: 10,
     sort_order: 4,
@@ -246,10 +246,10 @@ export async function runSeeders() {
   // Refresh legacy Zippy brand labels on existing databases without breaking user logins or IDs
   await db.execute("UPDATE users SET name = 'SBL CEO' WHERE name = 'Zippy CEO'");
   await db.execute("UPDATE permissions SET name = ? WHERE slug = 'accountant.dashboard'", [
-    'Manage SBL Management Office Expenses, Client Revenue & Net Remaining Balance',
+    'Manage SBL Office Management Expenses, Client Revenue & Net Remaining Balance',
   ]);
   await db.execute("UPDATE roles SET description = ? WHERE slug = 'accountant'", [
-    'Manages SBL Management Office salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.',
+    'Manages SBL Office Management salaries, workers, office rent, Manager-closed client revenue by role, and net remaining profit.',
   ]);
   await db.execute(
     "UPDATE business_divisions SET name = ?, i18n_labels_json = ? WHERE code = 'INNOVATION_HUB' AND name = 'Zippy Innovation Hub'",
@@ -260,8 +260,8 @@ export async function runSeeders() {
     ['SBL Rice Exporter', JSON.stringify({ en: 'SBL Rice Exporter', te: 'SBL రైస్ ఎక్స్‌పోర్టర్', hi: 'SBL राइस एक्सपोर्टर' })]
   );
   await db.execute(
-    "UPDATE business_divisions SET description = ? WHERE code = 'SOFTWARE_PRODUCTS' AND description LIKE '%by Zippy.%'",
-    ['Ready-to-deploy proprietary enterprise software products by SBL Management Office Software.']
+    "UPDATE business_divisions SET description = ? WHERE code = 'SOFTWARE_PRODUCTS' AND (description LIKE '%by Zippy.%' OR description LIKE '%SBL Management Office%')",
+    ['Ready-to-deploy proprietary enterprise software products by SBL Office Management Software.']
   );
 
   // Lead Sources

@@ -206,7 +206,7 @@ export default function ExistingClientsPage() {
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
-      {/* Custom Client Maintenance vs Own Company (SBL Management Office) Maintenance */}
+      {/* Custom Client Maintenance vs Own Company (SBL Office Management) Maintenance */}
       <div className="d-flex flex-wrap gap-2 mb-4">
         <button
           type="button"
@@ -247,7 +247,7 @@ export default function ExistingClientsPage() {
             <div>
               <h5 className="fw-bold mb-0">
                 <i className="bi bi-building-fill-gear text-danger me-2" />
-                SBL Management Office — Own Websites, Apps &amp; AI Maintenance ({(data.internal_zippy_projects || []).length})
+                SBL Office Management — Own Websites, Apps &amp; AI Maintenance ({(data.internal_zippy_projects || []).length})
               </h5>
               <div className="small text-secondary">
                 Internal SBL builds approved by CEO and flagged from Startup Product Maintenance Checking for Developer maintenance.
@@ -280,7 +280,7 @@ export default function ExistingClientsPage() {
                     <tr key={p.id}>
                       <td>
                         <div className="fw-bold">{p.project_title}</div>
-                        <div className="small text-secondary">{p.project_code} · SBL Management Office Software</div>
+                        <div className="small text-secondary">{p.project_code} · SBL Office Management Software</div>
                       </td>
                       <td className="small">
                         <div>Dev: <strong>{p.developer_name || 'Developer Team'}</strong></div>

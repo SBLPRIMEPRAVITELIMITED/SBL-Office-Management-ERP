@@ -600,7 +600,7 @@ router.post('/startup-projects/:id/approve', async (req, res, next) => {
         [req.params.id]
       );
       if (!itProject) {
-        const err = new Error('SBL Management Office internal startup project not found.');
+        const err = new Error('SBL Office Management internal startup project not found.');
         err.status = 404;
         throw err;
       }

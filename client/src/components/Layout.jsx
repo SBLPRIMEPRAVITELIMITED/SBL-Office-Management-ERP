@@ -55,7 +55,7 @@ function resolveFallbackBackPath(pathname, { isCeo, canAllDevTracks, resolvedExi
  * (while keeping /home free of the sidebar per layout settings) and global Back navigation.
  */
 export default function Layout({
-  title = 'SBL MANAGEMENT OFFICE SOFTWARE',
+  title = 'SBL OFFICE MANAGEMENT SOFTWARE',
   hideSidebar = false,
   backTo = null,
   backLabel = 'Back',
@@ -219,7 +219,7 @@ export default function Layout({
             <img src="/images/sbl-icon.svg" width="36" height="36" alt="SBL" />
             <div>
               <div className="fw-bold text-body lh-1">SBL</div>
-              <small className="text-secondary" style={{ fontSize: '.68rem' }}>MANAGEMENT OFFICE SOFTWARE</small>
+              <small className="text-secondary" style={{ fontSize: '.68rem' }}>OFFICE MANAGEMENT SOFTWARE</small>
             </div>
           </Link>
 
@@ -346,7 +346,7 @@ export default function Layout({
                   </NavLink>
                 )}
                 <NavLink to="/it-developers/sbl-projects" className={({ isActive }) => `zippy-nav-link ${isActive || pathname === '/it-developers/zippy-projects' ? 'active' : ''}`} {...dismissProps}>
-                  <i className="bi bi-building-fill-gear text-danger" /> SBL Management Office Projects
+                  <i className="bi bi-building-fill-gear text-danger" /> SBL Office Management Projects
                 </NavLink>
               </nav>
             </>

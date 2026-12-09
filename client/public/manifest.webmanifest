@@ -1,7 +1,7 @@
 {
-  "name": "SBL Management Office Software",
+  "name": "SBL Office Management Software",
   "short_name": "SBL Office",
-  "description": "SBL Management Office Software — AI Lead Management, Marketing & Sales Automation",
+  "description": "SBL Office Management Software — AI Lead Management, Marketing & Sales Automation",
   "start_url": "/home",
   "display": "standalone",
   "background_color": "#0b132b",

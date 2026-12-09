@@ -271,7 +271,7 @@ export default function CompanyHomePage() {
           : 'col-12 col-sm-6 col-lg-4 col-xl-3';
 
   return (
-    <Layout title="SBL Management Office Software — Home" hideSidebar>
+    <Layout title="SBL Office Management Software — Home" hideSidebar>
       <div className="container py-3">
         <div className="row g-3">
           {canAccessMarketing && (

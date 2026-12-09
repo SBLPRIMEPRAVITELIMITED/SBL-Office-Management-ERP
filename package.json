@@ -2,7 +2,7 @@
   "name": "zippy-software-management-app",
   "version": "1.0.0",
   "private": true,
-  "description": "SBL Management Office Software — AI Lead Management, Marketing & Sales Automation Web App (React.js + Node.js + MySQL)",
+  "description": "SBL Office Management Software — AI Lead Management, Marketing & Sales Automation Web App (React.js + Node.js + MySQL)",
   "main": "server.js",
   "type": "module",
   "engines": {

@@ -570,7 +570,7 @@ export default function CeoDashboardPage() {
             </div>
           </div>
 
-          <h6 className="fw-bold mb-2">SBL Management Office — Internal Projects ({(data.startup_overview?.internal_projects || []).length})</h6>
+          <h6 className="fw-bold mb-2">SBL Office Management — Internal Projects ({(data.startup_overview?.internal_projects || []).length})</h6>
           {(data.startup_overview?.internal_projects || []).length === 0 ? (
             <div className="text-secondary small mb-3">No internal SBL startup builds sent from Startup Portal yet.</div>
           ) : (

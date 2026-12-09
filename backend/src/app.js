@@ -65,7 +65,7 @@ export function createApp() {
       await db.queryOne('SELECT 1 AS ok');
       res.json({
         status: 'ok',
-        service: 'sbl-management-office-software',
+        service: 'sbl-office-management-software',
         dialect: db.dialect,
         uptime_seconds: Math.round(process.uptime()),
       });

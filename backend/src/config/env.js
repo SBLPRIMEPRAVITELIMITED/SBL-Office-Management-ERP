@@ -7,7 +7,7 @@ export const env = {
   port: Number(process.env.PORT || 3000),
   appName: process.env.APP_NAME && !/zippy/i.test(process.env.APP_NAME)
     ? process.env.APP_NAME
-    : 'SBL Management Office Software',
+    : 'SBL Office Management Software',
   appUrl: process.env.APP_URL || 'https://evident-yellowgreen-echidna-62.hostingersite.com',
   jwtSecret: process.env.JWT_SECRET || process.env.APP_KEY || 'zippy-dev-jwt-secret-change-in-production',
   encryptionKey: process.env.APP_ENCRYPTION_KEY || process.env.APP_KEY || 'zippy-dev-encryption-key-32-chars',

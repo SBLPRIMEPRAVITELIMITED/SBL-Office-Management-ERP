@@ -640,8 +640,8 @@ router.post('/products/:id/send-to-dev', async (req, res, next) => {
       it_project: result.itProject,
       product: result.product,
       message: result.alreadyLinked
-        ? `Already linked to SBL Management Office Developer Project ${result.itProject.project_code}.`
-        : `Sent "${result.product.product_name}" directly to Developer Portal under SBL Management Office Projects (${result.itProject.project_code}).`,
+        ? `Already linked to SBL Office Management Developer Project ${result.itProject.project_code}.`
+        : `Sent "${result.product.product_name}" directly to Developer Portal under SBL Office Management Projects (${result.itProject.project_code}).`,
     });
   } catch (err) {
     next(err);

@@ -292,7 +292,7 @@ export default function StartupProductsPage() {
     setCampaignForm({
       product_id: p.id,
       product_name: p.product_name,
-      name: `SBL Management Office — ${p.product_name}`,
+      name: `SBL Office Management — ${p.product_name}`,
       platform: 'facebook',
       assigned_employee_id: p.marketing_owner_id ? String(p.marketing_owner_id) : '',
       budget: '15000',
@@ -444,12 +444,12 @@ export default function StartupProductsPage() {
         </div>
       </div>
 
-      {/* Two-Flow SBL Management Office Operations Map */}
+      {/* Two-Flow SBL Office Management Operations Map */}
       <div className="zippy-card bg-body p-3 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <span className="small fw-bold text-uppercase text-secondary">
             <i className="bi bi-diagram-3-fill me-1 text-primary" />
-            SBL Management Office Software — Own Company Builds &amp; Product Sales Flow
+            SBL Office Management Software — Own Company Builds &amp; Product Sales Flow
           </span>
           <span className="badge bg-danger-subtle text-danger">Own Company + Commercial Track Live</span>
         </div>
@@ -858,7 +858,7 @@ export default function StartupProductsPage() {
                     onChange={(e) => setProductForm({ ...productForm, send_to_dev: e.target.checked })}
                   />
                   <label className="form-check-label small fw-semibold text-danger-emphasis" htmlFor="sendToZippyDevCheck">
-                    Send directly to <strong>SBL Management Office Projects</strong> (Developer Portal &rarr; Manager Expense Check &rarr; CEO Startup Review &rarr; Maintenance Checking)
+                    Send directly to <strong>SBL Office Management Projects</strong> (Developer Portal &rarr; Manager Expense Check &rarr; CEO Startup Review &rarr; Maintenance Checking)
                   </label>
                 </div>
               </div>
@@ -1303,7 +1303,7 @@ export default function StartupProductsPage() {
                   {(data.products || []).filter((p) => p.linked_it_project_id || p.product_type === 'company_website' || p.ceo_review_status === 'approved' || p.maintenance_check_enabled).length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center text-secondary py-4">
-                        No own company websites, apps, or startup builds linked yet. Send any idea to SBL Management Office Projects first.
+                        No own company websites, apps, or startup builds linked yet. Send any idea to SBL Office Management Projects first.
                       </td>
                     </tr>
                   ) : (

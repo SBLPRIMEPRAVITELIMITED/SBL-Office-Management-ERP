@@ -1,6 +1,6 @@
 /*
  * Company App Home Modules Registry
- * Centralized workspace modules for SBL Management Office Software.
+ * Centralized workspace modules for SBL Office Management Software.
  */
 export const COMPANY_MODULES = [
   {

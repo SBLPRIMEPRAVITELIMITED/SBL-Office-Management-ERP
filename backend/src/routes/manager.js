@@ -666,7 +666,7 @@ router.post('/internal-projects/:id/check-expense', async (req, res, next) => {
         [req.params.id]
       );
       if (!itProject) {
-        const err = new Error('SBL Management Office internal project not found.');
+        const err = new Error('SBL Office Management internal project not found.');
         err.status = 404;
         throw err;
       }
@@ -700,7 +700,7 @@ router.post('/internal-projects/:id/check-expense', async (req, res, next) => {
           [
             `SBL Startup Build Expense: ${itProject.project_title}`,
             itProject.assigned_developer_id || null,
-            'SBL Management Office',
+            'SBL Office Management',
             now.slice(0, 7),
             expenseAmount,
             now.slice(0, 10),

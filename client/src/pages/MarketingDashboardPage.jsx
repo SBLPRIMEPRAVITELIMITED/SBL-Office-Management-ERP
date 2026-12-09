@@ -625,7 +625,7 @@ export default function MarketingDashboardPage() {
                   <input
                     className="form-control"
                     value={form.name}
-                    placeholder={form.service_track === 'startup_product' ? 'e.g. SBL Management Office — Product Campaign' : 'Campaign Name'}
+                    placeholder={form.service_track === 'startup_product' ? 'e.g. SBL Office Management — Product Campaign' : 'Campaign Name'}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     required
                   />

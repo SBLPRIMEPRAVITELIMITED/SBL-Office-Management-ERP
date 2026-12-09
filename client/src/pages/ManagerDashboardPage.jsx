@@ -260,7 +260,7 @@ export default function ManagerDashboardPage() {
       )}
       {err && <div className="alert alert-danger py-2">{err}</div>}
 
-      {/* Top Switcher: Custom Client Deal Closures vs SBL Management Office Build Expenses */}
+      {/* Top Switcher: Custom Client Deal Closures vs SBL Office Management Build Expenses */}
       <div className="d-flex flex-wrap gap-2 mb-4">
         <button
           type="button"
@@ -276,7 +276,7 @@ export default function ManagerDashboardPage() {
           className={`btn ${activeTab === 'zippy_internal' ? 'btn-danger fw-semibold' : 'btn-outline-danger'}`}
         >
           <i className="bi bi-building-fill-gear me-1" />
-          SBL Management Office — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
+          SBL Office Management — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
           {(data.zippy_internal_stats?.pending_expense_check || 0) > 0 && (
             <span className="badge bg-warning text-dark ms-2">
               {data.zippy_internal_stats.pending_expense_check} Pending Check
@@ -344,14 +344,14 @@ export default function ManagerDashboardPage() {
         </div>
       )}
 
-      {/* SBL Management Office Internal Builds Queue */}
+      {/* SBL Office Management Internal Builds Queue */}
       {activeTab === 'zippy_internal' && (
         <div className="zippy-card bg-body p-4 mb-4 border border-danger-subtle">
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
               <h5 className="fw-bold mb-0">
                 <i className="bi bi-building-fill-gear text-danger me-2" />
-                SBL Management Office — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
+                SBL Office Management — Internal Build Expenses ({(data.zippy_internal_projects || []).length})
               </h5>
               <div className="small text-secondary">
                 Check how much expense was incurred building our own company websites, apps &amp; startup ideas, then forward to CEO Dashboard.
@@ -378,7 +378,7 @@ export default function ManagerDashboardPage() {
                 {(data.zippy_internal_projects || []).length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center text-secondary py-4">
-                      No SBL Management Office internal projects sent from Startup Ideas Portal yet.
+                      No SBL Office Management internal projects sent from Startup Ideas Portal yet.
                     </td>
                   </tr>
                 ) : (

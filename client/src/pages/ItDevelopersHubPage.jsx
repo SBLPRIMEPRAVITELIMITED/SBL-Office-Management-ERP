@@ -315,7 +315,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
   const stats = data.stats || {};
   const activeMeta = !isZippyInternal && activeTrack !== 'all' ? (ALL_TRACK_META[activeTrack] || TRACK_META[activeTrack]) : null;
   const pageTitle = isZippyInternal
-    ? 'SBL Management Office Projects'
+    ? 'SBL Office Management Projects'
     : activeMeta
       ? `${activeMeta.label} — Confirmed Clients Dashboard`
       : 'Developers Dashboard — Confirmed Clients Hub';
@@ -326,12 +326,12 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
         <div>
           <span className={`badge mb-1 ${isZippyInternal ? 'bg-danger-subtle text-danger' : 'bg-info-subtle text-info'}`}>
             {isZippyInternal
-              ? 'SBL MANAGEMENT OFFICE SOFTWARE · INTERNAL OFFICE PROJECTS'
+              ? 'SBL OFFICE MANAGEMENT SOFTWARE · INTERNAL OFFICE PROJECTS'
               : 'DEVELOPERS WORKSPACE · CLIENTS SUCCESS DASHBOARD'}
           </span>
           <h3 className="fw-bold mb-1">
             {isZippyInternal
-              ? 'SBL Management Office Projects'
+              ? 'SBL Office Management Projects'
               : activeMeta
                 ? `${activeMeta.label} — Confirmed Clients`
                 : 'Developers Dashboard — Main Confirmed Clients Hub'}
@@ -384,7 +384,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
               <h5 className="fw-bold text-success mb-0">
                 <i className="bi bi-cloud-check-fill me-2" />
                 {submitForm.service_track === 'zippy_internal'
-                  ? 'Submit SBL Management Office Project to Manager (Expense Check)'
+                  ? 'Submit SBL Office Management Project to Manager (Expense Check)'
                   : 'Submit Completed Client Project to Manager Dashboard'}
               </h5>
               <div className="small text-secondary">
@@ -406,7 +406,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
                 {allowedTracks.map((t) => (
                   <option key={t.key} value={t.key}>{t.label}</option>
                 ))}
-                <option value="zippy_internal">SBL Management Office Projects (Internal)</option>
+                <option value="zippy_internal">SBL Office Management Projects (Internal)</option>
               </select>
             </div>
             <div className="col-md-8">
@@ -546,7 +546,7 @@ export default function ItDevelopersHubPage({ activeTrack = 'all' }) {
             <div className="d-flex justify-content-between align-items-center mb-1">
               <span className="fw-bold">
                 <i className="bi bi-building-fill-gear text-danger me-2" />
-                SBL Management Office Projects
+                SBL Office Management Projects
               </span>
               <span className="badge bg-danger">{isZippyInternal ? (stats.total || 0) : (stats.zippy_internal || 0)}</span>
             </div>

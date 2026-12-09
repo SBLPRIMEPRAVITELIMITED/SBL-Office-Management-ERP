@@ -36,7 +36,7 @@ export default function LoginPage() {
           <div className="zippy-card bg-body p-4 p-md-5">
             <div className="text-center mb-4">
               <img src="/images/sbl-icon.svg" width="56" height="56" alt="SBL" className="mb-3" />
-              <h4 className="fw-bold mb-1">SBL MANAGEMENT OFFICE SOFTWARE</h4>
+              <h4 className="fw-bold mb-1">SBL OFFICE MANAGEMENT SOFTWARE</h4>
               <p className="text-secondary small mb-0">Office Software Portal — Employees &amp; Management</p>
             </div>
 
