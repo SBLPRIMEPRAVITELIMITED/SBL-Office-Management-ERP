@@ -41,6 +41,11 @@ $dbConnected = sbl_db() !== null;
               <i class="bi bi-grid-fill me-1"></i> Office Home
             </a>
           </li>
+          <li class="nav-item">
+            <a class="nav-link" href="create_account.php">
+              <i class="bi bi-person-plus-fill me-1"></i> Create Account
+            </a>
+          </li>
         </ul>
 
         <div class="d-flex align-items-center gap-3">

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+sbl_require_ceo();
 
 $error = '';
 $preview = null;
