@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/../config/db.php';
 
 function sbl_csrf_token(): string {
     if (empty($_SESSION['sbl_csrf'])) {
