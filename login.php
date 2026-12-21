@@ -30,7 +30,7 @@ $csrf = sbl_csrf_token();
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CEO Founder Portal — <?= e(APP_NAME) ?></title>
+  <title>Sign In — <?= e(APP_NAME) ?></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="assets/css/style.css" rel="stylesheet">
@@ -42,9 +42,9 @@ $csrf = sbl_csrf_token();
         <div class="sbl-brand-badge mx-auto mb-2">
           <i class="bi bi-shield-lock-fill"></i>
         </div>
-        <div class="sbl-founder-pill mb-2">CEO Login · Founder Portal</div>
+        <div class="sbl-founder-pill mb-2">Employee &amp; Management Portal</div>
         <h1 class="h5 fw-bold mb-1 text-dark"><?= e(APP_NAME) ?></h1>
-        <p class="small text-secondary mb-0">Authorized Executive Access Only</p>
+        <p class="small text-secondary mb-0">Sign in to access your department workspace</p>
       </div>
 
       <?php if ($error !== ''): ?>
@@ -58,7 +58,7 @@ $csrf = sbl_csrf_token();
         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
         <div class="mb-3">
-          <label for="username" class="form-label small fw-semibold text-secondary mb-1">CEO Username / Email</label>
+          <label for="username" class="form-label small fw-semibold text-secondary mb-1">Username / Email</label>
           <div class="input-group input-group-sm">
             <span class="input-group-text bg-light text-secondary"><i class="bi bi-person-badge"></i></span>
             <input
@@ -67,7 +67,7 @@ $csrf = sbl_csrf_token();
               id="username"
               name="username"
               value="<?= e($username) ?>"
-              placeholder="ZippyEnterprises"
+              placeholder="Enter username or email"
               autocomplete="username"
               required
               autofocus
@@ -84,7 +84,7 @@ $csrf = sbl_csrf_token();
               class="form-control"
               id="password"
               name="password"
-              placeholder="Enter CEO password"
+              placeholder="Enter password"
               autocomplete="current-password"
               required
             >
@@ -95,13 +95,13 @@ $csrf = sbl_csrf_token();
         </div>
 
         <button type="submit" class="btn btn-dark btn-sm w-100 fw-semibold py-2">
-          <i class="bi bi-box-arrow-in-right me-1"></i> Enter Founder Portal
+          <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
         </button>
       </form>
 
       <div class="text-center text-secondary mt-3 pt-3 border-top" style="font-size: 0.72rem;">
         <i class="bi bi-shield-check text-primary me-1"></i>
-        Single-Portal CEO Security · Encrypted PHP Session
+        SBL Office Portal · Encrypted PHP Session
       </div>
     </div>
   </div>
