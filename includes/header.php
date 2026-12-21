@@ -22,7 +22,6 @@ $dbConnected = sbl_db() !== null;
           <i class="bi bi-building-gear"></i>
         </span>
         <span style="font-size:0.98rem;">SBL Office ERP</span>
-        <span class="badge bg-warning text-dark ms-1" style="font-size:0.62rem;">Founder Portal</span>
       </a>
 
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sblNav">
@@ -49,16 +48,6 @@ $dbConnected = sbl_db() !== null;
         </ul>
 
         <div class="d-flex align-items-center gap-3">
-          <span class="small text-white-50 d-none d-md-inline">
-            <span class="sbl-status-dot <?= $dbConnected ? 'bg-success' : 'bg-warning' ?> me-1"></span>
-            <?= $dbConnected ? 'MySQL Live' : 'Offline / Ready' ?>
-          </span>
-          <?php if ($ceo): ?>
-            <div class="text-end d-none d-sm-block lh-sm">
-              <div class="small fw-semibold text-white"><?= e($ceo['name']) ?></div>
-              <div class="text-white-50" style="font-size:0.7rem;"><?= e($ceo['role']) ?></div>
-            </div>
-          <?php endif; ?>
           <a href="logout.php" class="btn btn-outline-light btn-sm">
             <i class="bi bi-box-arrow-right me-1"></i> Logout
           </a>
