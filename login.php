@@ -99,6 +99,12 @@ $csrf = sbl_csrf_token();
         </button>
       </form>
 
+      <div class="text-center mt-3">
+        <a href="create_account.php" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
+          <i class="bi bi-person-plus me-1"></i> Create Account
+        </a>
+      </div>
+
       <div class="text-center text-secondary mt-3 pt-3 border-top" style="font-size: 0.72rem;">
         <i class="bi bi-shield-check text-primary me-1"></i>
         SBL Office Portal · Encrypted PHP Session
