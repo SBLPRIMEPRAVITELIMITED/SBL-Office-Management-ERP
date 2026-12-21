@@ -1,18 +1,32 @@
-# SBL Office Management Software — AI Business Automation & Sales Management System
+# SBL Office Management ERP — PHP 8.x Edition (CEO Founder Portal)
 
-Full-stack internal business automation web app built with **React.js (Vite + Bootstrap 5 + PWA)**, **Node.js (Express)**, and **MySQL 8.x**.
+Core **PHP 8.x + MySQL (PDO) + Bootstrap 5** version of the SBL Office Management ERP, designed for one-click deployment on **XAMPP, WAMP, cPanel, or Hostinger shared hosting**.
 
-## Modules & Workflow
-- **Company App Home (`/home`):** Modular launcher featuring **Leads & Sales Management** as a clean box card plus Business Divisions, Meta & Google APIs, Finance, and Project Delivery.
-- **Step 01 — Digital Marketing:** Facebook Ads, Instagram Reels, Google Ads & Website campaign management + live Meta/Google API sync.
-- **Step 02 — Customer Enquiry Capture:** E.164 phone normalization & deduplication across WhatsApp, Meta Lead Ads, Google Ads, Website Forms, and Manual CRM entry.
-- **Step 03 — WhatsApp AI Automation (EN / TE / HI):** Guided Business Division &rarr; Project Model &rarr; Requirements &rarr; Budget &rarr; Preferred Contact Time &rarr; 10-minute auto-reply.
-- **Step 04 — 10-Minute Sales Calling SLA:** Live countdown timers, overdue escalation to Sales Manager, Click-to-Call, and 8-outcome + 5-question Call Form with `Developer Discussion Required = YES/NO`.
-- **Step 05 — Sales Executive Dashboard:** Quotations, negotiation, customer approval, advance payment tracking & Project Won creation.
-- **Step 06 — Developer Dashboard:** 10-stage status workflow, full WhatsApp & telecaller context, discussion logger, and Requirements + Proposal upload.
-- **CEO Command Center:** Live KPIs, Chart.js analytics, configurable Business Divisions/Models, 8-role RBAC employee management, and immutable audit logs.
+## What's Included
+- **`login.php`** — Single **CEO Login · Founder Portal** (staff/other role logins removed).
+- **`dashboard.php`** — **Total Office Management Operations Dashboard** with live KPIs (Leads, Campaigns, Projects, Staff, AMC, Startup Products, Audit Events), Recent Enquiries, Departments/Roles, Audit Logs, and System Status.
+- **`index.php`** — **Office Home** launcher with clean corporate hero banner and office management module cards.
+- **`config/config.php` & `config/db.php`** — Reads `.env` automatically and connects to MySQL via PDO (with safe offline fallback if DB isn't configured yet).
+- **`includes/auth.php`** — Secure PHP session auth, CSRF protection, and `bcryptjs` (`$2a$`/`$2b$`) password verification compatible with existing Node.js user hashes.
 
-## Scripts
-- `npm run build` — Install client dependencies and build React production bundle (`client/dist`)
-- `npm start` — Start Node.js server (`server.js`, auto-initializes MySQL schema & seeders)
-- `npm test` — Run automated backend & workflow integration tests
+## Quick Run (XAMPP / Local PHP)
+```bash
+cd php
+php -S localhost:8080
+```
+Open: `http://localhost:8080/login.php`
+
+## Deploy to Hostinger / cPanel
+1. Upload the contents of `php/` to `public_html/`.
+2. Create a `.env` file (or edit `config/config.php`) with your MySQL credentials:
+   ```env
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_DATABASE=your_db_name
+   DB_USERNAME=your_db_user
+   DB_PASSWORD=your_db_password
+   CEO_USERNAME=ZippyEnterprises
+   CEO_EMAIL=ceo@zippyenterprises.in
+   CEO_PASSWORD=ChangeMe@2026
+   ```
+3. Visit your domain — it opens the **CEO Founder Portal** login page.

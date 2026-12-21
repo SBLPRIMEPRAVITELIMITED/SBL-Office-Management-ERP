@@ -1,0 +1,24 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pass Authorization header to PHP
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Block direct access to sensitive folders and dotfiles
+    RewriteRule ^(app|config|cron|database|docs|storage)/ - [F,L]
+    RewriteRule ^\. - [F,L]
+
+    # Route all /api/* requests to PHP REST API front controller
+    RewriteRule ^api(/.*)?$ public/index.php [QSA,L]
+
+    # Serve existing static files directly
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Fallback to PHP front controller
+    RewriteRule ^ public/index.php [QSA,L]
+</IfModule>
+
+Options -Indexes
