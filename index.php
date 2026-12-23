@@ -24,7 +24,7 @@ require __DIR__ . '/includes/header.php';
       ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'dashboard.php#amc', 'color' => '#16a34a'],
       ['title' => 'Accountant Portal', 'desc' => 'Payments, salaries, expenses, profit & dues', 'icon' => 'bi-calculator-fill', 'url' => 'dashboard.php', 'color' => '#0d9488'],
       ['title' => 'Job Recruiter Portal', 'desc' => 'Hiring, job postings, screening & onboarding', 'icon' => 'bi-person-check-fill', 'url' => 'dashboard.php#audit', 'color' => '#0f172a'],
-      ['title' => 'Operations Dashboard', 'desc' => 'Total office KPIs, departments & audit logs', 'icon' => 'bi-speedometer2', 'url' => 'dashboard.php', 'color' => '#9f0d24'],
+      ['title' => 'CEO Dashboard', 'desc' => 'Total office KPIs, departments & audit logs', 'icon' => 'bi-lock-fill', 'url' => 'dashboard.php', 'color' => '#9f0d24'],
     ];
     foreach ($portals as $p): ?>
       <div class="col-12 col-sm-6 col-lg-4">
