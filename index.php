@@ -59,6 +59,15 @@ $modules = [
         'cta'   => 'View AMC Status',
     ],
     [
+        'title' => 'Job Recruiter & Hiring',
+        'badge' => 'Recruitment · HR',
+        'icon'  => 'bi-person-check-fill',
+        'color' => 'secondary',
+        'desc'  => 'Manage job postings, candidate screening, interviews, and onboarding for office roles.',
+        'href'  => 'dashboard.php#audit',
+        'cta'   => 'Open Recruiter',
+    ],
+    [
         'title' => 'Employees & Audit Logs',
         'badge' => 'RBAC · Governance',
         'icon'  => 'bi-people-fill',

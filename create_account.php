@@ -146,7 +146,7 @@ $csrf = sbl_csrf_token();
               <option value="Digital Marketing">Digital Marketing</option>
               <option value="Sales & Telecaller">Sales &amp; Telecaller</option>
               <option value="IT Developers">IT Developers</option>
-              <option value="Operations Manager">Operations Manager</option>
+              <option value="Job Recruiter">Job Recruiter</option>
               <option value="Accountant / Finance">Accountant / Finance</option>
               <option value="Maintenance & AMC">Maintenance &amp; AMC</option>
             </select>
