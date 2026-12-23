@@ -42,22 +42,22 @@ final class AuthController
                 'SELECT r.slug, r.name, r.dashboard_route FROM roles r INNER JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = :uid',
                 [':uid' => $user['id']]
             );
-            $isCeo = in_array('ceo', array_column($roles, 'slug'), true);
-            if (!$isCeo && strcasecmp($identifier, DEFAULT_CEO_USER) !== 0) {
-                Response::error('This portal is restricted to CEO / Founder only.', 403);
-            }
+            $roleSlugs = array_column($roles, 'slug');
+            $isCeo = in_array('ceo', $roleSlugs, true)
+                || in_array('founder', $roleSlugs, true)
+                || strcasecmp($identifier, DEFAULT_CEO_USER) === 0;
             session_regenerate_id(true);
             $_SESSION['sbl_ceo_user'] = [
                 'id'    => (int)$user['id'],
                 'name'  => $user['name'],
                 'email' => $user['email'],
-                'isCeo' => true,
+                'isCeo' => $isCeo,
                 'roles' => $roles,
             ];
             Response::ok(['user' => $_SESSION['sbl_ceo_user']], 'Login successful');
         }
 
-        // Fallback CEO env auth when DB isn't imported yet
+        // Fallback shared company env auth when DB isn't imported yet
         if (
             (strcasecmp($identifier, DEFAULT_CEO_USER) === 0 || strcasecmp($identifier, DEFAULT_CEO_EMAIL) === 0)
             && hash_equals(DEFAULT_CEO_PASS, $password)
@@ -65,15 +65,15 @@ final class AuthController
             session_regenerate_id(true);
             $_SESSION['sbl_ceo_user'] = [
                 'id'    => 1,
-                'name'  => 'CEO / Founder',
+                'name'  => 'SBL Team',
                 'email' => DEFAULT_CEO_EMAIL,
                 'isCeo' => true,
-                'roles' => [['slug' => 'ceo', 'name' => 'CEO / Founder', 'dashboard_route' => '/ceo']],
+                'roles' => [['slug' => 'ceo', 'name' => 'Company Portal', 'dashboard_route' => '/ceo']],
             ];
             Response::ok(['user' => $_SESSION['sbl_ceo_user']], 'Login successful (config mode)');
         }
 
-        Response::error('Invalid CEO / Founder credentials.', 401);
+        Response::error('Invalid username/email or password.', 401);
     }
 
     public static function me(): void

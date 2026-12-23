@@ -40,14 +40,14 @@ function sbl_verify_password(string $plain, string $hash): bool {
 }
 
 /**
- * CEO Founder Portal ONLY authentication.
- * Checks MySQL `users` table first (restricting to CEO/Founder account),
- * and falls back to configured env credentials if DB is not yet connected.
+ * Unified Company Login authentication.
+ * Checks MySQL `users` table first (any active company employee/manager/admin),
+ * and falls back to the configured shared company credentials if DB is not yet connected.
  */
 function sbl_attempt_ceo_login(string $identifier, string $password): array {
     $identifier = trim($identifier);
     if ($identifier === '' || $password === '') {
-        return ['ok' => false, 'error' => 'Please enter your CEO username/email and password.'];
+        return ['ok' => false, 'error' => 'Please enter your username/email and password.'];
     }
 
     $pdo = sbl_db();
@@ -64,35 +64,27 @@ function sbl_attempt_ceo_login(string $identifier, string $password): array {
             if ($user) {
                 $hash = $user['password_hash'] ?? $user['password'] ?? '';
                 if (!sbl_verify_password($password, $hash)) {
-                    return ['ok' => false, 'error' => 'Invalid CEO credentials.'];
+                    return ['ok' => false, 'error' => 'Invalid username or password.'];
                 }
 
-                // Ensure the user has CEO / Founder role
                 $roleStmt = $pdo->prepare(
-                    'SELECT r.slug FROM roles r
+                    'SELECT r.name, r.slug FROM roles r
                      INNER JOIN user_roles ur ON ur.role_id = r.id
                      WHERE ur.user_id = :uid'
                 );
                 $roleStmt->execute([':uid' => $user['id']]);
-                $slugs = array_column($roleStmt->fetchAll(), 'slug');
-
-                $isCeo = in_array('ceo', $slugs, true)
-                    || in_array('founder', $slugs, true)
-                    || strcasecmp($identifier, DEFAULT_CEO_USER) === 0;
-
-                if (!$isCeo) {
-                    return [
-                        'ok'    => false,
-                        'error' => 'Access denied. This portal is restricted to CEO / Founder only.',
-                    ];
-                }
+                $roleRows = $roleStmt->fetchAll() ?: [];
+                $roleNames = array_column($roleRows, 'name');
+                $roleSlugs = array_column($roleRows, 'slug');
 
                 session_regenerate_id(true);
                 $_SESSION['sbl_ceo_user'] = [
                     'id'    => $user['id'],
-                    'name'  => $user['name'] ?? 'CEO / Founder',
+                    'name'  => $user['name'] ?? $identifier,
                     'email' => $user['email'] ?? $identifier,
-                    'role'  => 'CEO · Founder',
+                    'role'  => $roleNames[0] ?? 'Company Member',
+                    'roles' => $roleSlugs,
+                    'isCeo' => in_array('ceo', $roleSlugs, true) || in_array('founder', $roleSlugs, true),
                     'mode'  => 'mysql',
                 ];
                 return ['ok' => true];
@@ -102,7 +94,7 @@ function sbl_attempt_ceo_login(string $identifier, string $password): array {
         }
     }
 
-    // Fallback check against configured CEO credentials
+    // Fallback check against configured shared company credentials
     $matchesUser = strcasecmp($identifier, DEFAULT_CEO_USER) === 0
         || strcasecmp($identifier, DEFAULT_CEO_EMAIL) === 0;
 
@@ -110,15 +102,17 @@ function sbl_attempt_ceo_login(string $identifier, string $password): array {
         session_regenerate_id(true);
         $_SESSION['sbl_ceo_user'] = [
             'id'    => 1,
-            'name'  => 'CEO / Founder',
+            'name'  => 'SBL Team',
             'email' => DEFAULT_CEO_EMAIL,
-            'role'  => 'CEO · Founder',
+            'role'  => 'Company Portal',
+            'roles' => ['ceo'],
+            'isCeo' => true,
             'mode'  => $pdo ? 'config' : 'offline',
         ];
         return ['ok' => true];
     }
 
-    return ['ok' => false, 'error' => 'Invalid CEO / Founder login credentials.'];
+    return ['ok' => false, 'error' => 'Invalid username/email or password.'];
 }
 
 function sbl_logout(): void {
