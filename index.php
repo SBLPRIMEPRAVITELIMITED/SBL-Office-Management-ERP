@@ -17,13 +17,13 @@ require __DIR__ . '/includes/header.php';
   <div class="row g-4">
     <?php
     $portals = [
-      ['title' => 'Digital Marketing & Ad Leads', 'desc' => 'Campaigns, FB/IG/Google Ads & lead capture', 'icon' => 'bi-megaphone-fill', 'url' => 'dashboard.php#leads', 'color' => '#d97706'],
-      ['title' => 'Leads Telecaller Employees', 'desc' => '10-Min calling SLA, follow-ups & send to Sales', 'icon' => 'bi-telephone-outbound-fill', 'url' => 'dashboard.php#sales', 'color' => '#2563eb'],
-      ['title' => 'Sales Employees Portal', 'desc' => 'Pipeline, quotations, approvals & confirmations', 'icon' => 'bi-cart-check-fill', 'url' => 'dashboard.php#sales', 'color' => '#c8102e'],
-      ['title' => 'IT Developers Portal', 'desc' => 'Web, Mobile App & AI Agent project delivery', 'icon' => 'bi-code-square', 'url' => 'dashboard.php#projects', 'color' => '#1e293b'],
-      ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'dashboard.php#amc', 'color' => '#16a34a'],
-      ['title' => 'Accountant Portal', 'desc' => 'Payments, salaries, expenses, profit & dues', 'icon' => 'bi-calculator-fill', 'url' => 'dashboard.php', 'color' => '#0d9488'],
-      ['title' => 'Job Recruiter Portal', 'desc' => 'Hiring, job postings, screening & onboarding', 'icon' => 'bi-person-check-fill', 'url' => 'dashboard.php#audit', 'color' => '#0f172a'],
+      ['title' => 'Digital Marketing & Ad Leads', 'desc' => 'Campaigns, FB/IG/Google Ads & lead capture', 'icon' => 'bi-megaphone-fill', 'url' => 'marketing_portal.php', 'color' => '#d97706'],
+      ['title' => 'Leads Telecaller Employees', 'desc' => '10-Min calling SLA, follow-ups & send to Sales', 'icon' => 'bi-telephone-outbound-fill', 'url' => 'telecaller_portal.php', 'color' => '#2563eb'],
+      ['title' => 'Sales Employees Portal', 'desc' => 'Pipeline, quotations, approvals & confirmations', 'icon' => 'bi-cart-check-fill', 'url' => 'sales_portal.php', 'color' => '#c8102e'],
+      ['title' => 'IT Developers Portal', 'desc' => 'Web, Mobile App & AI Agent project delivery', 'icon' => 'bi-code-square', 'url' => 'developer_portal.php', 'color' => '#1e293b'],
+      ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'amc_portal.php', 'color' => '#16a34a'],
+      ['title' => 'Accountant Portal', 'desc' => 'Payments, salaries, expenses, profit & dues', 'icon' => 'bi-calculator-fill', 'url' => 'accountant_portal.php', 'color' => '#0d9488'],
+      ['title' => 'Job Recruiter Portal', 'desc' => 'Hiring, job postings, screening & onboarding', 'icon' => 'bi-person-check-fill', 'url' => 'recruiter_portal.php', 'color' => '#0f172a'],
       ['title' => 'CEO Dashboard', 'desc' => 'Total office KPIs, departments & audit logs', 'icon' => 'bi-lock-fill', 'url' => 'dashboard.php', 'color' => '#9f0d24'],
     ];
     foreach ($portals as $p): ?>
