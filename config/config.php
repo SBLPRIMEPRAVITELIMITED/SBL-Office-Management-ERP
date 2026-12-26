@@ -60,8 +60,8 @@ define('DB_USER', sbl_env('DB_USERNAME', sbl_env('DB_USER', 'root')));
 define('DB_PASS', sbl_env('DB_PASSWORD', sbl_env('DB_PASS', '')));
 
 // Fallback CEO credentials when DB is not yet imported (change immediately in production)
-define('DEFAULT_CEO_USER', sbl_env('CEO_USERNAME', 'zippyenterprises@909'));
-define('DEFAULT_CEO_EMAIL', sbl_env('CEO_EMAIL', 'zippyenterprises@909'));
+define('DEFAULT_CEO_USER', sbl_env('CEO_USERNAME', 'zippyenterprises26@gmail.com'));
+define('DEFAULT_CEO_EMAIL', sbl_env('CEO_EMAIL', 'zippyenterprises26@gmail.com'));
 define('DEFAULT_CEO_PASS', sbl_env('CEO_PASSWORD', 'M.zippy@909'));
 
 date_default_timezone_set('Asia/Kolkata');
