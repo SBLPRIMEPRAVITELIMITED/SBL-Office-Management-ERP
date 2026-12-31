@@ -151,6 +151,9 @@ require __DIR__ . '/includes/header.php';
     </p>
   </div>
   <div class="d-flex gap-2">
+    <?php if ($activeTrack === 'marketing'): ?>
+      <a href="marketing_portal.php" class="btn btn-warning btn-sm fw-semibold"><i class="bi bi-megaphone-fill me-1"></i> Campaigns &amp; Ad Leads</a>
+    <?php endif; ?>
     <?php if ($activeMeta): ?>
       <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> All Departments</a>
     <?php endif; ?>
@@ -206,6 +209,11 @@ require __DIR__ . '/includes/header.php';
               </div>
             </div>
           </div>
+          <?php if ($key === 'marketing'): ?>
+            <div class="mt-2 pt-2 border-top text-center">
+              <span class="small fw-semibold text-warning-emphasis"><i class="bi bi-megaphone-fill me-1"></i>Includes Campaigns &amp; GST Ads</span>
+            </div>
+          <?php endif; ?>
         </div>
       </a>
     </div>

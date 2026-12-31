@@ -348,7 +348,10 @@ require __DIR__ . '/includes/header.php';
       Run all client &amp; office ads from our company Meta &amp; Google accounts — complete campaign brief + 18% GST billing in one form.
     </p>
   </div>
-  <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
+  <div class="d-flex gap-2">
+    <a href="developer_portal.php?track=marketing" class="btn btn-dark btn-sm"><i class="bi bi-diagram-3-fill me-1"></i> Marketing Department</a>
+    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
+  </div>
 </div>
 
 <?php if ($flashMsg !== ''): ?>
