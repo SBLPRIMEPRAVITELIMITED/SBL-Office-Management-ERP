@@ -3,23 +3,28 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 sbl_require_ceo();
 
-$pageTitle = 'Leads Management (Own Products) — ' . APP_NAME;
+$pageTitle = 'Lead Management — ' . APP_NAME;
 $activePage = 'telecaller';
 $flashMsg = '';
 $flashType = 'success';
+$waActionUrl = '';
+$waActionLabel = '';
+$routedTrack = '';
 
-// Session fallback list when MySQL is not connected yet
+// Session fallback lists when MySQL is not connected yet
 $_SESSION['sbl_mkt_leads'] = $_SESSION['sbl_mkt_leads'] ?? [];
+$_SESSION['sbl_projects'] = $_SESSION['sbl_projects'] ?? [];
 
 $tracks = sbl_all_tracks();
 
 $statusLabels = [
     'new'            => ['New · Call Due', 'bg-danger-subtle text-danger'],
     'follow_up'      => ['Follow-Up', 'bg-warning-subtle text-dark'],
+    'quoted'         => ['Quotation Sent', 'bg-primary-subtle text-primary'],
     'not_answered'   => ['Not Answered', 'bg-secondary-subtle text-secondary'],
     'not_interested' => ['Not Interested', 'bg-dark-subtle text-dark'],
-    'confirmed'      => ['Confirmed → Sales', 'bg-success text-white'],
-    'won'            => ['Sent to Developer', 'bg-primary text-white'],
+    'confirmed'      => ['Quotation OK', 'bg-success-subtle text-success'],
+    'won'            => ['Sent to Team', 'bg-success text-white'],
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -36,10 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email        = trim((string)($_POST['lead_email'] ?? ''));
             $serviceType  = trim((string)($_POST['service_type'] ?? 'Website Development'));
             $projectTrack = sbl_track_from_service($serviceType);
-            $source       = trim((string)($_POST['source'] ?? 'Own Product Campaign'));
+            $source       = trim((string)($_POST['source'] ?? 'SBL Product Campaign'));
             $budget       = max(0.0, (float)($_POST['budget'] ?? 0));
             $notes        = trim((string)($_POST['notes'] ?? ''));
-            $slaDueAt     = date('Y-m-d H:i:s', time() + 600); // 10-min SLA
+            $slaDueAt     = date('Y-m-d H:i:s', time() + 600);
 
             if ($name === '' || $phone === '') {
                 $flashMsg = 'Customer Name and Phone number are required.';
@@ -70,11 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $pdo->prepare(
                                 'INSERT INTO calling_tasks (lead_id, due_at, status, created_at)
                                  VALUES (:lid, :due, :st, NOW())'
-                            )->execute([
-                                ':lid' => $leadId,
-                                ':due' => $slaDueAt,
-                                ':st'  => 'pending',
-                            ]);
+                            )->execute([':lid' => $leadId, ':due' => $slaDueAt, ':st' => 'pending']);
                         }
                         $saved = true;
                     } catch (Throwable $e) {
@@ -105,57 +106,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'created_at'          => date('Y-m-d H:i:s'),
                     ]);
                 }
-                $flashMsg = "Own Product enquiry '{$name}' added with 10-min calling SLA.";
+                $flashMsg = "Lead '{$name}' added to Lead Management (10-min calling SLA).";
             }
-        } elseif ($action === 'update_call') {
+        } elseif ($action === 'send_quotation') {
             $leadId       = (int)($_POST['lead_id'] ?? 0);
-            $outcome      = trim((string)($_POST['call_outcome'] ?? ''));
-            $newStatus    = trim((string)($_POST['status'] ?? 'follow_up'));
+            $leadName     = trim((string)($_POST['lead_name'] ?? 'Customer'));
+            $leadPhone    = trim((string)($_POST['lead_phone'] ?? ''));
             $projectTrack = trim((string)($_POST['project_track'] ?? 'web'));
-            if (!isset($tracks[$projectTrack])) {
-                $projectTrack = 'web';
-            }
-            $serviceType = $tracks[$projectTrack]['service'];
-            $followUpRaw = trim((string)($_POST['follow_up_at'] ?? ''));
-            $followUpAt  = $followUpRaw !== '' ? str_replace('T', ' ', $followUpRaw) . ':00' : null;
-            $dealAmount  = max(0.0, (float)($_POST['deal_amount'] ?? 0));
-            $advancePaid = max(0.0, (float)($_POST['advance_paid'] ?? 0));
-            if ($dealAmount > 0 && $advancePaid > $dealAmount) {
-                $advancePaid = $dealAmount;
-            }
-            $balanceDue = round(max(0.0, $dealAmount - $advancePaid), 2);
-            $notes      = trim((string)($_POST['notes'] ?? ''));
+            if (!isset($tracks[$projectTrack])) $projectTrack = 'web';
+            $serviceType  = $tracks[$projectTrack]['service'];
+            $quoteAmount  = max(0.0, (float)($_POST['deal_amount'] ?? 0));
+            $advanceReq   = max(0.0, (float)($_POST['advance_paid'] ?? 0));
+            if ($quoteAmount > 0 && $advanceReq > $quoteAmount) $advanceReq = $quoteAmount;
+            $balanceDue   = round(max(0.0, $quoteAmount - $advanceReq), 2);
+            $notes        = trim((string)($_POST['notes'] ?? ''));
 
-            if (!isset($statusLabels[$newStatus])) {
-                $newStatus = 'follow_up';
-            }
-
-            if ($leadId <= 0) {
-                $flashMsg = 'Invalid lead selected.';
+            if ($leadId <= 0 || $quoteAmount <= 0) {
+                $flashMsg = 'Please enter a valid Quotation Amount greater than ₹0.';
                 $flashType = 'danger';
             } else {
                 $updated = false;
                 if ($pdo) {
                     try {
-                        $stmt = $pdo->prepare(
-                            'UPDATE leads
-                             SET status = :st, call_outcome = :oc, follow_up_at = :fu,
+                        $pdo->prepare(
+                            "UPDATE leads
+                             SET status = 'quoted', call_outcome = 'Quotation Sent',
                                  project_track = :tr, service_type = :sv,
                                  deal_amount = :da, advance_paid = :ap, balance_due = :bd,
-                                 budget = IF(:b > 0, :b2, budget), notes = :nt
-                             WHERE id = :id'
-                        );
-                        $stmt->execute([
-                            ':st' => $newStatus,
-                            ':oc' => $outcome !== '' ? $outcome : null,
-                            ':fu' => $followUpAt,
+                                 budget = :b, notes = :nt
+                             WHERE id = :id"
+                        )->execute([
                             ':tr' => $projectTrack,
                             ':sv' => $serviceType,
-                            ':da' => $dealAmount,
-                            ':ap' => $advancePaid,
+                            ':da' => $quoteAmount,
+                            ':ap' => $advanceReq,
                             ':bd' => $balanceDue,
-                            ':b'  => $dealAmount,
-                            ':b2' => $dealAmount,
+                            ':b'  => $quoteAmount,
                             ':nt' => $notes !== '' ? $notes : null,
                             ':id' => $leadId,
                         ]);
@@ -164,85 +150,193 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         )->execute([':id' => $leadId]);
                         $updated = true;
                     } catch (Throwable $e) {
-                        error_log('[SBL Leads Update] ' . $e->getMessage());
+                        error_log('[SBL Quote] ' . $e->getMessage());
                     }
                 }
                 if (!$updated) {
                     foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
                         if ((int)($item['id'] ?? 0) === $leadId) {
-                            $item['status']        = $newStatus;
-                            $item['call_outcome']  = $outcome;
-                            $item['follow_up_at']  = $followUpAt ?? '';
+                            $item['status']        = 'quoted';
+                            $item['call_outcome']  = 'Quotation Sent';
                             $item['project_track'] = $projectTrack;
                             $item['service_type']  = $serviceType;
-                            $item['deal_amount']   = $dealAmount;
-                            $item['advance_paid']  = $advancePaid;
+                            $item['deal_amount']   = $quoteAmount;
+                            $item['advance_paid']  = $advanceReq;
                             $item['balance_due']   = $balanceDue;
-                            if ($dealAmount > 0) {
-                                $item['budget'] = $dealAmount;
-                            }
-                            $item['notes'] = $notes;
+                            $item['budget']        = $quoteAmount;
+                            $item['notes']         = $notes;
                             break;
                         }
                     }
                     unset($item);
                 }
 
-                if ($newStatus === 'confirmed') {
-                    $flashMsg = "Sale CONFIRMED! Lead #{$leadId} moved to Sales Management ({$tracks[$projectTrack]['short']} Track · Deal ₹" . number_format($dealAmount, 2) . ").";
-                } else {
-                    $label = $statusLabels[$newStatus][0];
-                    $flashMsg = "Lead #{$leadId} updated to '{$label}'.";
+                $waDigits = preg_replace('/[^0-9]/', '', $leadPhone);
+                if (strlen($waDigits) === 10) $waDigits = '91' . $waDigits;
+                if ($waDigits !== '') {
+                    $qText = "Quotation from SBL Office — {$serviceType}\nHi {$leadName},\nProject Scope: " . ($notes !== '' ? $notes : $serviceType) . "\nTotal Quotation: ₹" . number_format($quoteAmount, 2) . "\nAdvance to Start: ₹" . number_format($advanceReq, 2) . "\nBalance Due: ₹" . number_format($balanceDue, 2) . "\n\nPlease reply OK to confirm and start your project!";
+                    $waActionUrl = 'https://wa.me/' . $waDigits . '?text=' . rawurlencode($qText);
+                    $waActionLabel = 'Send Quotation on WhatsApp';
                 }
+                $flashMsg = "Quotation ₹" . number_format($quoteAmount, 2) . " saved for {$leadName} ({$tracks[$projectTrack]['short']}).";
+            }
+        } elseif ($action === 'approve_and_route') {
+            $leadId       = (int)($_POST['lead_id'] ?? 0);
+            $leadName     = trim((string)($_POST['lead_name'] ?? 'Client'));
+            $leadPhone    = trim((string)($_POST['lead_phone'] ?? ''));
+            $projectTrack = trim((string)($_POST['project_track'] ?? 'web'));
+            if (!isset($tracks[$projectTrack])) $projectTrack = 'web';
+            $serviceType  = $tracks[$projectTrack]['service'];
+            $dealAmount   = max(0.0, (float)($_POST['deal_amount'] ?? 0));
+            $advancePaid  = max(0.0, (float)($_POST['advance_paid'] ?? 0));
+            if ($dealAmount > 0 && $advancePaid > $dealAmount) $advancePaid = $dealAmount;
+            $balanceDue   = round(max(0.0, $dealAmount - $advancePaid), 2);
+            $notes        = trim((string)($_POST['notes'] ?? ''));
+            $projectTitle = $leadName . ' — ' . $tracks[$projectTrack]['short'];
+
+            if ($leadId <= 0) {
+                $flashMsg = 'Invalid lead selected.';
+                $flashType = 'danger';
+            } else {
+                $projId = 0;
+                if ($pdo) {
+                    try {
+                        $stmt = $pdo->prepare(
+                            'INSERT INTO projects (lead_id, title, client_name, client_phone, track, deal_amount, requirements, status, created_at)
+                             VALUES (:lid, :t, :cn, :cp, :tr, :da, :req, :st, NOW())'
+                        );
+                        $stmt->execute([
+                            ':lid' => $leadId,
+                            ':t'   => $projectTitle,
+                            ':cn'  => $leadName,
+                            ':cp'  => $leadPhone !== '' ? $leadPhone : null,
+                            ':tr'  => $projectTrack,
+                            ':da'  => $dealAmount,
+                            ':req' => $notes !== '' ? $notes : null,
+                            ':st'  => 'ready_to_start',
+                        ]);
+                        $projId = (int)$pdo->lastInsertId();
+                        $pdo->prepare(
+                            "UPDATE leads
+                             SET status = 'won', call_outcome = 'Quotation OK — Sent to Team',
+                                 project_track = :tr, service_type = :sv,
+                                 deal_amount = :da, advance_paid = :ap, balance_due = :bd,
+                                 assigned_project_id = :pid, notes = :nt
+                             WHERE id = :id"
+                        )->execute([
+                            ':tr'  => $projectTrack,
+                            ':sv'  => $serviceType,
+                            ':da'  => $dealAmount,
+                            ':ap'  => $advancePaid,
+                            ':bd'  => $balanceDue,
+                            ':pid' => $projId > 0 ? $projId : null,
+                            ':nt'  => $notes !== '' ? $notes : null,
+                            ':id'  => $leadId,
+                        ]);
+                    } catch (Throwable $e) {
+                        error_log('[SBL Quote Approve] ' . $e->getMessage());
+                    }
+                }
+                if ($projId === 0) {
+                    $projId = count($_SESSION['sbl_projects']) + 1;
+                    array_unshift($_SESSION['sbl_projects'], [
+                        'id'           => $projId,
+                        'lead_id'      => $leadId,
+                        'title'        => $projectTitle,
+                        'client_name'  => $leadName,
+                        'client_phone' => $leadPhone,
+                        'track'        => $projectTrack,
+                        'deal_amount'  => $dealAmount,
+                        'requirements' => $notes,
+                        'status'       => 'ready_to_start',
+                        'created_at'   => date('Y-m-d H:i:s'),
+                    ]);
+                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                        if ((int)($item['id'] ?? 0) === $leadId) {
+                            $item['status']              = 'won';
+                            $item['call_outcome']        = 'Quotation OK — Sent to Team';
+                            $item['project_track']       = $projectTrack;
+                            $item['service_type']        = $serviceType;
+                            $item['deal_amount']         = $dealAmount;
+                            $item['advance_paid']        = $advancePaid;
+                            $item['balance_due']         = $balanceDue;
+                            $item['assigned_project_id'] = $projId;
+                            $item['notes']               = $notes;
+                            break;
+                        }
+                    }
+                    unset($item);
+                }
+                $routedTrack = $projectTrack;
+                $flashMsg = "Quotation OK! '{$projectTitle}' sent directly to {$tracks[$projectTrack]['label']} portal!";
+            }
+        } elseif ($action === 'update_call') {
+            $leadId      = (int)($_POST['lead_id'] ?? 0);
+            $newStatus   = trim((string)($_POST['status'] ?? 'follow_up'));
+            $followUpRaw = trim((string)($_POST['follow_up_at'] ?? ''));
+            $followUpAt  = $followUpRaw !== '' ? str_replace('T', ' ', $followUpRaw) . ':00' : null;
+            $notes       = trim((string)($_POST['notes'] ?? ''));
+            if (!isset($statusLabels[$newStatus])) $newStatus = 'follow_up';
+
+            if ($leadId > 0) {
+                $updated = false;
+                if ($pdo) {
+                    try {
+                        $pdo->prepare(
+                            'UPDATE leads SET status = :st, follow_up_at = :fu, notes = :nt WHERE id = :id'
+                        )->execute([':st' => $newStatus, ':fu' => $followUpAt, ':nt' => $notes !== '' ? $notes : null, ':id' => $leadId]);
+                        $pdo->prepare(
+                            "UPDATE calling_tasks SET status = 'completed' WHERE lead_id = :id AND status IN ('pending','overdue')"
+                        )->execute([':id' => $leadId]);
+                        $updated = true;
+                    } catch (Throwable $e) {
+                        error_log('[SBL Leads Log] ' . $e->getMessage());
+                    }
+                }
+                if (!$updated) {
+                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                        if ((int)($item['id'] ?? 0) === $leadId) {
+                            $item['status']       = $newStatus;
+                            $item['follow_up_at'] = $followUpAt ?? '';
+                            $item['notes']        = $notes;
+                            break;
+                        }
+                    }
+                    unset($item);
+                }
+                $flashMsg = "Lead #{$leadId} updated to '{$statusLabels[$newStatus][0]}'.";
             }
         }
     }
 }
 
-// Fetch ONLY our own product / office enquiries
-$dbLeads = sbl_query_all("SELECT * FROM leads WHERE (lead_scope = 'own_product' OR lead_scope IS NULL) ORDER BY id DESC LIMIT 200");
-if (empty($dbLeads)) {
-    $dbLeads = array_values(array_filter(
+// Fetch ONLY our own SBL Product enquiries
+$allLeads = sbl_query_all("SELECT * FROM leads WHERE (lead_scope = 'own_product' OR lead_scope IS NULL) ORDER BY id DESC LIMIT 200");
+if (empty($allLeads)) {
+    $allLeads = array_values(array_filter(
         $_SESSION['sbl_mkt_leads'],
         static fn(array $r): bool => ($r['lead_scope'] ?? 'own_product') === 'own_product'
     ));
 }
 
-$stats = [
-    'active_enquiries' => 0,
-    'new'              => 0,
-    'follow_up'        => 0,
-    'confirmed_sales'  => 0,
-    'closed'           => 0,
-];
-foreach ($dbLeads as $row) {
+$stats = ['new' => 0, 'follow_up' => 0, 'quoted' => 0, 'sent_to_team' => 0];
+foreach ($allLeads as $row) {
     $st = (string)($row['status'] ?? 'new');
-    if (in_array($st, ['confirmed', 'won'], true)) {
-        $stats['confirmed_sales']++;
-    } else {
-        $stats['active_enquiries']++;
-        if ($st === 'new') $stats['new']++;
-        elseif ($st === 'follow_up') $stats['follow_up']++;
-        elseif (in_array($st, ['not_answered', 'not_interested'], true)) $stats['closed']++;
-    }
+    if ($st === 'new') $stats['new']++;
+    elseif ($st === 'follow_up') $stats['follow_up']++;
+    elseif ($st === 'quoted') $stats['quoted']++;
+    elseif (in_array($st, ['confirmed', 'won'], true)) $stats['sent_to_team']++;
 }
 
-// Active leads queue hides confirmed sales (moved to sales_portal.php) unless explicitly filtered
-$filterStatus = trim((string)($_GET['status'] ?? 'active'));
+$filterStatus = trim((string)($_GET['status'] ?? 'all'));
 $searchQuery  = trim((string)($_GET['q'] ?? ''));
 
-$leads = array_values(array_filter($dbLeads, static function (array $row) use ($filterStatus, $searchQuery): bool {
+$leads = array_values(array_filter($allLeads, static function (array $row) use ($filterStatus, $searchQuery): bool {
     $st = (string)($row['status'] ?? 'new');
-    if ($filterStatus === 'active' && in_array($st, ['confirmed', 'won'], true)) {
-        return false;
-    } elseif ($filterStatus !== 'active' && $filterStatus !== 'all' && $st !== $filterStatus) {
-        return false;
-    }
+    if ($filterStatus !== 'all' && $st !== $filterStatus) return false;
     if ($searchQuery !== '') {
         $haystack = strtolower(($row['name'] ?? '') . ' ' . ($row['phone'] ?? '') . ' ' . ($row['service_type'] ?? '') . ' ' . ($row['source'] ?? ''));
-        if (!str_contains($haystack, strtolower($searchQuery))) {
-            return false;
-        }
+        if (!str_contains($haystack, strtolower($searchQuery))) return false;
     }
     return true;
 }));
@@ -253,44 +347,51 @@ require __DIR__ . '/includes/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
   <div>
-    <h1 class="h4 fw-bold mb-1"><i class="bi bi-telephone-outbound-fill text-primary me-2"></i>Leads Management (Own Product Enquiries)</h1>
+    <h1 class="h4 fw-bold mb-1"><i class="bi bi-telephone-outbound-fill text-primary me-2"></i>Lead Management</h1>
     <p class="small text-secondary mb-0">
-      Step 2: Only our own office &amp; product campaign enquiries appear here. Confirm a sale to move it automatically to <strong>Sales Management</strong>.
+      SBL Office Product Leads → Call Customer → <strong>Send Quotation</strong> → <strong>Quotation OK → Auto-Send to Product Role Team</strong>.
     </p>
   </div>
   <div class="d-flex gap-2">
-    <a href="sales_portal.php" class="btn btn-success btn-sm"><i class="bi bi-cart-check-fill me-1"></i> Sales Mgmt (<?= $stats['confirmed_sales'] ?>)</a>
-    <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-code-square me-1"></i> Developers</a>
+    <a href="developer_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-code-square me-1"></i> Product Role Portals</a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
   </div>
 </div>
 
-<!-- Pipeline Flow Strip -->
+<!-- Clear 4-Step Flow Strip -->
 <div class="bg-white border rounded-3 p-2 mb-4 d-flex flex-wrap justify-content-center align-items-center gap-2 small">
-  <a href="marketing_portal.php" class="text-decoration-none badge bg-warning-subtle text-dark px-2 py-1">1. Own Campaigns</a>
+  <span class="badge bg-danger-subtle text-danger px-2 py-1">1. Lead &amp; Call (<?= $stats['new'] ?>)</span>
   <i class="bi bi-arrow-right text-secondary"></i>
-  <span class="badge bg-primary px-2 py-1">2. Leads Management (Active: <?= $stats['active_enquiries'] ?>)</span>
+  <span class="badge bg-primary-subtle text-primary px-2 py-1">2. Send Quotation (<?= $stats['quoted'] ?>)</span>
   <i class="bi bi-arrow-right text-secondary"></i>
-  <a href="sales_portal.php" class="text-decoration-none badge bg-success-subtle text-success px-2 py-1">3. Confirmed Sales (<?= $stats['confirmed_sales'] ?>)</a>
+  <span class="badge bg-success-subtle text-success px-2 py-1">3. Client Quotation OK</span>
   <i class="bi bi-arrow-right text-secondary"></i>
-  <a href="developer_portal.php" class="text-decoration-none badge bg-dark-subtle text-dark px-2 py-1">4. Track Developers (Web / App / AI)</a>
+  <a href="developer_portal.php" class="text-decoration-none badge bg-dark px-2 py-1">4. Sent to Product Team (<?= $stats['sent_to_team'] ?>)</a>
 </div>
 
 <?php if ($flashMsg !== ''): ?>
-  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3"><?= e($flashMsg) ?></div>
+  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><?= e($flashMsg) ?></span>
+    <div class="d-flex gap-2">
+      <?php if ($waActionUrl !== ''): ?>
+        <a href="<?= e($waActionUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm py-0">
+          <i class="bi bi-whatsapp me-1"></i> <?= e($waActionLabel) ?>
+        </a>
+      <?php endif; ?>
+      <?php if ($routedTrack !== ''): ?>
+        <a href="developer_portal.php?track=<?= e($routedTrack) ?>" class="btn btn-dark btn-sm py-0">
+          Open <?= e($tracks[$routedTrack]['label']) ?> <i class="bi bi-arrow-right"></i>
+        </a>
+      <?php endif; ?>
+    </div>
+  </div>
 <?php endif; ?>
 
 <!-- KPI Strip -->
 <div class="row g-3 mb-4">
   <div class="col-6 col-md-3">
-    <div class="sbl-kpi-card border-primary">
-      <div class="small text-secondary">Active Own Enquiries</div>
-      <div class="h4 fw-bold text-primary mb-0"><?= $stats['active_enquiries'] ?></div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
     <div class="sbl-kpi-card border-danger">
-      <div class="small text-danger">New · Call Due (10m)</div>
+      <div class="small text-danger">New · Call Due</div>
       <div class="h4 fw-bold text-danger mb-0"><?= $stats['new'] ?></div>
     </div>
   </div>
@@ -301,19 +402,22 @@ require __DIR__ . '/includes/header.php';
     </div>
   </div>
   <div class="col-6 col-md-3">
+    <div class="sbl-kpi-card border-primary">
+      <div class="small text-primary">Quotation Sent</div>
+      <div class="h4 fw-bold text-primary mb-0"><?= $stats['quoted'] ?></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
     <div class="sbl-kpi-card border-success">
-      <div class="small text-success">Confirmed → Sales</div>
-      <div class="h4 fw-bold text-success mb-0"><?= $stats['confirmed_sales'] ?></div>
+      <div class="small text-success">OK · Sent to Team</div>
+      <div class="h4 fw-bold text-success mb-0"><?= $stats['sent_to_team'] ?></div>
     </div>
   </div>
 </div>
 
-<!-- Add Own Product Enquiry Form -->
+<!-- Add New SBL Product Enquiry -->
 <div class="sbl-panel mb-4 border-primary">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h6 fw-bold mb-0"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add Own Product Enquiry</h2>
-    <span class="badge bg-primary-subtle text-primary">Own Office Only · 10-Min SLA</span>
-  </div>
+  <h2 class="h6 fw-bold mb-3"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add SBL Product Lead / Enquiry</h2>
   <form method="post" action="telecaller_portal.php" class="row g-2">
     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
     <input type="hidden" name="action" value="add_lead">
@@ -326,7 +430,7 @@ require __DIR__ . '/includes/header.php';
       <input type="text" name="lead_phone" class="form-control form-control-sm" placeholder="+91 9876543210" required>
     </div>
     <div class="col-md-3">
-      <label class="form-label small fw-semibold text-secondary mb-1">Our Product / Service *</label>
+      <label class="form-label small fw-semibold text-secondary mb-1">Product / Role *</label>
       <select name="service_type" class="form-select form-select-sm">
         <?php foreach ($tracks as $t): ?>
           <option value="<?= e($t['service']) ?>"><?= e($t['service']) ?></option>
@@ -334,10 +438,10 @@ require __DIR__ . '/includes/header.php';
       </select>
     </div>
     <div class="col-md-3">
-      <label class="form-label small fw-semibold text-secondary mb-1">Campaign Source</label>
+      <label class="form-label small fw-semibold text-secondary mb-1">Source</label>
       <select name="source" class="form-select form-select-sm">
-        <option>Own Product Campaign (Meta)</option>
-        <option>Own Product Campaign (Google)</option>
+        <option>SBL Product Campaign (Meta)</option>
+        <option>SBL Product Campaign (Google)</option>
         <option>WhatsApp Enquiry</option>
         <option>Website Enquiry</option>
         <option>Direct Call</option>
@@ -354,34 +458,34 @@ require __DIR__ . '/includes/header.php';
     </div>
     <div class="col-md-5">
       <label class="form-label small fw-semibold text-secondary mb-1">Requirement / Notes</label>
-      <input type="text" name="notes" class="form-control form-control-sm" placeholder="Short enquiry details...">
+      <input type="text" name="notes" class="form-control form-control-sm" placeholder="Customer requirement...">
     </div>
     <div class="col-md-2 d-flex align-items-end">
       <button type="submit" class="btn btn-primary btn-sm fw-semibold w-100">
-        <i class="bi bi-plus-lg me-1"></i> Add Enquiry
+        <i class="bi bi-plus-lg me-1"></i> Add Lead
       </button>
     </div>
   </form>
 </div>
 
-<!-- Own Enquiries Queue -->
+<!-- Leads Section -->
 <div class="sbl-panel">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h2 class="h6 fw-bold mb-0"><i class="bi bi-list-ul text-dark me-2"></i>Own Enquiries Queue</h2>
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-list-ul text-dark me-2"></i>Leads Section (Call → Quotation → Send to Product Team)</h2>
     <form method="get" action="telecaller_portal.php" class="d-flex flex-wrap gap-2">
       <select name="status" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
-        <option value="active" <?= $filterStatus === 'active' ? 'selected' : '' ?>>Active Enquiries</option>
+        <option value="all" <?= $filterStatus === 'all' ? 'selected' : '' ?>>All Leads</option>
         <option value="new" <?= $filterStatus === 'new' ? 'selected' : '' ?>>New · Call Due</option>
         <option value="follow_up" <?= $filterStatus === 'follow_up' ? 'selected' : '' ?>>Follow-Up</option>
+        <option value="quoted" <?= $filterStatus === 'quoted' ? 'selected' : '' ?>>Quotation Sent</option>
+        <option value="won" <?= $filterStatus === 'won' ? 'selected' : '' ?>>Quotation OK · Sent</option>
         <option value="not_answered" <?= $filterStatus === 'not_answered' ? 'selected' : '' ?>>Not Answered</option>
-        <option value="not_interested" <?= $filterStatus === 'not_interested' ? 'selected' : '' ?>>Not Interested</option>
-        <option value="all" <?= $filterStatus === 'all' ? 'selected' : '' ?>>All (incl. Confirmed)</option>
       </select>
-      <div class="input-group input-group-sm" style="width:220px;">
+      <div class="input-group input-group-sm" style="width:200px;">
         <input type="text" name="q" value="<?= e($searchQuery) ?>" class="form-control" placeholder="Search name / phone...">
         <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-search"></i></button>
       </div>
-      <?php if ($filterStatus !== 'active' || $searchQuery !== ''): ?>
+      <?php if ($filterStatus !== 'all' || $searchQuery !== ''): ?>
         <a href="telecaller_portal.php" class="btn btn-outline-danger btn-sm">Clear</a>
       <?php endif; ?>
     </form>
@@ -390,7 +494,7 @@ require __DIR__ . '/includes/header.php';
   <?php if (empty($leads)): ?>
     <div class="text-center py-4 text-secondary small">
       <i class="bi bi-inbox fs-3 d-block mb-1 opacity-50"></i>
-      No active own-product enquiries here. Confirmed sales automatically move to <a href="sales_portal.php">Sales Management</a>.
+      No SBL Product leads yet. Add one above or create an <strong>SBL Office Product</strong> campaign.
     </div>
   <?php else: ?>
     <div class="table-responsive">
@@ -399,11 +503,10 @@ require __DIR__ . '/includes/header.php';
           <tr>
             <th>#</th>
             <th>Customer &amp; Phone</th>
-            <th>Product / Source</th>
-            <th>Budget</th>
+            <th>Product Role</th>
+            <th>Quote / Advance</th>
             <th>SLA / Follow-Up</th>
             <th>Status</th>
-            <th>Notes</th>
             <th class="text-end">Actions</th>
           </tr>
         </thead>
@@ -417,17 +520,18 @@ require __DIR__ . '/includes/header.php';
             [$stLabel, $stCls] = $statusLabels[$st] ?? [ucfirst($st), 'bg-secondary-subtle text-secondary'];
             $trackKey = $l['project_track'] ?? sbl_track_from_service($l['service_type'] ?? '');
             $tMeta = sbl_track_meta($trackKey);
-            $slaIso = !empty($l['sla_due_at']) ? date('c', strtotime((string)$l['sla_due_at'])) : '';
+            $dealAmt = (float)($l['deal_amount'] ?? $l['budget'] ?? 0);
+            $advAmt  = (float)($l['advance_paid'] ?? 0);
+            $slaIso  = !empty($l['sla_due_at']) ? date('c', strtotime((string)$l['sla_due_at'])) : '';
             $payload = json_encode([
                 'id'            => $lid,
                 'name'          => $l['name'] ?? '',
                 'phone'         => $l['phone'] ?? '',
                 'status'        => $st,
                 'project_track' => $trackKey,
-                'call_outcome'  => $l['call_outcome'] ?? '',
                 'follow_up_at'  => !empty($l['follow_up_at']) ? date('Y-m-d\TH:i', strtotime((string)$l['follow_up_at'])) : '',
-                'deal_amount'   => (float)($l['deal_amount'] ?? $l['budget'] ?? 0),
-                'advance_paid'  => (float)($l['advance_paid'] ?? 0),
+                'deal_amount'   => $dealAmt,
+                'advance_paid'  => $advAmt,
                 'notes'         => $l['notes'] ?? '',
             ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
           ?>
@@ -438,33 +542,53 @@ require __DIR__ . '/includes/header.php';
                 <div class="text-secondary" style="font-size:0.74rem;"><?= e($l['phone'] ?? '—') ?></div>
               </td>
               <td>
-                <span class="badge bg-<?= e($tMeta['color']) ?>-subtle text-<?= e($tMeta['color']) ?> mb-1"><?= e($tMeta['short']) ?></span>
+                <span class="badge bg-<?= e($tMeta['color']) ?>-subtle text-<?= e($tMeta['color']) ?>">
+                  <i class="bi <?= e($tMeta['icon']) ?> me-1"></i><?= e($tMeta['short']) ?>
+                </span>
                 <div class="text-secondary" style="font-size:0.68rem;"><?= e($l['source'] ?? 'own') ?></div>
               </td>
-              <td><?= (float)($l['budget'] ?? 0) > 0 ? '₹' . number_format((float)$l['budget']) : '—' ?></td>
+              <td>
+                <?php if ($dealAmt > 0): ?>
+                  <div class="fw-bold">₹<?= number_format($dealAmt) ?></div>
+                  <?php if ($advAmt > 0): ?>
+                    <div class="text-success" style="font-size:0.68rem;">Adv: ₹<?= number_format($advAmt) ?></div>
+                  <?php endif; ?>
+                <?php else: ?>
+                  <span class="text-secondary">—</span>
+                <?php endif; ?>
+              </td>
               <td>
                 <?php if ($st === 'new' && $slaIso !== ''): ?>
                   <span class="badge bg-warning-subtle text-dark sbl-sla-timer" data-due="<?= e($slaIso) ?>">Checking...</span>
                 <?php elseif (!empty($l['follow_up_at'])): ?>
-                  <span class="badge bg-info-subtle text-info">
-                    <i class="bi bi-clock me-1"></i><?= e(date('d M, h:i A', strtotime((string)$l['follow_up_at']))) ?>
-                  </span>
+                  <span class="badge bg-info-subtle text-info"><?= e(date('d M, h:i A', strtotime((string)$l['follow_up_at']))) ?></span>
                 <?php else: ?>
                   <span class="text-secondary">—</span>
                 <?php endif; ?>
               </td>
               <td><span class="badge <?= $stCls ?>"><?= e($stLabel) ?></span></td>
-              <td style="max-width:190px;" class="text-secondary text-truncate"><?= e($l['notes'] ?? '—') ?></td>
               <td class="text-end text-nowrap">
                 <?php if ($phoneDigits !== ''): ?>
-                  <a href="tel:<?= e($phoneDigits) ?>" class="btn btn-outline-primary btn-sm py-0 px-2" title="Call"><i class="bi bi-telephone-fill"></i></a>
+                  <a href="tel:<?= e($phoneDigits) ?>" class="btn btn-outline-primary btn-sm py-0 px-2" title="Call Customer"><i class="bi bi-telephone-fill"></i></a>
                 <?php endif; ?>
                 <?php if ($waDigits !== ''): ?>
                   <a href="https://wa.me/<?= e($waDigits) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm py-0 px-2" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
                 <?php endif; ?>
-                <button type="button" class="btn btn-success btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openCallModal(this)">
-                  <i class="bi bi-check2-square me-1"></i> Convert / Log
-                </button>
+                <?php if ($st === 'won'): ?>
+                  <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">
+                    Open <?= e($tMeta['short']) ?> <i class="bi bi-arrow-right"></i>
+                  </a>
+                <?php else: ?>
+                  <button type="button" class="btn btn-primary btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openQuoteModal(this, 'send_quotation')">
+                    <i class="bi bi-file-earmark-text me-1"></i> Quote
+                  </button>
+                  <button type="button" class="btn btn-success btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openQuoteModal(this, 'approve_and_route')">
+                    <i class="bi bi-check2-circle me-1"></i> OK → Send
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openLogModal(this)" title="Update Call Status">
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                <?php endif; ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -474,74 +598,85 @@ require __DIR__ . '/includes/header.php';
   <?php endif; ?>
 </div>
 
-<!-- Call Log & Confirm Sale Modal -->
-<div class="modal fade" id="callModal" tabindex="-1" aria-hidden="true">
+<!-- Quotation / Client OK -> Send to Product Role Modal -->
+<div class="modal fade" id="quoteModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
     <form method="post" action="telecaller_portal.php" class="modal-content">
       <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
-      <input type="hidden" name="action" value="update_call">
-      <input type="hidden" name="lead_id" id="mLeadId">
+      <input type="hidden" name="action" id="qAction" value="send_quotation">
+      <input type="hidden" name="lead_id" id="qLeadId">
+      <input type="hidden" name="lead_name" id="qLeadName">
+      <input type="hidden" name="lead_phone" id="qLeadPhone">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold" id="mTitle">Convert / Log Call</h5>
+        <h5 class="modal-title fw-bold" id="qTitle">Send Quotation</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body row g-2 small">
+        <div class="col-12" id="qHelper"></div>
         <div class="col-12">
-          <label class="form-label fw-semibold text-secondary mb-1">Action / Call Outcome</label>
-          <select name="call_outcome" id="mOutcome" class="form-select form-select-sm" onchange="syncStatusFromOutcome()">
-            <option value="Confirmed Sale — Moved to Sales Management">Confirm Sale → Move to Sales Management</option>
-            <option value="Follow-Up Requested">Follow-Up Requested</option>
-            <option value="Call Back Later">Call Back Later</option>
-            <option value="Not Answered / Busy">Not Answered / Busy</option>
-            <option value="Not Interested">Not Interested</option>
-          </select>
-        </div>
-        <div class="col-6">
-          <label class="form-label fw-semibold text-secondary mb-1">Lead Status</label>
-          <select name="status" id="mStatus" class="form-select form-select-sm">
-            <option value="confirmed">Confirmed → Sales</option>
-            <option value="follow_up">Follow-Up</option>
-            <option value="new">New · Call Due</option>
-            <option value="not_answered">Not Answered</option>
-            <option value="not_interested">Not Interested</option>
-          </select>
-        </div>
-        <div class="col-6">
-          <label class="form-label fw-semibold text-secondary mb-1">Product / Project Track</label>
-          <select name="project_track" id="mTrack" class="form-select form-select-sm">
+          <label class="form-label fw-semibold text-secondary mb-1">Product Role / Developer Track *</label>
+          <select name="project_track" id="qTrack" class="form-select form-select-sm">
             <?php foreach ($tracks as $t): ?>
-              <option value="<?= e($t['key']) ?>"><?= e($t['short']) ?> (<?= e($t['label']) ?>)</option>
+              <option value="<?= e($t['key']) ?>"><?= e($t['label']) ?> — <?= e($t['service']) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
         <div class="col-6">
-          <label class="form-label fw-semibold text-secondary mb-1">Final Deal Amount (₹)</label>
-          <input type="number" step="0.01" min="0" name="deal_amount" id="mDeal" class="form-control form-control-sm" oninput="updateModalBal()">
+          <label class="form-label fw-semibold text-secondary mb-1" id="qAmtLabel">Quotation Amount (₹) *</label>
+          <input type="number" step="0.01" min="0" name="deal_amount" id="qDeal" class="form-control form-control-sm" oninput="updateQBal()" required>
         </div>
         <div class="col-6">
-          <label class="form-label fw-semibold text-secondary mb-1">Advance Paid (₹)</label>
-          <input type="number" step="0.01" min="0" name="advance_paid" id="mAdv" class="form-control form-control-sm" oninput="updateModalBal()">
+          <label class="form-label fw-semibold text-secondary mb-1" id="qAdvLabel">Advance Amount (₹)</label>
+          <input type="number" step="0.01" min="0" name="advance_paid" id="qAdv" class="form-control form-control-sm" oninput="updateQBal()">
         </div>
         <div class="col-12">
           <div class="bg-light border rounded-2 px-3 py-1 d-flex justify-content-between">
             <span class="text-secondary">Balance Due</span>
-            <span class="fw-bold text-danger" id="mBal">₹0.00</span>
+            <span class="fw-bold text-danger" id="qBal">₹0.00</span>
           </div>
         </div>
         <div class="col-12">
-          <label class="form-label fw-semibold text-secondary mb-1">Next Follow-Up Date &amp; Time</label>
-          <input type="datetime-local" name="follow_up_at" id="mFollowUp" class="form-control form-control-sm">
-        </div>
-        <div class="col-12">
-          <label class="form-label fw-semibold text-secondary mb-1">Requirements / Notes</label>
-          <textarea name="notes" id="mNotes" class="form-control form-control-sm" rows="3" placeholder="Confirmed requirements to pass to Sales & Developer..."></textarea>
+          <label class="form-label fw-semibold text-secondary mb-1">Quotation Scope / Requirements</label>
+          <textarea name="notes" id="qNotes" class="form-control form-control-sm" rows="3" placeholder="Deliverables, features, timeline..."></textarea>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-success btn-sm fw-semibold">
-          <i class="bi bi-check2-circle me-1"></i> Save &amp; Update
-        </button>
+        <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="qSubmitBtn">Save Quotation</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Call Status / Follow-Up Modal -->
+<div class="modal fade" id="logModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <form method="post" action="telecaller_portal.php" class="modal-content">
+      <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+      <input type="hidden" name="action" value="update_call">
+      <input type="hidden" name="lead_id" id="lLeadId">
+      <div class="modal-header">
+        <h6 class="modal-title fw-bold">Update Call Status</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body row g-2 small">
+        <div class="col-12">
+          <select name="status" id="lStatus" class="form-select form-select-sm">
+            <option value="follow_up">Follow-Up</option>
+            <option value="not_answered">Not Answered</option>
+            <option value="not_interested">Not Interested</option>
+            <option value="new">New · Call Due</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <input type="datetime-local" name="follow_up_at" id="lFollowUp" class="form-control form-control-sm">
+        </div>
+        <div class="col-12">
+          <textarea name="notes" id="lNotes" class="form-control form-control-sm" rows="2" placeholder="Call notes..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="submit" class="btn btn-dark btn-sm w-100">Save Status</button>
       </div>
     </form>
   </div>
@@ -571,34 +706,44 @@ require __DIR__ . '/includes/header.php';
   tickSlaTimers();
   setInterval(tickSlaTimers, 1000);
 
-  function syncStatusFromOutcome() {
-    const o = document.getElementById('mOutcome').value;
-    const s = document.getElementById('mStatus');
-    if (o.startsWith('Confirm Sale')) s.value = 'confirmed';
-    else if (o.startsWith('Follow-Up') || o.startsWith('Call Back')) s.value = 'follow_up';
-    else if (o.startsWith('Not Answered')) s.value = 'not_answered';
-    else s.value = 'not_interested';
-  }
-
-  function updateModalBal() {
-    const deal = Math.max(0, parseFloat(document.getElementById('mDeal').value || '0') || 0);
-    const adv = Math.max(0, parseFloat(document.getElementById('mAdv').value || '0') || 0);
+  function updateQBal() {
+    const deal = Math.max(0, parseFloat(document.getElementById('qDeal').value || '0') || 0);
+    const adv = Math.max(0, parseFloat(document.getElementById('qAdv').value || '0') || 0);
     const bal = Math.max(0, deal - adv);
-    document.getElementById('mBal').textContent = '₹' + bal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('qBal').textContent = '₹' + bal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  window.openCallModal = function (btn) {
+  window.openQuoteModal = function (btn, mode) {
     const d = JSON.parse(btn.getAttribute('data-lead') || '{}');
-    document.getElementById('mLeadId').value = d.id || 0;
-    document.getElementById('mTitle').textContent = 'Convert / Log — ' + (d.name || '');
-    document.getElementById('mStatus').value = d.status === 'new' ? 'confirmed' : (d.status || 'confirmed');
-    document.getElementById('mTrack').value = d.project_track || 'web';
-    document.getElementById('mDeal').value = d.deal_amount || 0;
-    document.getElementById('mAdv').value = d.advance_paid || 0;
-    document.getElementById('mFollowUp').value = d.follow_up_at || '';
-    document.getElementById('mNotes').value = d.notes || '';
-    updateModalBal();
-    new bootstrap.Modal(document.getElementById('callModal')).show();
+    const isApprove = mode === 'approve_and_route';
+    document.getElementById('qAction').value = mode;
+    document.getElementById('qLeadId').value = d.id || 0;
+    document.getElementById('qLeadName').value = d.name || '';
+    document.getElementById('qLeadPhone').value = d.phone || '';
+    document.getElementById('qTrack').value = d.project_track || 'web';
+    document.getElementById('qDeal').value = d.deal_amount || '';
+    document.getElementById('qAdv').value = d.advance_paid || 0;
+    document.getElementById('qNotes').value = d.notes || '';
+    document.getElementById('qTitle').textContent = (isApprove ? 'Quotation OK → Send to Team: ' : 'Send Quotation: ') + (d.name || '');
+    document.getElementById('qAmtLabel').textContent = isApprove ? 'Confirmed Deal Amount (₹) *' : 'Quotation Amount (₹) *';
+    document.getElementById('qAdvLabel').textContent = isApprove ? 'Advance Paid (₹)' : 'Advance Required (₹)';
+    document.getElementById('qHelper').innerHTML = isApprove
+      ? '<div class="alert alert-success py-1 px-2 mb-1">Client approved! Submitting sends this project straight to the selected <strong>Product Role Developer Portal</strong>.</div>'
+      : '<div class="alert alert-primary py-1 px-2 mb-1">After saving, you get a one-click <strong>WhatsApp Quotation</strong> button to send to the customer.</div>';
+    const submitBtn = document.getElementById('qSubmitBtn');
+    submitBtn.className = isApprove ? 'btn btn-success btn-sm fw-semibold' : 'btn btn-primary btn-sm fw-semibold';
+    submitBtn.textContent = isApprove ? 'Confirm OK & Send to Team' : 'Save Quotation';
+    updateQBal();
+    new bootstrap.Modal(document.getElementById('quoteModal')).show();
+  };
+
+  window.openLogModal = function (btn) {
+    const d = JSON.parse(btn.getAttribute('data-lead') || '{}');
+    document.getElementById('lLeadId').value = d.id || 0;
+    document.getElementById('lStatus').value = ['follow_up','not_answered','not_interested','new'].includes(d.status) ? d.status : 'follow_up';
+    document.getElementById('lFollowUp').value = d.follow_up_at || '';
+    document.getElementById('lNotes').value = d.notes || '';
+    new bootstrap.Modal(document.getElementById('logModal')).show();
   };
 </script>
 

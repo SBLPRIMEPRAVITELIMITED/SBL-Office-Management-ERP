@@ -18,7 +18,7 @@ require __DIR__ . '/includes/header.php';
     <?php
     $portals = [
       ['title' => 'Digital Marketing & Ad Leads', 'desc' => 'Campaigns, FB/IG/Google Ads & lead capture', 'icon' => 'bi-megaphone-fill', 'url' => 'marketing_portal.php', 'color' => '#d97706'],
-      ['title' => 'Leads Telecaller Employees', 'desc' => '10-Min calling SLA, follow-ups & send to Sales', 'icon' => 'bi-telephone-outbound-fill', 'url' => 'telecaller_portal.php', 'color' => '#2563eb'],
+      ['title' => 'Lead Management', 'desc' => 'SBL product leads, calls, quotations & send to team', 'icon' => 'bi-telephone-outbound-fill', 'url' => 'telecaller_portal.php', 'color' => '#2563eb'],
       ['title' => 'Sales Employees Portal', 'desc' => 'Pipeline, quotations, approvals & confirmations', 'icon' => 'bi-cart-check-fill', 'url' => 'sales_portal.php', 'color' => '#c8102e'],
       ['title' => 'IT Developers Portal', 'desc' => 'Web, Mobile App & AI Agent project delivery', 'icon' => 'bi-code-square', 'url' => 'developer_portal.php', 'color' => '#1e293b'],
       ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'amc_portal.php', 'color' => '#16a34a'],
