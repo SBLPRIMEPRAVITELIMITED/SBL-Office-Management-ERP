@@ -104,8 +104,13 @@ CREATE TABLE IF NOT EXISTS `projects` (
   `client_phone` VARCHAR(30) DEFAULT NULL,
   `track` VARCHAR(60) NOT NULL DEFAULT 'web',
   `deal_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `collected_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `payment_method` VARCHAR(40) DEFAULT NULL,
+  `payment_note` VARCHAR(255) DEFAULT NULL,
   `requirements` TEXT DEFAULT NULL,
   `status` VARCHAR(40) NOT NULL DEFAULT 'ready_to_start',
+  `submitted_at` DATETIME DEFAULT NULL,
+  `paid_at` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX `idx_projects_track` (`track`),
@@ -138,8 +143,12 @@ CREATE TABLE IF NOT EXISTS `startup_product_customers` (
 
 CREATE TABLE IF NOT EXISTS `payments` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `project_id` INT UNSIGNED DEFAULT NULL,
+  `client_name` VARCHAR(160) DEFAULT NULL,
+  `project_title` VARCHAR(180) DEFAULT NULL,
   `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `method` VARCHAR(40) NOT NULL DEFAULT 'upi',
+  `note` VARCHAR(255) DEFAULT NULL,
   `status` VARCHAR(40) NOT NULL DEFAULT 'pending',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

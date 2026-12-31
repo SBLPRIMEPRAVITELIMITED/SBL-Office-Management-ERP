@@ -7,15 +7,17 @@ $pageTitle = 'Departments Management Portal — ' . APP_NAME;
 $activePage = 'developer';
 $flashMsg = '';
 $flashType = 'success';
+$showSalesSubLink = false;
 
 $_SESSION['sbl_projects'] = $_SESSION['sbl_projects'] ?? [];
 
 $tracks = sbl_all_tracks();
 $statusMap = [
-    'ready_to_start' => ['Ready to Start', 'bg-warning-subtle text-dark'],
-    'in_development' => ['In Development', 'bg-primary-subtle text-primary'],
-    'testing_review' => ['Testing / Review', 'bg-info-subtle text-info'],
-    'completed'      => ['Completed', 'bg-success text-white'],
+    'ready_to_start'    => ['Ready to Start', 'bg-warning-subtle text-dark'],
+    'in_development'    => ['In Development', 'bg-primary-subtle text-primary'],
+    'testing_review'    => ['Testing / Review', 'bg-info-subtle text-info'],
+    'submitted'         => ['Completed Submission → Sales', 'bg-success-subtle text-success'],
+    'payment_completed' => ['Payment Completed', 'bg-success text-white'],
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -54,6 +56,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $flashMsg = "Project #{$projId} status updated to '{$statusMap[$newStatus][0]}'.";
             }
+        } elseif ($action === 'submit_completed') {
+            $projId = (int)($_POST['project_id'] ?? 0);
+            $submittedAt = date('Y-m-d H:i:s');
+            if ($projId > 0) {
+                $updated = false;
+                if ($pdo) {
+                    try {
+                        $pdo->prepare("UPDATE projects SET status = 'submitted', submitted_at = :sa WHERE id = :id")
+                            ->execute([':sa' => $submittedAt, ':id' => $projId]);
+                        $updated = true;
+                    } catch (Throwable $e) {
+                        error_log('[SBL Completed Submission] ' . $e->getMessage());
+                    }
+                }
+                if (!$updated) {
+                    foreach ($_SESSION['sbl_projects'] as &$p) {
+                        if ((int)($p['id'] ?? 0) === $projId) {
+                            $p['status'] = 'submitted';
+                            $p['submitted_at'] = $submittedAt;
+                            break;
+                        }
+                    }
+                    unset($p);
+                }
+                $showSalesSubLink = true;
+                $flashMsg = "Completed Submission sent! Project #{$projId} is now inside Sales Management → Submitted Projects for money collection.";
+            }
         } elseif ($action === 'move_amc') {
             $clientName  = trim((string)($_POST['client_name'] ?? ''));
             $serviceType = trim((string)($_POST['service_type'] ?? 'Website Development'));
@@ -91,7 +120,7 @@ foreach ($allProjects as $pr) {
     $st = (string)($pr['status'] ?? 'ready_to_start');
     $deptStats[$k]['total']++;
     if ($st === 'ready_to_start') $deptStats[$k]['ready']++;
-    elseif ($st === 'completed') $deptStats[$k]['completed']++;
+    elseif (in_array($st, ['submitted', 'payment_completed', 'completed'], true)) $deptStats[$k]['completed']++;
     else $deptStats[$k]['active']++;
 }
 
@@ -132,7 +161,14 @@ require __DIR__ . '/includes/header.php';
 </div>
 
 <?php if ($flashMsg !== ''): ?>
-  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3"><?= e($flashMsg) ?></div>
+  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><?= e($flashMsg) ?></span>
+    <?php if ($showSalesSubLink): ?>
+      <a href="sales_portal.php#submitted-projects" class="btn btn-success btn-sm py-0">
+        Open Submitted Projects in Sales <i class="bi bi-arrow-right"></i>
+      </a>
+    <?php endif; ?>
+  </div>
 <?php endif; ?>
 
 <!-- Department Selector Cards -->
@@ -255,7 +291,20 @@ require __DIR__ . '/includes/header.php';
                     <?php endforeach; ?>
                   </select>
                 </form>
-                <?php if ($st === 'completed'): ?>
+                <?php if (!in_array($st, ['submitted', 'payment_completed'], true)): ?>
+                  <form method="post" action="developer_portal.php?track=<?= e($activeTrack) ?>" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                    <input type="hidden" name="action" value="submit_completed">
+                    <input type="hidden" name="project_id" value="<?= $pid ?>">
+                    <button type="submit" class="btn btn-success btn-sm py-0 px-2" title="Submit completed work to Sales Management">
+                      <i class="bi bi-check2-circle me-1"></i> Completed Submission
+                    </button>
+                  </form>
+                <?php elseif ($st === 'submitted'): ?>
+                  <a href="sales_portal.php#submitted-projects" class="btn btn-outline-success btn-sm py-0 px-2">
+                    In Sales <i class="bi bi-arrow-right"></i>
+                  </a>
+                <?php else: ?>
                   <form method="post" action="developer_portal.php?track=<?= e($activeTrack) ?>" class="d-inline">
                     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                     <input type="hidden" name="action" value="move_amc">

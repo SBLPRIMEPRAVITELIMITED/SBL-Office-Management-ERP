@@ -20,6 +20,7 @@ function sbl_ensure_schema(PDO $pdo): void
             sbl_ensure_campaign_columns($pdo);
             sbl_ensure_lead_columns($pdo);
             sbl_ensure_project_columns($pdo);
+            sbl_ensure_payment_columns($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -88,6 +89,7 @@ function sbl_ensure_schema(PDO $pdo): void
     sbl_ensure_campaign_columns($pdo);
     sbl_ensure_lead_columns($pdo);
     sbl_ensure_project_columns($pdo);
+    sbl_ensure_payment_columns($pdo);
 }
 
 /**
@@ -200,12 +202,17 @@ function sbl_ensure_project_columns(PDO $pdo): void
     $migrated = true;
 
     $columns = [
-        'lead_id'      => 'INT UNSIGNED DEFAULT NULL',
-        'client_name'  => 'VARCHAR(160) DEFAULT NULL',
-        'client_phone' => 'VARCHAR(30) DEFAULT NULL',
-        'deal_amount'  => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
-        'requirements' => 'TEXT DEFAULT NULL',
-        'updated_at'   => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'lead_id'          => 'INT UNSIGNED DEFAULT NULL',
+        'client_name'      => 'VARCHAR(160) DEFAULT NULL',
+        'client_phone'     => 'VARCHAR(30) DEFAULT NULL',
+        'deal_amount'      => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'collected_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'payment_method'   => 'VARCHAR(40) DEFAULT NULL',
+        'payment_note'     => 'VARCHAR(255) DEFAULT NULL',
+        'requirements'     => 'TEXT DEFAULT NULL',
+        'submitted_at'     => 'DATETIME DEFAULT NULL',
+        'paid_at'          => 'DATETIME DEFAULT NULL',
+        'updated_at'       => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ];
 
     try {
@@ -221,5 +228,39 @@ function sbl_ensure_project_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Project Columns] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Safely adds newer project payment tracking columns to `payments`.
+ */
+function sbl_ensure_payment_columns(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    $columns = [
+        'project_id'    => 'INT UNSIGNED DEFAULT NULL',
+        'client_name'   => 'VARCHAR(160) DEFAULT NULL',
+        'project_title' => 'VARCHAR(180) DEFAULT NULL',
+        'note'          => 'VARCHAR(255) DEFAULT NULL',
+    ];
+
+    try {
+        $existingRows = $pdo->query('SHOW COLUMNS FROM `payments`')->fetchAll(PDO::FETCH_COLUMN);
+        if (!is_array($existingRows)) {
+            return;
+        }
+        $existing = array_flip($existingRows);
+        foreach ($columns as $col => $def) {
+            if (!isset($existing[$col])) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL Payment Columns] ' . $e->getMessage());
     }
 }
