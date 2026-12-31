@@ -136,7 +136,10 @@ require __DIR__ . '/includes/header.php';
       Ordered executive view of Revenue, Sales Pipeline, Projects, Clients, Staff &amp; Audit Logs.
     </p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    <a href="accountant_portal.php?view=ceo_ledger" class="btn btn-info btn-sm text-dark fw-semibold">
+      <i class="bi bi-calculator-fill me-1"></i> Accounts &amp; Payouts
+    </a>
     <a href="create_account.php" class="btn btn-dark btn-sm">
       <i class="bi bi-person-plus-fill me-1"></i> Create Account
     </a>
