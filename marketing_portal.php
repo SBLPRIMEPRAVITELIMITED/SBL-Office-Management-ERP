@@ -6,6 +6,9 @@ $pageTitle = 'Digital Marketing Agency & Ad Campaigns — ' . APP_NAME;
 $activePage = 'marketing';
 $flashMsg = '';
 $flashType = 'success';
+$showLeadsLink = false;
+$clientWaUrl = '';
+$clientWaLabel = 'Send to Client WhatsApp';
 
 // Session fallback lists when MySQL is not connected yet
 $_SESSION['sbl_mkt_campaigns'] = $_SESSION['sbl_mkt_campaigns'] ?? [];
@@ -154,27 +157,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$saved) {
                     array_unshift($_SESSION['sbl_mkt_campaigns'], $record);
                 }
-                $flashMsg = "Campaign '{$name}' saved for {$clientName}. Total: ₹" . number_format($totalWithGst, 2) . " | Advance: ₹" . number_format($advancePaid, 2) . " | Balance: ₹" . number_format($balanceDue, 2);
+
+                // Auto-route SBL Office Product campaign straight into Leads Management
+                if ($campaignScope === 'own_product') {
+                    $slaDueAt = date('Y-m-d H:i:s', time() + 600);
+                    $leadNotes = "Auto-created from SBL Product Campaign '{$name}' ({$channel} · {$objective} · {$targetLocations})";
+                    $leadSaved = false;
+                    if ($pdo) {
+                        try {
+                            $stmtLead = $pdo->prepare(
+                                'INSERT INTO leads (name, phone, email, service_type, lead_scope, project_track, source, budget, status, sla_due_at, notes, created_at)
+                                 VALUES (:n, :p, :e, :sv, :sc, :tr, :src, :b, :st, :sla, :nt, NOW())'
+                            );
+                            $stmtLead->execute([
+                                ':n'   => $name . ' (' . $clientName . ')',
+                                ':p'   => $clientPhone,
+                                ':e'   => $clientEmail !== '' ? $clientEmail : null,
+                                ':sv'  => $objective,
+                                ':sc'  => 'own_product',
+                                ':tr'  => 'marketing',
+                                ':src' => 'SBL Product Campaign · ' . $channel,
+                                ':b'   => $budget,
+                                ':st'  => 'new',
+                                ':sla' => $slaDueAt,
+                                ':nt'  => $leadNotes,
+                            ]);
+                            $leadId = (int)$pdo->lastInsertId();
+                            if ($leadId > 0) {
+                                $pdo->prepare(
+                                    'INSERT INTO calling_tasks (lead_id, due_at, status, created_at)
+                                     VALUES (:lid, :due, :st, NOW())'
+                                )->execute([':lid' => $leadId, ':due' => $slaDueAt, ':st' => 'pending']);
+                            }
+                            $leadSaved = true;
+                        } catch (Throwable $e) {
+                            error_log('[SBL Auto Lead] ' . $e->getMessage());
+                        }
+                    }
+                    if (!$leadSaved) {
+                        $newLeadId = count($_SESSION['sbl_mkt_leads']) + 1;
+                        array_unshift($_SESSION['sbl_mkt_leads'], [
+                            'id'                  => $newLeadId,
+                            'name'                => $name . ' (' . $clientName . ')',
+                            'phone'               => $clientPhone,
+                            'email'               => $clientEmail,
+                            'service_type'        => $objective,
+                            'lead_scope'          => 'own_product',
+                            'project_track'       => 'marketing',
+                            'source'              => 'SBL Product Campaign · ' . $channel,
+                            'budget'              => $budget,
+                            'deal_amount'         => 0,
+                            'advance_paid'        => 0,
+                            'balance_due'         => 0,
+                            'assigned_project_id' => null,
+                            'status'              => 'new',
+                            'call_outcome'        => '',
+                            'follow_up_at'        => '',
+                            'sla_due_at'          => $slaDueAt,
+                            'notes'               => $leadNotes,
+                            'created_at'          => date('Y-m-d H:i:s'),
+                        ]);
+                    }
+                    $showLeadsLink = true;
+                    $flashMsg = "SBL Office Product campaign '{$name}' saved AND enquiry sent directly to Leads Management! Total: ₹" . number_format($totalWithGst, 2) . " | Adv: ₹" . number_format($advancePaid, 2) . " | Bal: ₹" . number_format($balanceDue, 2);
+                } else {
+                    $cWaDigits = preg_replace('/[^0-9]/', '', $clientPhone);
+                    if (strlen($cWaDigits) === 10) {
+                        $cWaDigits = '91' . $cWaDigits;
+                    }
+                    if ($cWaDigits !== '') {
+                        $waText = "New Campaign Setup — SBL Digital Marketing\nCampaign: {$name}\nClient: {$clientName}\nPlatform: {$channel}\nObjective: {$objective}\nLocation: {$targetLocations}\nTotal (incl. 18% GST): ₹" . number_format($totalWithGst, 2) . "\nAdvance: ₹" . number_format($advancePaid, 2) . "\nBalance Due: ₹" . number_format($balanceDue, 2);
+                        $clientWaUrl = 'https://wa.me/' . $cWaDigits . '?text=' . rawurlencode($waText);
+                        $clientWaLabel = 'Send Details to Client WhatsApp';
+                    }
+                    $flashMsg = "External Client campaign '{$name}' saved for {$clientName} — leads will route directly to Client WhatsApp ({$clientPhone}). Total: ₹" . number_format($totalWithGst, 2) . " | Adv: ₹" . number_format($advancePaid, 2) . " | Bal: ₹" . number_format($balanceDue, 2);
+                }
             }
         } elseif ($action === 'add_lead') {
-            $leadName   = trim((string)($_POST['lead_name'] ?? ''));
-            $leadPhone  = trim((string)($_POST['lead_phone'] ?? ''));
-            $leadSource = trim((string)($_POST['lead_source'] ?? 'Meta Ads (FB + IG)'));
-            $leadScope  = trim((string)($_POST['lead_scope'] ?? 'own_product')) === 'external_client' ? 'external_client' : 'own_product';
-            $slaDueAt   = date('Y-m-d H:i:s', time() + 600);
+            $leadName    = trim((string)($_POST['lead_name'] ?? ''));
+            $leadPhone   = trim((string)($_POST['lead_phone'] ?? ''));
+            $leadSource  = trim((string)($_POST['lead_source'] ?? 'Meta Ads (FB + IG)'));
+            $leadScope   = trim((string)($_POST['lead_scope'] ?? 'own_product')) === 'external_client' ? 'external_client' : 'own_product';
+            $clientWaNum = trim((string)($_POST['client_wa_phone'] ?? ''));
+            $slaDueAt    = date('Y-m-d H:i:s', time() + 600);
 
             if ($leadName === '' || $leadPhone === '') {
                 $flashMsg = 'Lead name and phone number are required.';
                 $flashType = 'danger';
+            } elseif ($leadScope === 'external_client' && $clientWaNum === '') {
+                $flashMsg = 'Please enter the Client WhatsApp Number to forward this lead directly to the client.';
+                $flashType = 'danger';
             } else {
+                $leadNote = $leadScope === 'external_client' ? "Forwarded to Client WhatsApp: {$clientWaNum}" : '';
                 $saved = false;
                 if ($pdo) {
                     try {
                         $stmt = $pdo->prepare(
-                            'INSERT INTO leads (name, phone, source, lead_scope, status, sla_due_at, created_at)
-                             VALUES (:n, :p, :s, :sc, :st, :sla, NOW())'
+                            'INSERT INTO leads (name, phone, source, lead_scope, status, sla_due_at, notes, created_at)
+                             VALUES (:n, :p, :s, :sc, :st, :sla, :nt, NOW())'
                         );
-                        $stmt->execute([':n' => $leadName, ':p' => $leadPhone, ':s' => $leadSource, ':sc' => $leadScope, ':st' => 'new', ':sla' => $slaDueAt]);
+                        $stmt->execute([
+                            ':n'   => $leadName,
+                            ':p'   => $leadPhone,
+                            ':s'   => $leadSource,
+                            ':sc'  => $leadScope,
+                            ':st'  => $leadScope === 'external_client' ? 'forwarded_wa' : 'new',
+                            ':sla' => $slaDueAt,
+                            ':nt'  => $leadNote !== '' ? $leadNote : null,
+                        ]);
                         $leadId = (int)$pdo->lastInsertId();
                         if ($leadId > 0 && $leadScope === 'own_product') {
                             $pdo->prepare(
@@ -194,14 +284,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'phone'      => $leadPhone,
                         'source'     => $leadSource,
                         'lead_scope' => $leadScope,
-                        'status'     => 'new',
+                        'status'     => $leadScope === 'external_client' ? 'forwarded_wa' : 'new',
                         'sla_due_at' => $slaDueAt,
+                        'notes'      => $leadNote,
+                        'client_wa'  => $clientWaNum,
                         'created_at' => date('Y-m-d H:i:s'),
                     ]);
                 }
-                $flashMsg = $leadScope === 'own_product'
-                    ? "Own Product lead '{$leadName}' routed to Leads Management (10-min SLA)."
-                    : "External Client lead '{$leadName}' saved (separate from own Leads Management).";
+                if ($leadScope === 'own_product') {
+                    $showLeadsLink = true;
+                    $flashMsg = "SBL Product lead '{$leadName}' routed directly to Leads Management (10-min SLA).";
+                } else {
+                    $waDigits = preg_replace('/[^0-9]/', '', $clientWaNum);
+                    if (strlen($waDigits) === 10) {
+                        $waDigits = '91' . $waDigits;
+                    }
+                    $leadText = "New Ad Lead from SBL Digital Marketing\nCustomer Name: {$leadName}\nPhone: {$leadPhone}\nSource: {$leadSource}";
+                    $clientWaUrl = 'https://wa.me/' . $waDigits . '?text=' . rawurlencode($leadText);
+                    $clientWaLabel = 'Forward Lead to Client WhatsApp';
+                    $flashMsg = "External Client lead '{$leadName}' ready — click the green button to send directly to Client WhatsApp ({$clientWaNum}).";
+                }
             }
         }
     }
@@ -250,7 +352,21 @@ require __DIR__ . '/includes/header.php';
 </div>
 
 <?php if ($flashMsg !== ''): ?>
-  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3"><?= e($flashMsg) ?></div>
+  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><?= e($flashMsg) ?></span>
+    <div class="d-flex gap-2">
+      <?php if ($showLeadsLink): ?>
+        <a href="telecaller_portal.php" class="btn btn-primary btn-sm py-0">
+          Open Leads Management <i class="bi bi-arrow-right"></i>
+        </a>
+      <?php endif; ?>
+      <?php if ($clientWaUrl !== ''): ?>
+        <a href="<?= e($clientWaUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm py-0">
+          <i class="bi bi-whatsapp me-1"></i> <?= e($clientWaLabel) ?>
+        </a>
+      <?php endif; ?>
+    </div>
+  </div>
 <?php endif; ?>
 
 <!-- KPI Summary Strip -->
@@ -298,6 +414,27 @@ require __DIR__ . '/includes/header.php';
   <form method="post" action="marketing_portal.php" id="campaignForm">
     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
     <input type="hidden" name="action" value="add_campaign">
+
+    <!-- Campaign Type Toggle: SBL Office Product vs External Client -->
+    <div class="mb-3 pb-3 border-bottom">
+      <div class="small fw-bold text-uppercase text-dark mb-2">Select Campaign Type *</div>
+      <div class="row g-2">
+        <div class="col-12 col-sm-6">
+          <input type="radio" class="btn-check" name="campaign_scope" id="scopeOwn" value="own_product" checked>
+          <label class="btn btn-outline-primary btn-sm w-100 text-start py-2 px-3" for="scopeOwn">
+            <div class="fw-bold"><i class="bi bi-building-check me-1"></i> SBL Office Product</div>
+            <div style="font-size:0.72rem;opacity:.85;">Automatically creates enquiry directly in <strong>Leads Management</strong></div>
+          </label>
+        </div>
+        <div class="col-12 col-sm-6">
+          <input type="radio" class="btn-check" name="campaign_scope" id="scopeClient" value="external_client">
+          <label class="btn btn-outline-dark btn-sm w-100 text-start py-2 px-3" for="scopeClient">
+            <div class="fw-bold"><i class="bi bi-whatsapp text-success me-1"></i> External Client</div>
+            <div style="font-size:0.72rem;opacity:.85;">Leads route directly to <strong>Client's WhatsApp Number</strong></div>
+          </label>
+        </div>
+      </div>
+    </div>
 
     <!-- Section 1: Client & GST Billing -->
     <div class="small fw-bold text-uppercase text-primary mb-2">1. Client &amp; GST Billing Details</div>
@@ -355,22 +492,15 @@ require __DIR__ . '/includes/header.php';
           <option value="completed">Completed</option>
         </select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">Start Date</label>
         <input type="date" name="start_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>">
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">End Date</label>
         <input type="date" name="end_date" class="form-control form-control-sm">
       </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-semibold text-secondary mb-1">Campaign Type *</label>
-        <select name="campaign_scope" class="form-select form-select-sm">
-          <option value="own_product" selected>Own Office / Product (→ Leads Mgmt)</option>
-          <option value="external_client">External Client Ad Campaign</option>
-        </select>
-      </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">Payment Status</label>
         <select name="payment_status" class="form-select form-select-sm">
           <option value="pending">Pending Collection</option>
@@ -515,8 +645,13 @@ require __DIR__ . '/includes/header.php';
             $bal = isset($c['balance_due']) ? max(0.0, (float)$c['balance_due']) : max(0.0, $total - $adv);
             $payStatus = $c['payment_status'] ?? 'pending';
             $payBadge = $payStatus === 'paid' ? 'bg-success-subtle text-success' : ($payStatus === 'advance_paid' ? 'bg-info-subtle text-info' : 'bg-danger-subtle text-danger');
+            $scope = ($c['campaign_scope'] ?? 'own_product') === 'external_client' ? 'external_client' : 'own_product';
+            $scopeBadge = $scope === 'own_product'
+                ? '<span class="badge bg-primary-subtle text-primary me-1" style="font-size:0.64rem;">SBL Product</span>'
+                : '<span class="badge bg-dark-subtle text-dark me-1" style="font-size:0.64rem;">Client</span>';
             $briefJson = json_encode([
                 'name'               => $c['name'] ?? '',
+                'campaign_scope'     => $scope === 'own_product' ? 'SBL Office Product (→ Leads Management)' : 'External Client',
                 'client_name'        => $c['client_name'] ?? '—',
                 'client_phone'       => $c['client_phone'] ?? '—',
                 'client_email'       => $c['client_email'] ?? '—',
@@ -544,7 +679,7 @@ require __DIR__ . '/includes/header.php';
           ?>
             <tr>
               <td>
-                <div class="fw-semibold"><?= e($c['name'] ?? '—') ?></div>
+                <div class="fw-semibold"><?= $scopeBadge ?><?= e($c['name'] ?? '—') ?></div>
                 <div class="text-secondary" style="font-size:0.72rem;">
                   <?= e($c['client_name'] ?? 'Office') ?>
                   <?php if (!empty($c['client_phone'])): ?> · <?= e($c['client_phone']) ?><?php endif; ?>
@@ -564,7 +699,16 @@ require __DIR__ . '/includes/header.php';
               </td>
               <td><span class="badge <?= $payBadge ?>"><?= e(ucwords(str_replace('_', ' ', $payStatus))) ?></span></td>
               <td><span class="badge bg-success-subtle text-success"><?= e(ucfirst($c['status'] ?? 'active')) ?></span></td>
-              <td class="text-end">
+              <td class="text-end text-nowrap">
+                <?php if ($scope === 'external_client' && !empty($c['client_phone'])):
+                  $rowWa = preg_replace('/[^0-9]/', '', (string)$c['client_phone']);
+                  if (strlen($rowWa) === 10) $rowWa = '91' . $rowWa;
+                  $rowWaMsg = rawurlencode("Campaign Update — {$c['name']}\nPlatform: {$c['channel']}\nTotal (incl. 18% GST): ₹" . number_format($total, 2) . "\nBalance Due: ₹" . number_format($bal, 2));
+                ?>
+                  <a href="https://wa.me/<?= e($rowWa) ?>?text=<?= $rowWaMsg ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm py-0 px-2 me-1" title="Send to Client WhatsApp">
+                    <i class="bi bi-whatsapp"></i>
+                  </a>
+                <?php endif; ?>
                 <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2" data-brief="<?= e($briefJson) ?>" onclick="showBrief(this)">
                   <i class="bi bi-eye"></i> Brief
                 </button>
@@ -603,14 +747,17 @@ require __DIR__ . '/includes/header.php';
           </select>
         </div>
         <div class="col-12">
-          <select name="lead_scope" class="form-select form-select-sm">
-            <option value="own_product" selected>Own Product / Office Enquiry (→ Leads Mgmt)</option>
-            <option value="external_client">External Client Lead (Client Only)</option>
+          <select name="lead_scope" id="leadScopeSel" class="form-select form-select-sm" onchange="toggleClientWaInput()">
+            <option value="own_product" selected>SBL Office Product (→ Leads Management)</option>
+            <option value="external_client">External Client (→ Client WhatsApp)</option>
           </select>
+        </div>
+        <div class="col-12 d-none" id="clientWaWrap">
+          <input type="text" name="client_wa_phone" id="clientWaInput" class="form-control form-control-sm" placeholder="Client WhatsApp No. (+91...)">
         </div>
         <div class="col-12">
           <button type="submit" class="btn btn-success btn-sm fw-semibold w-100">
-            <i class="bi bi-send me-1"></i> Save Lead
+            <i class="bi bi-send me-1"></i> Save / Route Lead
           </button>
         </div>
       </form>
@@ -661,6 +808,17 @@ require __DIR__ . '/includes/header.php';
 </div>
 
 <script>
+  // Toggle Client WhatsApp input inside Capture Ad Lead
+  function toggleClientWaInput() {
+    const sel = document.getElementById('leadScopeSel');
+    const wrap = document.getElementById('clientWaWrap');
+    const inp = document.getElementById('clientWaInput');
+    const isClient = sel?.value === 'external_client';
+    wrap?.classList.toggle('d-none', !isClient);
+    if (inp) inp.required = isClient;
+  }
+  toggleClientWaInput();
+
   // Live 18% GST & Advance Balance Calculator
   const adBudgetEl = document.getElementById('adBudget');
   const agencyFeeEl = document.getElementById('agencyFee');
@@ -694,7 +852,8 @@ require __DIR__ . '/includes/header.php';
     const d = JSON.parse(btn.getAttribute('data-brief') || '{}');
     document.getElementById('briefTitle').textContent = 'Campaign Brief: ' + (d.name || '');
     const rows = [
-      ['Client', d.client_name],
+      ['Campaign Type', d.campaign_scope],
+      ['Client / Owner', d.client_name],
       ['Phone / WhatsApp', d.client_phone],
       ['Email', d.client_email],
       ['Platform', d.channel],
