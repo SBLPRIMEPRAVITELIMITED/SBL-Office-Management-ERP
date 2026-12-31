@@ -76,7 +76,8 @@ require __DIR__ . '/includes/header.php';
       See exactly how much money has been completed/collected for every delivered project sent from Sales Management.
     </p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    <a href="recruiter_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-person-check-fill me-1"></i> Job Recruiter Portal</a>
     <a href="sales_portal.php#submitted-projects" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
     <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> Departments</a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
@@ -117,6 +118,22 @@ require __DIR__ . '/includes/header.php';
       <div class="text-secondary" style="font-size:0.72rem;">Submitted by developers</div>
     </div>
   </div>
+</div>
+
+<!-- Hiring & HR Section (Job Recruiter Portal moved under Manager Dashboard) -->
+<div class="bg-white border rounded-4 p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3 shadow-sm" style="border-left:5px solid #0f172a !important;">
+  <div class="d-flex align-items-center gap-3">
+    <div class="sbl-icon-box bg-dark-subtle text-dark" style="width:44px;height:44px;font-size:1.25rem;border-radius:12px;">
+      <i class="bi bi-person-check-fill"></i>
+    </div>
+    <div>
+      <div class="fw-bold text-dark small">Job Recruiter Portal</div>
+      <div class="text-secondary" style="font-size:0.76rem;">Hiring, job postings, candidate screening, interviews &amp; staff onboarding.</div>
+    </div>
+  </div>
+  <a href="recruiter_portal.php" class="btn btn-dark btn-sm fw-semibold px-3">
+    Open Recruiter Portal <i class="bi bi-arrow-right ms-1"></i>
+  </a>
 </div>
 
 <!-- Completed Project Payments Table -->

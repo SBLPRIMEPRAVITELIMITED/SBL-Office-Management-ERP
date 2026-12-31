@@ -15,7 +15,7 @@ require __DIR__ . '/includes/header.php';
   </div>
   <div class="d-flex gap-2">
     <a href="create_account.php" class="btn btn-primary btn-sm"><i class="bi bi-person-plus me-1"></i> Onboard Employee</a>
-    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
+    <a href="manager_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-arrow-left me-1"></i> Manager Dashboard</a>
   </div>
 </div>
 

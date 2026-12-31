@@ -23,8 +23,7 @@ require __DIR__ . '/includes/header.php';
       ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'amc_portal.php', 'color' => '#16a34a'],
       ['title' => 'WhatsApp Business API Management', 'desc' => 'Multi-client Cloud API, keys, templates, queue & billing', 'icon' => 'bi-whatsapp', 'url' => 'whatsapp_portal.php', 'color' => '#15803d'],
       ['title' => 'Accountant Portal', 'desc' => 'Payments, salaries, expenses, profit & dues', 'icon' => 'bi-calculator-fill', 'url' => 'accountant_portal.php', 'color' => '#0d9488'],
-      ['title' => 'Job Recruiter Portal', 'desc' => 'Hiring, job postings, screening & onboarding', 'icon' => 'bi-person-check-fill', 'url' => 'recruiter_portal.php', 'color' => '#0f172a'],
-      ['title' => 'Manager Dashboard', 'desc' => 'Completed project payments & deal closure totals', 'icon' => 'bi-cash-coin', 'url' => 'manager_portal.php', 'color' => '#047857'],
+      ['title' => 'Manager Dashboard', 'desc' => 'Completed project payments, closures & HR recruiting', 'icon' => 'bi-cash-coin', 'url' => 'manager_portal.php', 'color' => '#047857'],
       ['title' => 'CEO Dashboard', 'desc' => 'Total office KPIs, departments & audit logs', 'icon' => 'bi-lock-fill', 'url' => 'dashboard.php', 'color' => '#9f0d24'],
     ];
     foreach ($portals as $p): ?>
