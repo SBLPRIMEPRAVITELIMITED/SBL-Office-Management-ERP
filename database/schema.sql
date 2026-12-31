@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS `campaigns` (
   `agency_fee` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `gst_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `total_with_gst` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `advance_paid` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `balance_due` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `payment_status` VARCHAR(30) NOT NULL DEFAULT 'pending',
   `status` VARCHAR(40) NOT NULL DEFAULT 'active',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP

@@ -45,7 +45,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $subtotal         = $budget + $agencyFee;
             $gstAmount        = round($subtotal * SBL_GST_RATE, 2);
             $totalWithGst     = round($subtotal + $gstAmount, 2);
+            $advancePaid      = max(0.0, (float)($_POST['advance_paid'] ?? 0));
+            if ($advancePaid > $totalWithGst) {
+                $advancePaid = $totalWithGst;
+            }
+            $balanceDue       = round(max(0.0, $totalWithGst - $advancePaid), 2);
             $paymentStatus    = trim((string)($_POST['payment_status'] ?? 'pending'));
+            if ($totalWithGst > 0 && $balanceDue <= 0.0) {
+                $paymentStatus = 'paid';
+            } elseif ($advancePaid > 0 && $paymentStatus === 'pending') {
+                $paymentStatus = 'advance_paid';
+            }
             $status           = trim((string)($_POST['status'] ?? 'active'));
 
             if ($name === '' || $clientName === '' || $clientPhone === '' || $targetLocations === '' || $adHeadline === '') {
@@ -78,6 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'agency_fee'         => $agencyFee,
                     'gst_amount'         => $gstAmount,
                     'total_with_gst'     => $totalWithGst,
+                    'advance_paid'       => $advancePaid,
+                    'balance_due'        => $balanceDue,
                     'payment_status'     => $paymentStatus,
                     'status'             => $status,
                     'created_at'         => date('Y-m-d H:i'),
@@ -93,14 +105,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 interests_keywords, ad_headline, ad_primary_text, cta,
                                 destination_url, creative_url, start_date, end_date,
                                 budget, agency_fee, gst_amount, total_with_gst,
-                                payment_status, status, created_at
+                                advance_paid, balance_due, payment_status, status, created_at
                             ) VALUES (
                                 :name, :client_name, :client_phone, :client_email, :client_gstin,
                                 :channel, :objective, :target_locations, :target_age, :target_gender,
                                 :interests_keywords, :ad_headline, :ad_primary_text, :cta,
                                 :destination_url, :creative_url, :start_date, :end_date,
                                 :budget, :agency_fee, :gst_amount, :total_with_gst,
-                                :payment_status, :status, NOW()
+                                :advance_paid, :balance_due, :payment_status, :status, NOW()
                             )'
                         );
                         $stmt->execute([
@@ -126,6 +138,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ':agency_fee'         => $record['agency_fee'],
                             ':gst_amount'         => $record['gst_amount'],
                             ':total_with_gst'     => $record['total_with_gst'],
+                            ':advance_paid'       => $record['advance_paid'],
+                            ':balance_due'        => $record['balance_due'],
                             ':payment_status'     => $record['payment_status'],
                             ':status'             => $record['status'],
                         ]);
@@ -137,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$saved) {
                     array_unshift($_SESSION['sbl_mkt_campaigns'], $record);
                 }
-                $flashMsg = "Campaign '{$name}' saved for {$clientName}. Total with 18% GST: ₹" . number_format($totalWithGst, 2);
+                $flashMsg = "Campaign '{$name}' saved for {$clientName}. Total: ₹" . number_format($totalWithGst, 2) . " | Advance: ₹" . number_format($advancePaid, 2) . " | Balance: ₹" . number_format($balanceDue, 2);
             }
         } elseif ($action === 'add_lead') {
             $leadName = trim((string)($_POST['lead_name'] ?? ''));
@@ -391,8 +405,8 @@ require __DIR__ . '/includes/header.php';
       </div>
     </div>
 
-    <!-- Section 5: Live 18% GST Calculator -->
-    <div class="small fw-bold text-uppercase text-success mb-2">5. Ad Budget &amp; Automatic 18% GST Billing</div>
+    <!-- Section 5: Live 18% GST & Advance Payment Calculator -->
+    <div class="small fw-bold text-uppercase text-success mb-2">5. Ad Budget, 18% GST &amp; Advance Payment</div>
     <div class="row g-2 align-items-end">
       <div class="col-6 col-md-2">
         <label class="form-label small fw-semibold text-secondary mb-1">Ad Spend Budget (₹) *</label>
@@ -402,7 +416,11 @@ require __DIR__ . '/includes/header.php';
         <label class="form-label small fw-semibold text-secondary mb-1">Agency Fee (₹)</label>
         <input type="number" step="0.01" min="0" name="agency_fee" id="agencyFee" class="form-control form-control-sm" value="0" placeholder="2000">
       </div>
-      <div class="col-4 col-md-2">
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold text-secondary mb-1">Advance Paid (₹)</label>
+        <input type="number" step="0.01" min="0" name="advance_paid" id="advancePaid" class="form-control form-control-sm" value="0" placeholder="5000">
+      </div>
+      <div class="col-6 col-md-2">
         <div class="bg-light border rounded-2 p-2 text-center">
           <div class="text-secondary" style="font-size:0.68rem;">Subtotal</div>
           <div class="fw-bold small" id="calcSubtotal">₹0.00</div>
@@ -420,7 +438,13 @@ require __DIR__ . '/includes/header.php';
           <div class="fw-bold small text-success" id="calcTotal">₹0.00</div>
         </div>
       </div>
-      <div class="col-12 col-md-2">
+      <div class="col-4 col-md-6">
+        <div class="bg-warning-subtle border border-warning-subtle rounded-2 p-2 d-flex justify-content-between align-items-center px-3">
+          <span class="small fw-semibold text-dark">Balance Due</span>
+          <span class="fw-bold text-danger" id="calcBalance">₹0.00</span>
+        </div>
+      </div>
+      <div class="col-12 col-md-6">
         <button type="submit" class="btn btn-warning btn-sm fw-bold w-100 py-2">
           <i class="bi bi-check2-circle me-1"></i> Save Campaign
         </button>
@@ -448,6 +472,7 @@ require __DIR__ . '/includes/header.php';
             <th>Ad + Fee</th>
             <th>GST (18%)</th>
             <th>Total Payable</th>
+            <th>Advance / Balance</th>
             <th>Payment</th>
             <th>Status</th>
             <th class="text-end">Brief</th>
@@ -462,6 +487,8 @@ require __DIR__ . '/includes/header.php';
             $total = isset($c['total_with_gst']) && (float)$c['total_with_gst'] > 0
                 ? (float)$c['total_with_gst']
                 : round($base + $gst, 2);
+            $adv = max(0.0, (float)($c['advance_paid'] ?? 0));
+            $bal = isset($c['balance_due']) ? max(0.0, (float)$c['balance_due']) : max(0.0, $total - $adv);
             $payStatus = $c['payment_status'] ?? 'pending';
             $payBadge = $payStatus === 'paid' ? 'bg-success-subtle text-success' : ($payStatus === 'advance_paid' ? 'bg-info-subtle text-info' : 'bg-danger-subtle text-danger');
             $briefJson = json_encode([
@@ -487,6 +514,8 @@ require __DIR__ . '/includes/header.php';
                 'agency_fee'         => number_format((float)($c['agency_fee'] ?? 0), 2),
                 'gst_amount'         => number_format($gst, 2),
                 'total_with_gst'     => number_format($total, 2),
+                'advance_paid'       => number_format($adv, 2),
+                'balance_due'        => number_format($bal, 2),
             ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
           ?>
             <tr>
@@ -505,6 +534,10 @@ require __DIR__ . '/includes/header.php';
               <td>₹<?= number_format($base, 2) ?></td>
               <td class="text-primary">₹<?= number_format($gst, 2) ?></td>
               <td class="fw-bold text-success">₹<?= number_format($total, 2) ?></td>
+              <td>
+                <div class="text-success" style="font-size:0.74rem;">Adv: ₹<?= number_format($adv, 2) ?></div>
+                <div class="text-danger fw-semibold" style="font-size:0.74rem;">Bal: ₹<?= number_format($bal, 2) ?></div>
+              </td>
               <td><span class="badge <?= $payBadge ?>"><?= e(ucwords(str_replace('_', ' ', $payStatus))) ?></span></td>
               <td><span class="badge bg-success-subtle text-success"><?= e(ucfirst($c['status'] ?? 'active')) ?></span></td>
               <td class="text-end">
@@ -598,23 +631,28 @@ require __DIR__ . '/includes/header.php';
 </div>
 
 <script>
-  // Live 18% GST Calculator
+  // Live 18% GST & Advance Balance Calculator
   const adBudgetEl = document.getElementById('adBudget');
   const agencyFeeEl = document.getElementById('agencyFee');
+  const advancePaidEl = document.getElementById('advancePaid');
   const fmt = (n) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   function updateGstCalc() {
     const budget = Math.max(0, parseFloat(adBudgetEl?.value || '0') || 0);
     const fee = Math.max(0, parseFloat(agencyFeeEl?.value || '0') || 0);
+    const adv = Math.max(0, parseFloat(advancePaidEl?.value || '0') || 0);
     const sub = budget + fee;
     const gst = Math.round(sub * 0.18 * 100) / 100;
     const total = Math.round((sub + gst) * 100) / 100;
+    const bal = Math.max(0, Math.round((total - adv) * 100) / 100);
     document.getElementById('calcSubtotal').textContent = fmt(sub);
     document.getElementById('calcGst').textContent = fmt(gst);
     document.getElementById('calcTotal').textContent = fmt(total);
+    document.getElementById('calcBalance').textContent = fmt(bal);
   }
   adBudgetEl?.addEventListener('input', updateGstCalc);
   agencyFeeEl?.addEventListener('input', updateGstCalc);
+  advancePaidEl?.addEventListener('input', updateGstCalc);
   updateGstCalc();
 
   // Campaign Brief Modal
@@ -642,6 +680,8 @@ require __DIR__ . '/includes/header.php';
       ['Agency Fee', '₹' + d.agency_fee],
       ['GST (18%)', '₹' + d.gst_amount],
       ['Total With GST', '₹' + d.total_with_gst],
+      ['Advance Paid', '₹' + d.advance_paid],
+      ['Balance Due', '₹' + d.balance_due],
     ];
     lastBriefText = rows.map(([k, v]) => k + ': ' + v).join('\n');
     document.getElementById('briefBody').innerHTML =
