@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($action === 'add_campaign') {
             $name             = trim((string)($_POST['campaign_name'] ?? ''));
+            $campaignScope    = trim((string)($_POST['campaign_scope'] ?? 'own_product')) === 'external_client' ? 'external_client' : 'own_product';
             $clientName       = trim((string)($_POST['client_name'] ?? ''));
             $clientPhone      = trim((string)($_POST['client_phone'] ?? ''));
             $clientEmail      = trim((string)($_POST['client_email'] ?? ''));
@@ -67,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $record = [
                     'name'               => $name,
+                    'campaign_scope'     => $campaignScope,
                     'client_name'        => $clientName,
                     'client_phone'       => $clientPhone,
                     'client_email'       => $clientEmail,
@@ -100,14 +102,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     try {
                         $stmt = $pdo->prepare(
                             'INSERT INTO campaigns (
-                                name, client_name, client_phone, client_email, client_gstin,
+                                name, campaign_scope, client_name, client_phone, client_email, client_gstin,
                                 channel, objective, target_locations, target_age, target_gender,
                                 interests_keywords, ad_headline, ad_primary_text, cta,
                                 destination_url, creative_url, start_date, end_date,
                                 budget, agency_fee, gst_amount, total_with_gst,
                                 advance_paid, balance_due, payment_status, status, created_at
                             ) VALUES (
-                                :name, :client_name, :client_phone, :client_email, :client_gstin,
+                                :name, :campaign_scope, :client_name, :client_phone, :client_email, :client_gstin,
                                 :channel, :objective, :target_locations, :target_age, :target_gender,
                                 :interests_keywords, :ad_headline, :ad_primary_text, :cta,
                                 :destination_url, :creative_url, :start_date, :end_date,
@@ -117,6 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         );
                         $stmt->execute([
                             ':name'               => $record['name'],
+                            ':campaign_scope'     => $record['campaign_scope'],
                             ':client_name'        => $record['client_name'],
                             ':client_phone'       => $record['client_phone'],
                             ':client_email'       => $record['client_email'] !== '' ? $record['client_email'] : null,
@@ -154,9 +157,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $flashMsg = "Campaign '{$name}' saved for {$clientName}. Total: ₹" . number_format($totalWithGst, 2) . " | Advance: ₹" . number_format($advancePaid, 2) . " | Balance: ₹" . number_format($balanceDue, 2);
             }
         } elseif ($action === 'add_lead') {
-            $leadName = trim((string)($_POST['lead_name'] ?? ''));
-            $leadPhone = trim((string)($_POST['lead_phone'] ?? ''));
+            $leadName   = trim((string)($_POST['lead_name'] ?? ''));
+            $leadPhone  = trim((string)($_POST['lead_phone'] ?? ''));
             $leadSource = trim((string)($_POST['lead_source'] ?? 'Meta Ads (FB + IG)'));
+            $leadScope  = trim((string)($_POST['lead_scope'] ?? 'own_product')) === 'external_client' ? 'external_client' : 'own_product';
+            $slaDueAt   = date('Y-m-d H:i:s', time() + 600);
 
             if ($leadName === '' || $leadPhone === '') {
                 $flashMsg = 'Lead name and phone number are required.';
@@ -166,25 +171,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($pdo) {
                     try {
                         $stmt = $pdo->prepare(
-                            'INSERT INTO leads (name, phone, source, status, created_at)
-                             VALUES (:n, :p, :s, :st, NOW())'
+                            'INSERT INTO leads (name, phone, source, lead_scope, status, sla_due_at, created_at)
+                             VALUES (:n, :p, :s, :sc, :st, :sla, NOW())'
                         );
-                        $stmt->execute([':n' => $leadName, ':p' => $leadPhone, ':s' => $leadSource, ':st' => 'new']);
+                        $stmt->execute([':n' => $leadName, ':p' => $leadPhone, ':s' => $leadSource, ':sc' => $leadScope, ':st' => 'new', ':sla' => $slaDueAt]);
+                        $leadId = (int)$pdo->lastInsertId();
+                        if ($leadId > 0 && $leadScope === 'own_product') {
+                            $pdo->prepare(
+                                'INSERT INTO calling_tasks (lead_id, due_at, status, created_at) VALUES (:lid, :due, :st, NOW())'
+                            )->execute([':lid' => $leadId, ':due' => $slaDueAt, ':st' => 'pending']);
+                        }
                         $saved = true;
                     } catch (Throwable $e) {
                         error_log('[SBL Lead] ' . $e->getMessage());
                     }
                 }
                 if (!$saved) {
+                    $newId = count($_SESSION['sbl_mkt_leads']) + 1;
                     array_unshift($_SESSION['sbl_mkt_leads'], [
+                        'id'         => $newId,
                         'name'       => $leadName,
                         'phone'      => $leadPhone,
                         'source'     => $leadSource,
+                        'lead_scope' => $leadScope,
                         'status'     => 'new',
-                        'created_at' => date('Y-m-d H:i'),
+                        'sla_due_at' => $slaDueAt,
+                        'created_at' => date('Y-m-d H:i:s'),
                     ]);
                 }
-                $flashMsg = "Ad lead '{$leadName}' captured.";
+                $flashMsg = $leadScope === 'own_product'
+                    ? "Own Product lead '{$leadName}' routed to Leads Management (10-min SLA)."
+                    : "External Client lead '{$leadName}' saved (separate from own Leads Management).";
             }
         }
     }
@@ -345,6 +362,13 @@ require __DIR__ . '/includes/header.php';
       <div class="col-md-3">
         <label class="form-label small fw-semibold text-secondary mb-1">End Date</label>
         <input type="date" name="end_date" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold text-secondary mb-1">Campaign Type *</label>
+        <select name="campaign_scope" class="form-select form-select-sm">
+          <option value="own_product" selected>Own Office / Product (→ Leads Mgmt)</option>
+          <option value="external_client">External Client Ad Campaign</option>
+        </select>
       </div>
       <div class="col-md-3">
         <label class="form-label small fw-semibold text-secondary mb-1">Payment Status</label>
@@ -576,6 +600,12 @@ require __DIR__ . '/includes/header.php';
             <option>Google Display / YouTube</option>
             <option>WhatsApp</option>
             <option>Website</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <select name="lead_scope" class="form-select form-select-sm">
+            <option value="own_product" selected>Own Product / Office Enquiry (→ Leads Mgmt)</option>
+            <option value="external_client">External Client Lead (Client Only)</option>
           </select>
         </div>
         <div class="col-12">

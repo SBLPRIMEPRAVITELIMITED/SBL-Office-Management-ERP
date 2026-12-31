@@ -19,6 +19,7 @@ function sbl_ensure_schema(PDO $pdo): void
         if ($exists) {
             sbl_ensure_campaign_columns($pdo);
             sbl_ensure_lead_columns($pdo);
+            sbl_ensure_project_columns($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -86,6 +87,7 @@ function sbl_ensure_schema(PDO $pdo): void
 
     sbl_ensure_campaign_columns($pdo);
     sbl_ensure_lead_columns($pdo);
+    sbl_ensure_project_columns($pdo);
 }
 
 /**
@@ -101,6 +103,7 @@ function sbl_ensure_campaign_columns(PDO $pdo): void
     $migrated = true;
 
     $columns = [
+        'campaign_scope'     => "VARCHAR(30) NOT NULL DEFAULT 'own_product'",
         'client_name'        => 'VARCHAR(160) DEFAULT NULL',
         'client_phone'       => 'VARCHAR(30) DEFAULT NULL',
         'client_email'       => 'VARCHAR(160) DEFAULT NULL',
@@ -154,12 +157,18 @@ function sbl_ensure_lead_columns(PDO $pdo): void
     $migrated = true;
 
     $columns = [
-        'service_type' => "VARCHAR(80) DEFAULT 'Website Development'",
-        'budget'       => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
-        'call_outcome' => 'VARCHAR(80) DEFAULT NULL',
-        'follow_up_at' => 'DATETIME DEFAULT NULL',
-        'sla_due_at'   => 'DATETIME DEFAULT NULL',
-        'notes'        => 'TEXT DEFAULT NULL',
+        'service_type'        => "VARCHAR(80) DEFAULT 'Website Development'",
+        'lead_scope'          => "VARCHAR(30) NOT NULL DEFAULT 'own_product'",
+        'project_track'       => "VARCHAR(40) DEFAULT 'web'",
+        'budget'              => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'deal_amount'         => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'advance_paid'        => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'balance_due'         => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'assigned_project_id' => 'INT UNSIGNED DEFAULT NULL',
+        'call_outcome'        => 'VARCHAR(80) DEFAULT NULL',
+        'follow_up_at'        => 'DATETIME DEFAULT NULL',
+        'sla_due_at'          => 'DATETIME DEFAULT NULL',
+        'notes'               => 'TEXT DEFAULT NULL',
     ];
 
     try {
@@ -175,5 +184,42 @@ function sbl_ensure_lead_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Lead Columns] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Safely adds newer Sales-to-Developer project handoff columns
+ * to an existing `projects` table without losing any records.
+ */
+function sbl_ensure_project_columns(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    $columns = [
+        'lead_id'      => 'INT UNSIGNED DEFAULT NULL',
+        'client_name'  => 'VARCHAR(160) DEFAULT NULL',
+        'client_phone' => 'VARCHAR(30) DEFAULT NULL',
+        'deal_amount'  => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'requirements' => 'TEXT DEFAULT NULL',
+        'updated_at'   => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ];
+
+    try {
+        $existingRows = $pdo->query('SHOW COLUMNS FROM `projects`')->fetchAll(PDO::FETCH_COLUMN);
+        if (!is_array($existingRows)) {
+            return;
+        }
+        $existing = array_flip($existingRows);
+        foreach ($columns as $col => $def) {
+            if (!isset($existing[$col])) {
+                $pdo->exec("ALTER TABLE `projects` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL Project Columns] ' . $e->getMessage());
     }
 }

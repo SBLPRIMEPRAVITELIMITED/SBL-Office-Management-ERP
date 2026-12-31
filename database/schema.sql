@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS `user_roles` (
 CREATE TABLE IF NOT EXISTS `campaigns` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `name` VARCHAR(180) NOT NULL,
+  `campaign_scope` VARCHAR(30) NOT NULL DEFAULT 'own_product',
   `client_name` VARCHAR(160) DEFAULT NULL,
   `client_phone` VARCHAR(30) DEFAULT NULL,
   `client_email` VARCHAR(160) DEFAULT NULL,
@@ -67,8 +68,14 @@ CREATE TABLE IF NOT EXISTS `leads` (
   `phone` VARCHAR(30) NOT NULL,
   `email` VARCHAR(160) DEFAULT NULL,
   `service_type` VARCHAR(80) DEFAULT 'Website Development',
+  `lead_scope` VARCHAR(30) NOT NULL DEFAULT 'own_product',
+  `project_track` VARCHAR(40) DEFAULT 'web',
   `source` VARCHAR(80) NOT NULL DEFAULT 'manual',
   `budget` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `deal_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `advance_paid` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `balance_due` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `assigned_project_id` INT UNSIGNED DEFAULT NULL,
   `status` VARCHAR(40) NOT NULL DEFAULT 'new',
   `call_outcome` VARCHAR(80) DEFAULT NULL,
   `follow_up_at` DATETIME DEFAULT NULL,
@@ -91,10 +98,18 @@ CREATE TABLE IF NOT EXISTS `calling_tasks` (
 
 CREATE TABLE IF NOT EXISTS `projects` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `lead_id` INT UNSIGNED DEFAULT NULL,
   `title` VARCHAR(180) NOT NULL,
+  `client_name` VARCHAR(160) DEFAULT NULL,
+  `client_phone` VARCHAR(30) DEFAULT NULL,
   `track` VARCHAR(60) NOT NULL DEFAULT 'web',
-  `status` VARCHAR(40) NOT NULL DEFAULT 'in_progress',
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  `deal_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `requirements` TEXT DEFAULT NULL,
+  `status` VARCHAR(40) NOT NULL DEFAULT 'ready_to_start',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_projects_track` (`track`),
+  INDEX `idx_projects_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `existing_clients` (
