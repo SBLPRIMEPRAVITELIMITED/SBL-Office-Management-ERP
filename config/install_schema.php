@@ -18,6 +18,7 @@ function sbl_ensure_schema(PDO $pdo): void
         $exists = $pdo->query("SHOW TABLES LIKE 'roles'")->fetchColumn();
         if ($exists) {
             sbl_ensure_campaign_columns($pdo);
+            sbl_ensure_lead_columns($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -84,6 +85,7 @@ function sbl_ensure_schema(PDO $pdo): void
     }
 
     sbl_ensure_campaign_columns($pdo);
+    sbl_ensure_lead_columns($pdo);
 }
 
 /**
@@ -136,5 +138,42 @@ function sbl_ensure_campaign_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Campaign Columns] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Safely adds newer Leads Management & 10-Min Calling SLA columns
+ * to an existing `leads` table without losing any records.
+ */
+function sbl_ensure_lead_columns(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    $columns = [
+        'service_type' => "VARCHAR(80) DEFAULT 'Website Development'",
+        'budget'       => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'call_outcome' => 'VARCHAR(80) DEFAULT NULL',
+        'follow_up_at' => 'DATETIME DEFAULT NULL',
+        'sla_due_at'   => 'DATETIME DEFAULT NULL',
+        'notes'        => 'TEXT DEFAULT NULL',
+    ];
+
+    try {
+        $existingRows = $pdo->query('SHOW COLUMNS FROM `leads`')->fetchAll(PDO::FETCH_COLUMN);
+        if (!is_array($existingRows)) {
+            return;
+        }
+        $existing = array_flip($existingRows);
+        foreach ($columns as $col => $def) {
+            if (!isset($existing[$col])) {
+                $pdo->exec("ALTER TABLE `leads` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL Lead Columns] ' . $e->getMessage());
     }
 }
