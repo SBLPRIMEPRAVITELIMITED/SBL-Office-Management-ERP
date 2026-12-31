@@ -94,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     unset($item);
                 }
                 $lastRoutedTrack = $trackKey;
-                $flashMsg = "Project '{$title}' routed directly to {$tracks[$trackKey]['label']} portal!";
+                $flashMsg = "Project '{$title}' sent to {$tracks[$trackKey]['label']} department!";
             }
         }
     }
@@ -137,9 +137,9 @@ require __DIR__ . '/includes/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
   <div>
-    <h1 class="h4 fw-bold mb-1"><i class="bi bi-cart-check-fill text-success me-2"></i>Sales Management (Confirmed Sales)</h1>
+    <h1 class="h4 fw-bold mb-1"><i class="bi bi-cart-check-fill text-success me-2"></i>Sales Management (Confirmed Clients)</h1>
     <p class="small text-secondary mb-0">
-      Step 3: Confirmed sales from Leads Management arrive here. Route each product/project directly to its matching <strong>Developer Track</strong>.
+      Step 3: Confirmed clients from Lead Management appear here. Click <strong>Send to Department</strong> to assign directly to Website Development, App Development, Software Development, AI Agent Automation, or Digital Marketing Executive.
     </p>
   </div>
   <div class="d-flex gap-2">
@@ -214,7 +214,7 @@ require __DIR__ . '/includes/header.php';
 <!-- Confirmed Sales Table -->
 <div class="sbl-panel">
   <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h6 fw-bold mb-0"><i class="bi bi-check2-circle text-success me-2"></i>Confirmed Sales &amp; Developer Routing</h2>
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-check2-circle text-success me-2"></i>Confirmed Clients &amp; Send to Department</h2>
     <span class="badge bg-light text-dark border"><?= count($confirmedSales) ?> deals</span>
   </div>
   <?php if (empty($confirmedSales)): ?>
@@ -229,11 +229,11 @@ require __DIR__ . '/includes/header.php';
           <tr>
             <th>#</th>
             <th>Customer &amp; Phone</th>
-            <th>Product / Developer Track</th>
+            <th>Product / Department</th>
             <th>Deal / Advance / Balance</th>
             <th>Notes</th>
-            <th>Dispatch Status</th>
-            <th class="text-end">Action</th>
+            <th>Department Status</th>
+            <th class="text-end">Send to Department</th>
           </tr>
         </thead>
         <tbody>
@@ -276,19 +276,19 @@ require __DIR__ . '/includes/header.php';
               <td style="max-width:190px;" class="text-secondary text-truncate"><?= e($s['notes'] ?? '—') ?></td>
               <td>
                 <?php if ($isSent): ?>
-                  <span class="badge bg-primary-subtle text-primary">Sent to <?= e($tMeta['short']) ?> Dev</span>
+                  <span class="badge bg-primary-subtle text-primary">Sent to <?= e($tMeta['label']) ?></span>
                 <?php else: ?>
-                  <span class="badge bg-warning-subtle text-dark">Pending Dispatch</span>
+                  <span class="badge bg-warning-subtle text-dark">Pending Assignment</span>
                 <?php endif; ?>
               </td>
               <td class="text-end text-nowrap">
                 <?php if ($isSent): ?>
                   <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">
-                    Open <?= e($tMeta['short']) ?> Dev <i class="bi bi-arrow-right"></i>
+                    Open <?= e($tMeta['short']) ?> <i class="bi bi-arrow-right"></i>
                   </a>
                 <?php else: ?>
                   <button type="button" class="btn btn-dark btn-sm py-0 px-2" data-sale="<?= e($payload) ?>" onclick="openDispatchModal(this)">
-                    <i class="bi bi-send-fill me-1"></i> Send to Developer
+                    <i class="bi bi-send-fill me-1"></i> Send to Department
                   </button>
                 <?php endif; ?>
               </td>
@@ -311,7 +311,7 @@ require __DIR__ . '/includes/header.php';
       <input type="hidden" name="client_phone" id="dClientPhone">
       <input type="hidden" name="deal_amount" id="dDealAmount">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold">Route Project to Developer Track</h5>
+        <h5 class="modal-title fw-bold">Send to Department</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body row g-2 small">
@@ -320,22 +320,22 @@ require __DIR__ . '/includes/header.php';
           <input type="text" name="project_title" id="dTitle" class="form-control form-control-sm" required>
         </div>
         <div class="col-12">
-          <label class="form-label fw-semibold text-secondary mb-1">Assign to Developer Portal *</label>
+          <label class="form-label fw-semibold text-secondary mb-1">Select Department *</label>
           <select name="track" id="dTrack" class="form-select form-select-sm">
             <?php foreach ($tracks as $t): ?>
-              <option value="<?= e($t['key']) ?>"><?= e($t['label']) ?> — <?= e($t['service']) ?></option>
+              <option value="<?= e($t['key']) ?>"><?= e($t['label']) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
         <div class="col-12">
           <label class="form-label fw-semibold text-secondary mb-1">Client Requirements / Scope</label>
-          <textarea name="requirements" id="dReq" class="form-control form-control-sm" rows="3" placeholder="Exact features, pages, timeline, credentials notes..."></textarea>
+          <textarea name="requirements" id="dReq" class="form-control form-control-sm" rows="3" placeholder="Exact features, pages, timeline, notes..."></textarea>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
         <button type="submit" class="btn btn-dark btn-sm fw-semibold">
-          <i class="bi bi-send-fill me-1"></i> Send to Developer Portal
+          <i class="bi bi-send-fill me-1"></i> Send to Department
         </button>
       </div>
     </form>

@@ -2,51 +2,51 @@
 declare(strict_types=1);
 
 /**
- * Shared Product / Project Track mapping across:
- * Digital Marketing -> Leads Management -> Sales Management -> Developer Portals
+ * Shared Department / Product Track mapping across:
+ * Digital Marketing -> Lead Management -> Sales Management -> Department Portals
  */
 function sbl_all_tracks(): array
 {
     return [
         'web' => [
-            'key'   => 'web',
-            'label' => 'Web Developer',
-            'short' => 'Web',
-            'icon'  => 'bi-window-fullscreen',
-            'color' => 'primary',
+            'key'     => 'web',
+            'label'   => 'Website Development',
+            'short'   => 'Website Dev',
+            'icon'    => 'bi-window-fullscreen',
+            'color'   => 'primary',
             'service' => 'Website Development',
         ],
         'app' => [
-            'key'   => 'app',
-            'label' => 'App Developer',
-            'short' => 'Mobile App',
-            'icon'  => 'bi-phone-fill',
-            'color' => 'success',
-            'service' => 'Mobile App Development',
-        ],
-        'ai_agent' => [
-            'key'   => 'ai_agent',
-            'label' => 'AI Agent Developer',
-            'short' => 'AI Agent',
-            'icon'  => 'bi-robot',
-            'color' => 'info',
-            'service' => 'AI Agent Automation',
+            'key'     => 'app',
+            'label'   => 'App Development',
+            'short'   => 'App Dev',
+            'icon'    => 'bi-phone-fill',
+            'color'   => 'success',
+            'service' => 'App Development',
         ],
         'erp' => [
-            'key'   => 'erp',
-            'label' => 'ERP / Software Dev',
-            'short' => 'ERP Software',
-            'icon'  => 'bi-cpu-fill',
-            'color' => 'dark',
-            'service' => 'ERP / Custom Software',
+            'key'     => 'erp',
+            'label'   => 'Software Development',
+            'short'   => 'Software Dev',
+            'icon'    => 'bi-cpu-fill',
+            'color'   => 'dark',
+            'service' => 'Software Development',
+        ],
+        'ai_agent' => [
+            'key'     => 'ai_agent',
+            'label'   => 'AI Agent Automation',
+            'short'   => 'AI Agent',
+            'icon'    => 'bi-robot',
+            'color'   => 'info',
+            'service' => 'AI Agent Automation',
         ],
         'marketing' => [
-            'key'   => 'marketing',
-            'label' => 'Digital Marketing',
-            'short' => 'Marketing',
-            'icon'  => 'bi-megaphone-fill',
-            'color' => 'warning',
-            'service' => 'Digital Marketing / Ads',
+            'key'     => 'marketing',
+            'label'   => 'Digital Marketing Executive',
+            'short'   => 'Digital Marketing',
+            'icon'    => 'bi-megaphone-fill',
+            'color'   => 'warning',
+            'service' => 'Digital Marketing Executive',
         ],
     ];
 }
