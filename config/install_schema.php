@@ -22,6 +22,7 @@ function sbl_ensure_schema(PDO $pdo): void
             sbl_ensure_project_columns($pdo);
             sbl_ensure_payment_columns($pdo);
             sbl_ensure_amc_schema($pdo);
+            sbl_ensure_accounting_columns($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -92,6 +93,7 @@ function sbl_ensure_schema(PDO $pdo): void
     sbl_ensure_project_columns($pdo);
     sbl_ensure_payment_columns($pdo);
     sbl_ensure_amc_schema($pdo);
+    sbl_ensure_accounting_columns($pdo);
 }
 
 /**
@@ -318,5 +320,45 @@ function sbl_ensure_amc_schema(PDO $pdo): void
         );
     } catch (Throwable $e) {
         error_log('[SBL AMC Tickets Table] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Safely adds payout role, category, payment method, billing month & status columns
+ * to `accounting_entries` without losing existing records.
+ */
+function sbl_ensure_accounting_columns(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    $columns = [
+        'category'       => "VARCHAR(80) DEFAULT 'General'",
+        'role_dept'      => 'VARCHAR(60) DEFAULT NULL',
+        'payee_name'     => 'VARCHAR(160) DEFAULT NULL',
+        'payment_method' => "VARCHAR(30) DEFAULT 'upi'",
+        'payment_ref'    => 'VARCHAR(120) DEFAULT NULL',
+        'billing_month'  => 'VARCHAR(10) DEFAULT NULL',
+        'entry_date'     => 'DATE DEFAULT NULL',
+        'status'         => "VARCHAR(20) NOT NULL DEFAULT 'paid'",
+        'notes'          => 'TEXT DEFAULT NULL',
+    ];
+
+    try {
+        $existingRows = $pdo->query('SHOW COLUMNS FROM `accounting_entries`')->fetchAll(PDO::FETCH_COLUMN);
+        if (!is_array($existingRows)) {
+            return;
+        }
+        $existing = array_flip($existingRows);
+        foreach ($columns as $col => $def) {
+            if (!isset($existing[$col])) {
+                $pdo->exec("ALTER TABLE `accounting_entries` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL Accounting Columns] ' . $e->getMessage());
     }
 }
