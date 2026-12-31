@@ -1,0 +1,102 @@
+/* Scoped styles for WhatsApp Business API Management Module */
+.sbl-wa-layout {
+  display: grid;
+  grid-template-columns: 255px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.sbl-wa-sidebar {
+  background: #ffffff;
+  border: 1px solid var(--sbl-border, #e2e8f0);
+  border-radius: 14px;
+  padding: 0.75rem;
+  position: sticky;
+  top: 72px;
+}
+
+.sbl-wa-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sbl-wa-nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.48rem 0.7rem;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #334155;
+  text-decoration: none;
+  transition: background-color 0.1s ease-out, color 0.1s ease-out;
+}
+
+.sbl-wa-nav a:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.sbl-wa-nav a.active {
+  background: #0f172a;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sbl-wa-nav a i {
+  width: 18px;
+  text-align: center;
+  font-size: 0.92rem;
+}
+
+.sbl-wa-preview-box {
+  background: #e7ddd4;
+  border-radius: 12px;
+  padding: 1rem;
+  border: 1px solid #d6cbbd;
+}
+
+.sbl-wa-bubble {
+  background: #dcf8c6;
+  color: #111827;
+  border-radius: 10px 10px 2px 10px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  max-width: 100%;
+}
+
+.sbl-wa-code {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  font-size: 0.76rem;
+  overflow-x: auto;
+  margin-bottom: 0;
+}
+
+@media (max-width: 991.98px) {
+  .sbl-wa-layout {
+    grid-template-columns: 1fr;
+  }
+  .sbl-wa-sidebar {
+    position: static;
+  }
+  .sbl-wa-nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .sbl-wa-nav a {
+    white-space: nowrap;
+  }
+}

@@ -21,6 +21,7 @@ require __DIR__ . '/includes/header.php';
       ['title' => 'Sales Employees Portal', 'desc' => 'Pipeline, quotations, approvals & confirmations', 'icon' => 'bi-cart-check-fill', 'url' => 'sales_portal.php', 'color' => '#c8102e'],
       ['title' => 'Departments Management Portal', 'desc' => 'Website, App, Software, AI Agent & Marketing work', 'icon' => 'bi-diagram-3-fill', 'url' => 'developer_portal.php', 'color' => '#1e293b'],
       ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'amc_portal.php', 'color' => '#16a34a'],
+      ['title' => 'WhatsApp Business API Management', 'desc' => 'Multi-client Cloud API, keys, templates, queue & billing', 'icon' => 'bi-whatsapp', 'url' => 'whatsapp_portal.php', 'color' => '#15803d'],
       ['title' => 'Accountant Portal', 'desc' => 'Payments, salaries, expenses, profit & dues', 'icon' => 'bi-calculator-fill', 'url' => 'accountant_portal.php', 'color' => '#0d9488'],
       ['title' => 'Job Recruiter Portal', 'desc' => 'Hiring, job postings, screening & onboarding', 'icon' => 'bi-person-check-fill', 'url' => 'recruiter_portal.php', 'color' => '#0f172a'],
       ['title' => 'Manager Dashboard', 'desc' => 'Completed project payments & deal closure totals', 'icon' => 'bi-cash-coin', 'url' => 'manager_portal.php', 'color' => '#047857'],

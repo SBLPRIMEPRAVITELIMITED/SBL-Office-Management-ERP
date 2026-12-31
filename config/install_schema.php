@@ -21,6 +21,7 @@ function sbl_ensure_schema(PDO $pdo): void
             sbl_ensure_lead_columns($pdo);
             sbl_ensure_project_columns($pdo);
             sbl_ensure_payment_columns($pdo);
+            sbl_ensure_whatsapp_schema($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -90,6 +91,7 @@ function sbl_ensure_schema(PDO $pdo): void
     sbl_ensure_lead_columns($pdo);
     sbl_ensure_project_columns($pdo);
     sbl_ensure_payment_columns($pdo);
+    sbl_ensure_whatsapp_schema($pdo);
 }
 
 /**
@@ -262,5 +264,58 @@ function sbl_ensure_payment_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Payment Columns] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Idempotently installs the WhatsApp Business API Management module schema
+ * from database/migrations/002_whatsapp_module.sql when missing.
+ */
+function sbl_ensure_whatsapp_schema(PDO $pdo): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+
+    try {
+        $exists = $pdo->query("SHOW TABLES LIKE 'wa_businesses'")->fetchColumn();
+        if ($exists) {
+            return;
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL WA Schema Check] ' . $e->getMessage());
+        return;
+    }
+
+    $migrationFile = __DIR__ . '/../database/migrations/002_whatsapp_module.sql';
+    if (!is_file($migrationFile) || !is_readable($migrationFile)) {
+        error_log('[SBL WA Schema] Migration file missing: ' . $migrationFile);
+        return;
+    }
+
+    $sql = file_get_contents($migrationFile);
+    if ($sql === false) {
+        return;
+    }
+
+    $lines = preg_split('/\r\n|\r|\n/', $sql) ?: [];
+    $clean = [];
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        if ($trimmed === '' || str_starts_with($trimmed, '--')) {
+            continue;
+        }
+        $clean[] = $line;
+    }
+
+    $statements = array_filter(array_map('trim', explode(';', implode("\n", $clean))));
+    foreach ($statements as $statement) {
+        try {
+            $pdo->exec($statement);
+        } catch (Throwable $e) {
+            error_log('[SBL WA Schema Exec] ' . $e->getMessage());
+        }
     }
 }

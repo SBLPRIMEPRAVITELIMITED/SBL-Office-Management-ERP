@@ -4,42 +4,39 @@ declare(strict_types=1);
 namespace App\Core;
 
 use PDO;
-use PDOException;
 
 /**
- * Singleton PDO MySQL wrapper with prepared statements & transaction safety.
+ * Singleton PDO wrapper sharing config/db.php (auto-migrations + localhost fallback).
+ * Supports setConnection() for isolated automated tests (e.g., SQLite in-memory).
  */
 final class Database
 {
     private static ?PDO $pdo = null;
-    private static bool $attempted = false;
+    private static bool $injected = false;
+
+    public static function setConnection(?PDO $pdo): void
+    {
+        self::$pdo = $pdo;
+        self::$injected = $pdo !== null;
+    }
 
     public static function connection(): ?PDO
     {
-        if (self::$attempted) {
+        if (self::$injected) {
             return self::$pdo;
         }
-        self::$attempted = true;
-
-        $dsn = sprintf(
-            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-            DB_HOST,
-            DB_PORT,
-            DB_NAME
-        );
-
-        try {
-            self::$pdo = new PDO($dsn, DB_USER, DB_PASS, [
-                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES   => false,
-                PDO::ATTR_TIMEOUT            => 5,
-            ]);
-        } catch (PDOException $e) {
-            error_log('[SBL ERP DB] ' . $e->getMessage());
-            self::$pdo = null;
+        if (self::$pdo !== null) {
+            return self::$pdo;
         }
-
+        if (!function_exists('sbl_db')) {
+            $dbFile = __DIR__ . '/../../config/db.php';
+            if (is_file($dbFile)) {
+                require_once $dbFile;
+            }
+        }
+        if (function_exists('sbl_db')) {
+            self::$pdo = sbl_db();
+        }
         return self::$pdo;
     }
 

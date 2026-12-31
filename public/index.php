@@ -11,6 +11,7 @@ require_once __DIR__ . '/../app/Core/Database.php';
 require_once __DIR__ . '/../app/Core/Response.php';
 require_once __DIR__ . '/../app/Core/Router.php';
 
+require_once __DIR__ . '/../app/Services/WhatsApp/bootstrap.php';
 foreach (glob(__DIR__ . '/../app/Controllers/*.php') ?: [] as $controllerFile) {
     require_once $controllerFile;
 }
@@ -32,6 +33,7 @@ use App\Controllers\StartupClientMaintenanceController;
 use App\Controllers\StartupProductsController;
 use App\Controllers\TelecallerController;
 use App\Controllers\WebhooksController;
+use App\Controllers\WhatsAppApiController;
 use App\Core\Response;
 use App\Core\Router;
 
@@ -87,5 +89,17 @@ $router->get('/api/accountant/summary', [AccountantController::class, 'summary']
 $router->get('/api/finance/dashboard', [FinanceController::class, 'dashboard']);
 $router->get('/api/integrations', [IntegrationsController::class, 'index']);
 $router->post('/api/webhooks/:provider', [WebhooksController::class, 'receive']);
+
+// WhatsApp Business API Management (v1 external ERP endpoints + Meta webhooks)
+$router->post('/api/v1/whatsapp/messages/send', [WhatsAppApiController::class, 'sendMessage']);
+$router->post('/api/v1/whatsapp/messages/schedule', [WhatsAppApiController::class, 'scheduleMessage']);
+$router->get('/api/v1/whatsapp/messages/:id', [WhatsAppApiController::class, 'getMessage']);
+$router->get('/api/v1/whatsapp/messages', [WhatsAppApiController::class, 'listMessages']);
+$router->get('/api/v1/whatsapp/templates', [WhatsAppApiController::class, 'listTemplates']);
+$router->post('/api/v1/whatsapp/contacts/opt-out', [WhatsAppApiController::class, 'setOptOut']);
+$router->post('/api/v1/whatsapp/contacts/opt-in', [WhatsAppApiController::class, 'setOptIn']);
+$router->get('/api/v1/whatsapp/usage', [WhatsAppApiController::class, 'usage']);
+$router->get('/api/v1/whatsapp/webhook', [WhatsAppApiController::class, 'verifyWebhook']);
+$router->post('/api/v1/whatsapp/webhook', [WhatsAppApiController::class, 'receiveWebhook']);
 
 $router->dispatch($method, $path);

@@ -68,4 +68,13 @@ define('DEFAULT_CEO_PASS', sbl_env('CEO_PASSWORD', 'M.zippy@909'));
 define('CEO_DASHBOARD_USER', sbl_env('CEO_DASHBOARD_USER', 'M.sblprime@909'));
 define('CEO_DASHBOARD_PASS', sbl_env('CEO_DASHBOARD_PASS', 'M.zippy@909'));
 
+// WhatsApp Business API Management Module (Mock mode safe by default)
+define('WA_DEFAULT_MODE', strtolower(sbl_env('WA_MODE', 'mock')) === 'live' ? 'live' : 'mock');
+define('WA_GRAPH_VERSION', sbl_env('WA_GRAPH_VERSION', 'v21.0'));
+define('WA_ENCRYPTION_KEY', sbl_env('WA_ENCRYPTION_KEY', sbl_env('APP_ENCRYPTION_KEY', '')));
+define('WA_WEBHOOK_VERIFY_TOKEN', sbl_env('WA_WEBHOOK_VERIFY_TOKEN', sbl_env('WHATSAPP_VERIFY_TOKEN', '')));
+define('WA_APP_SECRET', sbl_env('WA_APP_SECRET', sbl_env('WHATSAPP_APP_SECRET', '')));
+define('WA_DEFAULT_RATE_LIMIT', (int)sbl_env('WA_DEFAULT_RATE_LIMIT', '60'));
+define('WA_TAX_RATE', (float)sbl_env('WA_TAX_RATE', '18'));
+
 date_default_timezone_set('Asia/Kolkata');
