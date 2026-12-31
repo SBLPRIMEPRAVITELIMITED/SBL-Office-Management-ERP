@@ -130,18 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isSingleDept) {
     }
 }
 
-// Fetch datasets (MySQL when connected, session fallback otherwise)
-$allProjects = sbl_query_all('SELECT * FROM projects ORDER BY id DESC LIMIT 300');
-if (empty($allProjects)) {
-    $allProjects = $_SESSION['sbl_projects'];
-}
-
-$allLeads = sbl_query_all('SELECT * FROM leads ORDER BY id DESC LIMIT 300');
-if (empty($allLeads)) {
-    $allLeads = $_SESSION['sbl_mkt_leads'];
-}
-
-// Strict department-wise grouping so each department only ever receives its own leads & projects
+// Fetch & group datasets ONLY inside a single department workspace (keeps overview hub private)
 $deptLeads = [];
 $deptProjects = [];
 $deptStats = [];
@@ -151,23 +140,37 @@ foreach ($tracks as $key => $meta) {
     $deptStats[$key] = ['leads' => 0, 'total' => 0, 'ready' => 0, 'active' => 0, 'completed' => 0];
 }
 
-foreach ($allLeads as $ld) {
-    $lk = sbl_resolve_lead_track($ld);
-    $deptLeads[$lk][] = $ld;
-    $deptStats[$lk]['leads']++;
-}
+if ($isSingleDept) {
+    $allProjects = sbl_query_all('SELECT * FROM projects ORDER BY id DESC LIMIT 300');
+    if (empty($allProjects)) {
+        $allProjects = $_SESSION['sbl_projects'];
+    }
 
-foreach ($allProjects as $pr) {
-    $pk = sbl_resolve_project_track($pr);
-    $deptProjects[$pk][] = $pr;
-    $st = (string)($pr['status'] ?? 'ready_to_start');
-    $deptStats[$pk]['total']++;
-    if ($st === 'ready_to_start') {
-        $deptStats[$pk]['ready']++;
-    } elseif (in_array($st, ['submitted', 'payment_completed', 'completed'], true)) {
-        $deptStats[$pk]['completed']++;
-    } else {
-        $deptStats[$pk]['active']++;
+    $allLeads = sbl_query_all('SELECT * FROM leads ORDER BY id DESC LIMIT 300');
+    if (empty($allLeads)) {
+        $allLeads = $_SESSION['sbl_mkt_leads'];
+    }
+
+    foreach ($allLeads as $ld) {
+        if (sbl_resolve_lead_track($ld) === $activeTrack) {
+            $deptLeads[$activeTrack][] = $ld;
+            $deptStats[$activeTrack]['leads']++;
+        }
+    }
+
+    foreach ($allProjects as $pr) {
+        if (sbl_resolve_project_track($pr) === $activeTrack) {
+            $deptProjects[$activeTrack][] = $pr;
+            $st = (string)($pr['status'] ?? 'ready_to_start');
+            $deptStats[$activeTrack]['total']++;
+            if ($st === 'ready_to_start') {
+                $deptStats[$activeTrack]['ready']++;
+            } elseif (in_array($st, ['submitted', 'payment_completed', 'completed'], true)) {
+                $deptStats[$activeTrack]['completed']++;
+            } else {
+                $deptStats[$activeTrack]['active']++;
+            }
+        }
     }
 }
 
@@ -196,7 +199,6 @@ require __DIR__ . '/includes/header.php';
     $stepNo = 0;
     foreach ($tracks as $key => $meta):
       $stepNo++;
-      $stCount = $deptStats[$key];
     ?>
       <div class="bg-white border rounded-4 p-3 p-md-4 shadow-sm" style="border-left:5px solid var(--bs-<?= e($meta['color']) ?>) !important;">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
@@ -210,25 +212,6 @@ require __DIR__ . '/includes/header.php';
             <div class="min-w-0">
               <div class="fw-bold text-dark fs-6"><?= e($meta['label']) ?></div>
               <div class="small text-secondary"><?= e($meta['desc']) ?></div>
-            </div>
-          </div>
-
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <div class="bg-info-subtle rounded-3 px-3 py-2 text-center" style="min-width:72px;">
-              <div class="fw-bold text-dark lh-1"><?= $stCount['leads'] ?></div>
-              <div class="text-secondary mt-1" style="font-size:0.66rem;">Leads</div>
-            </div>
-            <div class="bg-warning-subtle rounded-3 px-3 py-2 text-center" style="min-width:72px;">
-              <div class="fw-bold text-dark lh-1"><?= $stCount['ready'] ?></div>
-              <div class="text-secondary mt-1" style="font-size:0.66rem;">New</div>
-            </div>
-            <div class="bg-primary-subtle rounded-3 px-3 py-2 text-center" style="min-width:72px;">
-              <div class="fw-bold text-primary lh-1"><?= $stCount['active'] ?></div>
-              <div class="text-secondary mt-1" style="font-size:0.66rem;">Working</div>
-            </div>
-            <div class="bg-success-subtle rounded-3 px-3 py-2 text-center" style="min-width:72px;">
-              <div class="fw-bold text-success lh-1"><?= $stCount['completed'] ?></div>
-              <div class="text-secondary mt-1" style="font-size:0.66rem;">Done</div>
             </div>
           </div>
 
