@@ -217,6 +217,7 @@ function sbl_ensure_project_columns(PDO $pdo): void
         'payment_note'     => 'VARCHAR(255) DEFAULT NULL',
         'requirements'     => 'TEXT DEFAULT NULL',
         'submitted_at'     => 'DATETIME DEFAULT NULL',
+        'customer_sent_at' => 'DATETIME DEFAULT NULL',
         'paid_at'          => 'DATETIME DEFAULT NULL',
         'updated_at'       => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ];
