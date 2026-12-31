@@ -10,6 +10,7 @@ $flashType = 'success';
 $waActionUrl = '';
 $waActionLabel = '';
 $routedTrack = '';
+$showSalesLink = false;
 
 // Session fallback lists when MySQL is not connected yet
 $_SESSION['sbl_mkt_leads'] = $_SESSION['sbl_mkt_leads'] ?? [];
@@ -270,6 +271,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $routedTrack = $projectTrack;
                 $flashMsg = "Quotation OK! '{$projectTitle}' sent directly to {$tracks[$projectTrack]['label']} portal!";
             }
+        } elseif ($action === 'confirm_client') {
+            $leadId       = (int)($_POST['lead_id'] ?? 0);
+            $leadName     = trim((string)($_POST['lead_name'] ?? 'Client'));
+            $projectTrack = trim((string)($_POST['project_track'] ?? 'web'));
+            if (!isset($tracks[$projectTrack])) $projectTrack = 'web';
+            $serviceType  = $tracks[$projectTrack]['service'];
+            $dealAmount   = max(0.0, (float)($_POST['deal_amount'] ?? 0));
+            $advancePaid  = max(0.0, (float)($_POST['advance_paid'] ?? 0));
+            if ($dealAmount > 0 && $advancePaid > $dealAmount) $advancePaid = $dealAmount;
+            $balanceDue   = round(max(0.0, $dealAmount - $advancePaid), 2);
+            $notes        = trim((string)($_POST['notes'] ?? ''));
+
+            if ($leadId <= 0) {
+                $flashMsg = 'Invalid lead selected.';
+                $flashType = 'danger';
+            } else {
+                $updated = false;
+                if ($pdo) {
+                    try {
+                        $pdo->prepare(
+                            "UPDATE leads
+                             SET status = 'confirmed', call_outcome = 'Confirmed Client — Sent to Sales Management',
+                                 project_track = :tr, service_type = :sv,
+                                 deal_amount = :da, advance_paid = :ap, balance_due = :bd,
+                                 budget = IF(:b > 0, :b2, budget), notes = :nt
+                             WHERE id = :id"
+                        )->execute([
+                            ':tr' => $projectTrack,
+                            ':sv' => $serviceType,
+                            ':da' => $dealAmount,
+                            ':ap' => $advancePaid,
+                            ':bd' => $balanceDue,
+                            ':b'  => $dealAmount,
+                            ':b2' => $dealAmount,
+                            ':nt' => $notes !== '' ? $notes : null,
+                            ':id' => $leadId,
+                        ]);
+                        $pdo->prepare(
+                            "UPDATE calling_tasks SET status = 'completed' WHERE lead_id = :id AND status IN ('pending','overdue')"
+                        )->execute([':id' => $leadId]);
+                        $updated = true;
+                    } catch (Throwable $e) {
+                        error_log('[SBL Confirm Client] ' . $e->getMessage());
+                    }
+                }
+                if (!$updated) {
+                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                        if ((int)($item['id'] ?? 0) === $leadId) {
+                            $item['status']        = 'confirmed';
+                            $item['call_outcome']  = 'Confirmed Client — Sent to Sales Management';
+                            $item['project_track'] = $projectTrack;
+                            $item['service_type']  = $serviceType;
+                            $item['deal_amount']   = $dealAmount;
+                            $item['advance_paid']  = $advancePaid;
+                            $item['balance_due']   = $balanceDue;
+                            if ($dealAmount > 0) $item['budget'] = $dealAmount;
+                            $item['notes']         = $notes;
+                            break;
+                        }
+                    }
+                    unset($item);
+                }
+                $showSalesLink = true;
+                $flashMsg = "Confirmed Client! '{$leadName}' ({$tracks[$projectTrack]['short']} · ₹" . number_format($dealAmount, 2) . ") moved straight to Sales Management!";
+            }
         } elseif ($action === 'update_call') {
             $leadId      = (int)($_POST['lead_id'] ?? 0);
             $newStatus   = trim((string)($_POST['status'] ?? 'follow_up'));
@@ -353,6 +419,7 @@ require __DIR__ . '/includes/header.php';
     </p>
   </div>
   <div class="d-flex gap-2">
+    <a href="sales_portal.php" class="btn btn-success btn-sm"><i class="bi bi-cart-check-fill me-1"></i> Sales Mgmt (<?= $stats['sent_to_team'] ?>)</a>
     <a href="developer_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-code-square me-1"></i> Product Role Portals</a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
   </div>
@@ -376,6 +443,11 @@ require __DIR__ . '/includes/header.php';
       <?php if ($waActionUrl !== ''): ?>
         <a href="<?= e($waActionUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm py-0">
           <i class="bi bi-whatsapp me-1"></i> <?= e($waActionLabel) ?>
+        </a>
+      <?php endif; ?>
+      <?php if ($showSalesLink): ?>
+        <a href="sales_portal.php" class="btn btn-success btn-sm py-0">
+          Open Sales Management <i class="bi bi-arrow-right"></i>
         </a>
       <?php endif; ?>
       <?php if ($routedTrack !== ''): ?>
@@ -478,7 +550,8 @@ require __DIR__ . '/includes/header.php';
         <option value="new" <?= $filterStatus === 'new' ? 'selected' : '' ?>>New · Call Due</option>
         <option value="follow_up" <?= $filterStatus === 'follow_up' ? 'selected' : '' ?>>Follow-Up</option>
         <option value="quoted" <?= $filterStatus === 'quoted' ? 'selected' : '' ?>>Quotation Sent</option>
-        <option value="won" <?= $filterStatus === 'won' ? 'selected' : '' ?>>Quotation OK · Sent</option>
+        <option value="confirmed" <?= $filterStatus === 'confirmed' ? 'selected' : '' ?>>Confirmed → Sales Mgmt</option>
+        <option value="won" <?= $filterStatus === 'won' ? 'selected' : '' ?>>Sent to Developer</option>
         <option value="not_answered" <?= $filterStatus === 'not_answered' ? 'selected' : '' ?>>Not Answered</option>
       </select>
       <div class="input-group input-group-sm" style="width:200px;">
@@ -578,12 +651,16 @@ require __DIR__ . '/includes/header.php';
                   <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">
                     Open <?= e($tMeta['short']) ?> <i class="bi bi-arrow-right"></i>
                   </a>
+                <?php elseif ($st === 'confirmed'): ?>
+                  <a href="sales_portal.php" class="btn btn-outline-success btn-sm py-0 px-2">
+                    In Sales Mgmt <i class="bi bi-arrow-right"></i>
+                  </a>
                 <?php else: ?>
                   <button type="button" class="btn btn-primary btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openQuoteModal(this, 'send_quotation')">
                     <i class="bi bi-file-earmark-text me-1"></i> Quote
                   </button>
-                  <button type="button" class="btn btn-success btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openQuoteModal(this, 'approve_and_route')">
-                    <i class="bi bi-check2-circle me-1"></i> OK → Send
+                  <button type="button" class="btn btn-success btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openQuoteModal(this, 'confirm_client')">
+                    <i class="bi bi-person-check-fill me-1"></i> Confirm Client
                   </button>
                   <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openLogModal(this)" title="Update Call Status">
                     <i class="bi bi-pencil"></i>
@@ -715,7 +792,7 @@ require __DIR__ . '/includes/header.php';
 
   window.openQuoteModal = function (btn, mode) {
     const d = JSON.parse(btn.getAttribute('data-lead') || '{}');
-    const isApprove = mode === 'approve_and_route';
+    const isConfirm = mode === 'confirm_client';
     document.getElementById('qAction').value = mode;
     document.getElementById('qLeadId').value = d.id || 0;
     document.getElementById('qLeadName').value = d.name || '';
@@ -724,15 +801,15 @@ require __DIR__ . '/includes/header.php';
     document.getElementById('qDeal').value = d.deal_amount || '';
     document.getElementById('qAdv').value = d.advance_paid || 0;
     document.getElementById('qNotes').value = d.notes || '';
-    document.getElementById('qTitle').textContent = (isApprove ? 'Quotation OK → Send to Team: ' : 'Send Quotation: ') + (d.name || '');
-    document.getElementById('qAmtLabel').textContent = isApprove ? 'Confirmed Deal Amount (₹) *' : 'Quotation Amount (₹) *';
-    document.getElementById('qAdvLabel').textContent = isApprove ? 'Advance Paid (₹)' : 'Advance Required (₹)';
-    document.getElementById('qHelper').innerHTML = isApprove
-      ? '<div class="alert alert-success py-1 px-2 mb-1">Client approved! Submitting sends this project straight to the selected <strong>Product Role Developer Portal</strong>.</div>'
+    document.getElementById('qTitle').textContent = (isConfirm ? 'Confirm Client → Sales Mgmt: ' : 'Send Quotation: ') + (d.name || '');
+    document.getElementById('qAmtLabel').textContent = isConfirm ? 'Finalized Deal Amount (₹) *' : 'Quotation Amount (₹) *';
+    document.getElementById('qAdvLabel').textContent = isConfirm ? 'Advance Paid (₹)' : 'Advance Required (₹)';
+    document.getElementById('qHelper').innerHTML = isConfirm
+      ? '<div class="alert alert-success py-1 px-2 mb-1">Confirming sends this client <strong>straight into Sales Management</strong> with finalized product &amp; pricing.</div>'
       : '<div class="alert alert-primary py-1 px-2 mb-1">After saving, you get a one-click <strong>WhatsApp Quotation</strong> button to send to the customer.</div>';
     const submitBtn = document.getElementById('qSubmitBtn');
-    submitBtn.className = isApprove ? 'btn btn-success btn-sm fw-semibold' : 'btn btn-primary btn-sm fw-semibold';
-    submitBtn.textContent = isApprove ? 'Confirm OK & Send to Team' : 'Save Quotation';
+    submitBtn.className = isConfirm ? 'btn btn-success btn-sm fw-semibold' : 'btn btn-primary btn-sm fw-semibold';
+    submitBtn.textContent = isConfirm ? 'Confirm Client → Sales Mgmt' : 'Save Quotation';
     updateQBal();
     new bootstrap.Modal(document.getElementById('quoteModal')).show();
   };
