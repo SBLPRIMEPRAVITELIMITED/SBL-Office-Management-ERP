@@ -271,21 +271,17 @@ require __DIR__ . '/includes/header.php';
     <!-- Section 1: Client & GST Billing -->
     <div class="small fw-bold text-uppercase text-primary mb-2">1. Client &amp; GST Billing Details</div>
     <div class="row g-2 mb-3 pb-3 border-bottom">
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">Client / Business Name *</label>
         <input type="text" name="client_name" class="form-control form-control-sm" placeholder="e.g. Sri Sai Motors / Own Office" required>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">Client Phone / WhatsApp *</label>
         <input type="text" name="client_phone" class="form-control form-control-sm" placeholder="+91 9876543210" required>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">Client Email</label>
         <input type="email" name="client_email" class="form-control form-control-sm" placeholder="client@example.com">
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-semibold text-secondary mb-1">Client GSTIN (Optional)</label>
-        <input type="text" name="client_gstin" class="form-control form-control-sm text-uppercase" placeholder="36AAAAA0000A1Z5" maxlength="15">
       </div>
     </div>
 
@@ -389,13 +385,9 @@ require __DIR__ . '/includes/header.php';
           <option>Apply Now</option>
         </select>
       </div>
-      <div class="col-md-6">
+      <div class="col-12">
         <label class="form-label small fw-semibold text-secondary mb-1">Primary Ad Text / Description</label>
         <textarea name="ad_primary_text" class="form-control form-control-sm" rows="2" placeholder="Main caption / offer details shown above or below the ad..."></textarea>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold text-secondary mb-1">Destination URL / Landing Page / WhatsApp Link</label>
-        <input type="url" name="destination_url" class="form-control form-control-sm" placeholder="https://example.com or https://wa.me/91...">
       </div>
     </div>
 
@@ -637,7 +629,6 @@ require __DIR__ . '/includes/header.php';
       ['Client', d.client_name],
       ['Phone / WhatsApp', d.client_phone],
       ['Email', d.client_email],
-      ['GSTIN', d.client_gstin],
       ['Platform', d.channel],
       ['Objective', d.objective],
       ['Schedule', (d.start_date || '—') + ' to ' + (d.end_date || '—')],
@@ -647,7 +638,6 @@ require __DIR__ . '/includes/header.php';
       ['Ad Headline', d.ad_headline],
       ['Primary Ad Text', d.ad_primary_text],
       ['CTA', d.cta],
-      ['Destination URL', d.destination_url],
       ['Ad Spend Budget', '₹' + d.budget],
       ['Agency Fee', '₹' + d.agency_fee],
       ['GST (18%)', '₹' + d.gst_amount],
