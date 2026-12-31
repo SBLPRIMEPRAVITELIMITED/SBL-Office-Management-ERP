@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$events = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_webhook_events {$whereBiz} ORDER BY id DESC LIMIT 60", $params);
+$events = wa_ui_rows("SELECT * FROM wa_webhook_events {$whereBiz} ORDER BY id DESC LIMIT 60", $params);
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? 'yourdomain.com';
 $callbackUrl = "{$scheme}://{$host}/api/v1/whatsapp/webhook";
@@ -12,10 +12,19 @@ $callbackUrl = "{$scheme}://{$host}/api/v1/whatsapp/webhook";
     <div class="sbl-panel h-100">
       <h2 class="h6 fw-bold mb-2"><i class="bi bi-broadcast text-primary me-2"></i>Official Meta Webhook Endpoint</h2>
       <div class="small text-secondary mb-2">Paste this callback URL into Meta Developer App → WhatsApp → Configuration:</div>
-      <div class="p-2 bg-light border rounded-2 mb-2"><code class="user-select-all"><?= e($callbackUrl) ?></code></div>
-      <div class="small">
-        <strong>Verify Token env:</strong> <code>WA_WEBHOOK_VERIFY_TOKEN</code> (<?= WA_WEBHOOK_VERIFY_TOKEN !== '' ? '<span class="text-success">Configured</span>' : '<span class="text-danger">Not set</span>' ?>)<br>
-        <strong>HMAC Signature (`X-Hub-Signature-256`):</strong> <code>WA_APP_SECRET</code> (<?= WA_APP_SECRET !== '' ? '<span class="text-success">Configured</span>' : '<span class="text-warning">Optional in Mock Mode</span>' ?>)
+      <div class="d-flex align-items-center justify-content-between gap-2 p-2 bg-light border rounded-3 mb-3">
+        <code id="waWebhookUrl" class="user-select-all text-break"><?= e($callbackUrl) ?></code>
+        <button type="button" class="btn btn-outline-dark btn-sm py-1 px-2 text-nowrap" data-wa-copy="waWebhookUrl">
+          <i class="bi bi-clipboard me-1"></i>Copy
+        </button>
+      </div>
+      <div class="d-flex flex-wrap gap-2 small">
+        <span class="badge bg-light text-dark border fw-normal">
+          <code>WA_WEBHOOK_VERIFY_TOKEN</code>: <?= WA_WEBHOOK_VERIFY_TOKEN !== '' ? '<strong class="text-success">Configured</strong>' : '<strong class="text-danger">Not set</strong>' ?>
+        </span>
+        <span class="badge bg-light text-dark border fw-normal">
+          <code>WA_APP_SECRET</code>: <?= WA_APP_SECRET !== '' ? '<strong class="text-success">Configured</strong>' : '<strong class="text-warning-emphasis">Optional in Mock</strong>' ?>
+        </span>
       </div>
     </div>
   </div>
@@ -34,7 +43,7 @@ $callbackUrl = "{$scheme}://{$host}/api/v1/whatsapp/webhook";
             <option value="failed">Failed</option>
           </select>
         </div>
-        <div class="col-12"><button type="submit" class="btn btn-warning btn-sm w-100 fw-semibold">Trigger Mock Webhook</button></div>
+        <div class="col-12 pt-1"><button type="submit" class="btn btn-warning btn-sm w-100">Trigger Mock Webhook</button></div>
       </form>
     </div>
   </div>
@@ -43,11 +52,15 @@ $callbackUrl = "{$scheme}://{$host}/api/v1/whatsapp/webhook";
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Recent Webhook Events</h2>
   <?php if (empty($events)): ?>
-    <p class="small text-secondary mb-0">No webhook events received yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-broadcast"></i></span>
+      <div class="fw-bold text-dark small mb-1">No webhook events received yet</div>
+      <div class="text-secondary small mb-0">Delivery statuses (<code>sent</code>, <code>delivered</code>, <code>read</code>, <code>failed</code>) and inbound <code>STOP</code> opt-outs are logged here.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
-      <table class="table table-sm align-middle small mb-0">
-        <thead class="table-light"><tr><th>#</th><th>Event</th><th>Meta Message ID</th><th>Sig Valid</th><th>Status</th><th>Received</th></tr></thead>
+      <table class="table table-sm table-hover align-middle small mb-0">
+        <thead><tr><th>#</th><th>Event</th><th>Meta Message ID</th><th>Sig Valid</th><th>Status</th><th>Received</th></tr></thead>
         <tbody>
           <?php foreach ($events as $ev): ?>
             <tr>
@@ -56,7 +69,7 @@ $callbackUrl = "{$scheme}://{$host}/api/v1/whatsapp/webhook";
               <td><code style="font-size:0.7rem;"><?= e($ev['meta_message_id'] ?: '—') ?></code></td>
               <td><?= !empty($ev['signature_valid']) ? '<span class="badge bg-success-subtle text-success">Valid</span>' : '<span class="badge bg-warning-subtle text-dark">Mock / Unverified</span>' ?></td>
               <td><?= e($ev['processing_status']) ?></td>
-              <td class="text-secondary"><?= e($ev['received_at']) ?></td>
+              <td class="text-secondary text-nowrap"><?= e($ev['received_at']) ?></td>
             </tr>
           <?php endforeach; ?>
         </tbody>

@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$keys = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT id, client_id, business_id, key_name, key_prefix, monthly_limit, rate_limit_per_min, allowed_ips, is_active, last_used_at, expires_at FROM wa_api_keys {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
+$keys = wa_ui_rows("SELECT id, client_id, business_id, key_name, key_prefix, monthly_limit, rate_limit_per_min, allowed_ips, is_active, last_used_at, expires_at FROM wa_api_keys {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
 ?>
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-shield-plus text-dark me-2"></i>Generate Client External REST API Key</h2>
@@ -43,11 +43,15 @@ $keys = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT id, client_id
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Client API Keys (SHA-256 Hashed at Rest)</h2>
   <?php if (empty($keys)): ?>
-    <p class="small text-secondary mb-0">No client API keys generated yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-shield-lock"></i></span>
+      <div class="fw-bold text-dark small mb-1">No client API keys generated yet</div>
+      <div class="text-secondary small mb-0">Generate a scoped API key so external client ERPs can call <code>/api/v1/whatsapp/messages/send</code>.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
-        <thead class="table-light"><tr><th>Business</th><th>Label</th><th>Key Prefix</th><th>Limits</th><th>Last Used</th><th>Status</th><th class="text-end">Access</th></tr></thead>
+        <thead><tr><th>Business</th><th>Label</th><th>Key Prefix</th><th>Limits</th><th>Last Used</th><th>Status</th><th class="text-end">Access</th></tr></thead>
         <tbody>
           <?php foreach ($keys as $k): ?>
             <tr>

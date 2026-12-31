@@ -8,7 +8,7 @@ if ($filterBizId > 0) { $conds[] = 'business_id = ?'; $params[] = $filterBizId; 
 if ($stFilter !== '') { $conds[] = 'status = ?'; $params[] = $stFilter; }
 if ($q !== '') { $conds[] = '(recipient_phone LIKE ? OR meta_message_id LIKE ? OR rendered_body LIKE ?)'; $params[] = "%{$q}%"; $params[] = "%{$q}%"; $params[] = "%{$q}%"; }
 $where = empty($conds) ? '' : 'WHERE ' . implode(' AND ', $conds);
-$msgs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_messages {$where} ORDER BY id DESC LIMIT 150", $params);
+$msgs = wa_ui_rows("SELECT * FROM wa_messages {$where} ORDER BY id DESC LIMIT 150", $params);
 ?>
 <div class="sbl-panel">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -27,11 +27,15 @@ $msgs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_mes
     </form>
   </div>
   <?php if (empty($msgs)): ?>
-    <p class="small text-secondary mb-0">No messages match your filter.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-clock-history"></i></span>
+      <div class="fw-bold text-dark small mb-1">No messages match your filter</div>
+      <div class="text-secondary small mb-0">Sent, queued, delivered, read, failed, and blocked messages appear here isolated per business.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
-        <thead class="table-light"><tr><th>#</th><th>Business</th><th>Recipient</th><th>Message Preview</th><th>Source</th><th>Meta ID</th><th>Status</th><th>Charge</th><th>Time</th></tr></thead>
+        <thead><tr><th>#</th><th>Business</th><th>Recipient</th><th>Message Preview</th><th>Source</th><th>Meta ID</th><th>Status</th><th>Charge</th><th>Time</th></tr></thead>
         <tbody>
           <?php foreach ($msgs as $m): ?>
             <tr>

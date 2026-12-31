@@ -96,11 +96,15 @@ $erpTypes = [
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3">Registered Client Businesses</h2>
   <?php if (empty($businesses)): ?>
-    <p class="small text-secondary mb-0">No client businesses created yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-building"></i></span>
+      <div class="fw-bold text-dark small mb-1">No client businesses created yet</div>
+      <div class="text-secondary small mb-0">Add a Gold Loan, Rice Mill, Petrol Bunk, School, or custom ERP business above to isolate its WhatsApp data.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
-        <thead class="table-light"><tr><th>#</th><th>Client</th><th>Business</th><th>Code</th><th>ERP Type</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+        <thead><tr><th>#</th><th>Client</th><th>Business</th><th>Code</th><th>ERP Type</th><th>Status</th><th class="text-end">Action</th></tr></thead>
         <tbody>
           <?php foreach ($businesses as $b): ?>
             <tr>
@@ -130,11 +134,15 @@ $erpTypes = [
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Connected WhatsApp Business Accounts (WABA)</h2>
   <?php if (empty($accounts)): ?>
-    <p class="small text-secondary mb-0">No WABA accounts connected yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-whatsapp"></i></span>
+      <div class="fw-bold text-dark small mb-1">No WABA accounts connected yet</div>
+      <div class="text-secondary small mb-0">Connect a Meta WhatsApp Business Account ID (WABA) in Mock or Live mode using the form above.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
-        <thead class="table-light"><tr><th>Account</th><th>Business</th><th>WABA ID</th><th>Graph</th><th>Mode</th><th class="text-end">Switch Mode</th></tr></thead>
+        <thead><tr><th>Account</th><th>Business</th><th>WABA ID</th><th>Graph</th><th>Mode</th><th class="text-end">Switch Mode</th></tr></thead>
         <tbody>
           <?php foreach ($accounts as $a): ?>
             <tr>

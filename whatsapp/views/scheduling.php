@@ -2,8 +2,8 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$tpls = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT id, business_id, template_name FROM wa_templates WHERE approval_status = 'approved' AND is_active = 1 " . ($filterBizId > 0 ? 'AND business_id = ?' : ''), $params);
-$jobs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_scheduled_jobs {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
+$tpls = wa_ui_rows("SELECT id, business_id, template_name FROM wa_templates WHERE approval_status = 'approved' AND is_active = 1 " . ($filterBizId > 0 ? 'AND business_id = ?' : ''), $params);
+$jobs = wa_ui_rows("SELECT * FROM wa_scheduled_jobs {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
 ?>
 <div class="sbl-panel mb-3">
   <div class="d-flex justify-content-between align-items-center mb-3">
@@ -20,6 +20,9 @@ $jobs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_sch
     <div class="col-md-2">
       <label class="form-label text-secondary fw-semibold mb-1">Business *</label>
       <select name="business_id" class="form-select form-select-sm" required>
+        <?php if (empty($businesses)): ?>
+          <option value="">No businesses added yet</option>
+        <?php endif; ?>
         <?php foreach ($businesses as $b): ?>
           <option value="<?= (int)$b['id'] ?>"><?= e($b['business_name']) ?></option>
         <?php endforeach; ?>
@@ -28,6 +31,9 @@ $jobs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_sch
     <div class="col-md-2">
       <label class="form-label text-secondary fw-semibold mb-1">Template *</label>
       <select name="template_id" class="form-select form-select-sm" required>
+        <?php if (empty($tpls)): ?>
+          <option value="">No approved templates yet</option>
+        <?php endif; ?>
         <?php foreach ($tpls as $t): ?>
           <option value="<?= (int)$t['id'] ?>"><?= e($t['template_name']) ?></option>
         <?php endforeach; ?>
@@ -61,11 +67,15 @@ $jobs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_sch
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Scheduled Jobs</h2>
   <?php if (empty($jobs)): ?>
-    <p class="small text-secondary mb-0">No scheduled jobs yet. Hostinger Cron runs <code>cron/whatsapp_worker.php</code> every minute.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-calendar-event"></i></span>
+      <div class="fw-bold text-dark small mb-1">No scheduled jobs yet</div>
+      <div class="text-secondary small mb-0">Hostinger Cron runs <code>cron/whatsapp_worker.php</code> every minute to dispatch due reminders.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm align-middle small mb-0">
-        <thead class="table-light"><tr><th>#</th><th>Business</th><th>Recipient</th><th>Frequency</th><th>Next Run</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+        <thead><tr><th>#</th><th>Business</th><th>Recipient</th><th>Frequency</th><th>Next Run</th><th>Status</th><th class="text-end">Action</th></tr></thead>
         <tbody>
           <?php foreach ($jobs as $j): ?>
             <tr>

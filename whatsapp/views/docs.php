@@ -9,9 +9,9 @@ $baseUrl = "{$scheme}://" . ($_SERVER['HTTP_HOST'] ?? 'yourdomain.com');
     Connect <strong>Gold Loan ERP, Rice Mill ERP, Petrol Bunk ERP, School ERP, Fertilizer ERP, Accountant Software, E-commerce Software</strong> &amp; future projects using a single unified REST API with <code>X-SBL-API-Key</code> authentication.
   </p>
 
-  <div class="table-responsive mb-3">
-    <table class="table table-sm table-bordered small mb-0">
-      <thead class="table-light"><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+  <div class="table-responsive mb-4">
+    <table class="table table-sm table-hover align-middle small mb-0">
+      <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
       <tbody>
         <tr><td><span class="badge bg-primary">GET</span></td><td><code>/api/v1/whatsapp/health</code></td><td>Verify separate WhatsApp database connection, table count &amp; migrations</td></tr>
         <tr><td><span class="badge bg-success">POST</span></td><td><code>/api/v1/whatsapp/messages/send</code></td><td>Send template or text message immediately (or <code>"queue": true</code>)</td></tr>
@@ -27,8 +27,12 @@ $baseUrl = "{$scheme}://" . ($_SERVER['HTTP_HOST'] ?? 'yourdomain.com');
     </table>
   </div>
 
-  <h3 class="h6 fw-bold mb-2">Example: Gold Loan ERP — EMI Reminder (cURL)</h3>
-  <pre class="sbl-wa-code mb-3">curl -X POST "<?= e($baseUrl) ?>/api/v1/whatsapp/messages/send" \
+  <div class="sbl-wa-code-wrap mb-3">
+    <div class="sbl-wa-code-bar">
+      <span>cURL · Gold Loan ERP EMI Reminder</span>
+      <button type="button" class="sbl-wa-copy-btn" data-wa-copy="waCodeCurl"><i class="bi bi-clipboard me-1"></i>Copy</button>
+    </div>
+    <pre id="waCodeCurl" class="sbl-wa-code">curl -X POST "<?= e($baseUrl) ?>/api/v1/whatsapp/messages/send" \
   -H "Content-Type: application/json" \
   -H "X-SBL-API-Key: sbl_wa_YOUR_CLIENT_KEY" \
   -d '{
@@ -40,9 +44,14 @@ $baseUrl = "{$scheme}://" . ($_SERVER['HTTP_HOST'] ?? 'yourdomain.com');
     "source_erp": "Gold Loan ERP",
     "queue": false
   }'</pre>
+  </div>
 
-  <h3 class="h6 fw-bold mb-2">Example: PHP Client Helper (Rice Mill / Petrol Bunk / School / Fertilizer / E-commerce)</h3>
-  <pre class="sbl-wa-code mb-3">&lt;?php
+  <div class="sbl-wa-code-wrap mb-3">
+    <div class="sbl-wa-code-bar">
+      <span>PHP Client Helper · Rice Mill / Petrol Bunk / School / E-commerce</span>
+      <button type="button" class="sbl-wa-copy-btn" data-wa-copy="waCodePhp"><i class="bi bi-clipboard me-1"></i>Copy</button>
+    </div>
+    <pre id="waCodePhp" class="sbl-wa-code">&lt;?php
 function sblSendWhatsApp(string $apiKey, array $payload): array {
     $ch = curl_init('<?= e($baseUrl) ?>/api/v1/whatsapp/messages/send');
     curl_setopt_array($ch, [
@@ -58,8 +67,14 @@ function sblSendWhatsApp(string $apiKey, array $payload): array {
     curl_close($ch);
     return json_decode($res ?: '{}', true) ?: [];
 }</pre>
+  </div>
 
-  <h3 class="h6 fw-bold mb-2">Separate Database Setup &amp; Hostinger Cron Job</h3>
-  <pre class="sbl-wa-code">php "/home/USER/public_html/database/Whatsapp business APi/migrate.php" --seed
+  <div class="sbl-wa-code-wrap">
+    <div class="sbl-wa-code-bar">
+      <span>Hostinger CLI · Separate Database Setup &amp; Cron Worker</span>
+      <button type="button" class="sbl-wa-copy-btn" data-wa-copy="waCodeCron"><i class="bi bi-clipboard me-1"></i>Copy</button>
+    </div>
+    <pre id="waCodeCron" class="sbl-wa-code">php "/home/USER/public_html/database/Whatsapp business APi/migrate.php" --seed
 * * * * * php /home/USER/public_html/cron/whatsapp_worker.php</pre>
+  </div>
 </div>

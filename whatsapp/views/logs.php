@@ -2,16 +2,20 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$logs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_system_logs {$whereBiz} ORDER BY id DESC LIMIT 120", $params);
+$logs = wa_ui_rows("SELECT * FROM wa_system_logs {$whereBiz} ORDER BY id DESC LIMIT 120", $params);
 ?>
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-journal-text text-dark me-2"></i>WhatsApp System &amp; Security Audit Logs</h2>
   <?php if (empty($logs)): ?>
-    <p class="small text-secondary mb-0">No WhatsApp system logs recorded yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-journal-text"></i></span>
+      <div class="fw-bold text-dark small mb-1">No system logs recorded yet</div>
+      <div class="text-secondary small mb-0">Audit events, API key usage, webhook checks, and provider errors will appear here.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
-      <table class="table table-sm align-middle small mb-0">
-        <thead class="table-light"><tr><th>Time</th><th>Level</th><th>Action</th><th>Actor</th><th>HTTP</th><th>IP</th><th>Context</th></tr></thead>
+      <table class="table table-sm table-hover align-middle small mb-0">
+        <thead><tr><th>Time</th><th>Level</th><th>Action</th><th>Actor</th><th>HTTP</th><th>IP</th><th>Context</th></tr></thead>
         <tbody>
           <?php foreach ($logs as $lg):
             $lvlCls = match ($lg['level']) {

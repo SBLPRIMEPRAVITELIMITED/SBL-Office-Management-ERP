@@ -1,7 +1,7 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
-$plans = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT * FROM wa_subscription_plans ORDER BY id ASC');
-$subs  = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT s.*, p.plan_name FROM wa_client_subscriptions s INNER JOIN wa_subscription_plans p ON p.id = s.plan_id ORDER BY s.id DESC LIMIT 100');
+$plans = wa_ui_rows('SELECT * FROM wa_subscription_plans ORDER BY id ASC');
+$subs  = wa_ui_rows('SELECT s.*, p.plan_name FROM wa_client_subscriptions s INNER JOIN wa_subscription_plans p ON p.id = s.plan_id ORDER BY s.id DESC LIMIT 100');
 ?>
 <div class="row g-3 mb-4">
   <div class="col-lg-6">
@@ -37,6 +37,9 @@ $subs  = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT s.*, p.plan_
         <div class="col-md-6">
           <label class="form-label text-secondary mb-0">Plan *</label>
           <select name="plan_id" class="form-select form-select-sm" required>
+            <?php if (empty($plans)): ?>
+              <option value="">No plans available yet</option>
+            <?php endif; ?>
             <?php foreach ($plans as $pl): ?>
               <option value="<?= (int)$pl['id'] ?>"><?= e($pl['plan_name']) ?> (<?= number_format((int)$pl['monthly_message_limit']) ?>/mo)</option>
             <?php endforeach; ?>
@@ -54,33 +57,45 @@ $subs  = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT s.*, p.plan_
 
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3">Available Plans</h2>
-  <div class="table-responsive">
-    <table class="table table-sm small mb-0">
-      <thead class="table-light"><tr><th>Plan</th><th>Code</th><th>Monthly ₹</th><th>Utility / Mkt / Auth / Svc</th><th>Limit / Mo</th><th>Rate/Min</th></tr></thead>
-      <tbody>
-        <?php foreach ($plans as $pl): ?>
-          <tr>
-            <td class="fw-semibold"><?= e($pl['plan_name']) ?></td>
-            <td><code><?= e($pl['plan_code']) ?></code></td>
-            <td>₹<?= number_format((float)$pl['price_monthly'], 2) ?></td>
-            <td>₹<?= (float)$pl['price_utility'] ?> / ₹<?= (float)$pl['price_marketing'] ?> / ₹<?= (float)$pl['price_authentication'] ?> / ₹<?= (float)$pl['price_service'] ?></td>
-            <td><?= number_format((int)$pl['monthly_message_limit']) ?></td>
-            <td><?= (int)$pl['rate_limit_per_min'] ?></td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
+  <?php if (empty($plans)): ?>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-layers"></i></span>
+      <div class="fw-bold text-dark small mb-1">No subscription plans loaded yet</div>
+      <div class="text-secondary small mb-0">Create a configurable plan above to set message limits and per-category pricing.</div>
+    </div>
+  <?php else: ?>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover small mb-0">
+        <thead><tr><th>Plan</th><th>Code</th><th>Monthly ₹</th><th>Utility / Mkt / Auth / Svc</th><th>Limit / Mo</th><th>Rate/Min</th></tr></thead>
+        <tbody>
+          <?php foreach ($plans as $pl): ?>
+            <tr>
+              <td class="fw-semibold"><?= e($pl['plan_name']) ?></td>
+              <td><code><?= e($pl['plan_code']) ?></code></td>
+              <td>₹<?= number_format((float)$pl['price_monthly'], 2) ?></td>
+              <td>₹<?= (float)$pl['price_utility'] ?> / ₹<?= (float)$pl['price_marketing'] ?> / ₹<?= (float)$pl['price_authentication'] ?> / ₹<?= (float)$pl['price_service'] ?></td>
+              <td><?= number_format((int)$pl['monthly_message_limit']) ?></td>
+              <td><?= (int)$pl['rate_limit_per_min'] ?></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
 </div>
 
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Active Client Subscriptions</h2>
   <?php if (empty($subs)): ?>
-    <p class="small text-secondary mb-0">No client subscriptions assigned yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-person-check"></i></span>
+      <div class="fw-bold text-dark small mb-1">No client subscriptions assigned yet</div>
+      <div class="text-secondary small mb-0">Assign a plan with optional custom limits and pricing rules above.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm small mb-0">
-        <thead class="table-light"><tr><th>Client</th><th>Plan</th><th>Period</th><th>Custom Limit</th><th>Status</th></tr></thead>
+        <thead><tr><th>Client</th><th>Plan</th><th>Period</th><th>Custom Limit</th><th>Status</th></tr></thead>
         <tbody>
           <?php foreach ($subs as $s): ?>
             <tr>

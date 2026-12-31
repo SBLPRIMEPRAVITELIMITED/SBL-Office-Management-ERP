@@ -1,6 +1,6 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
-$creds = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT id, business_id, account_id, app_id, token_preview, token_expires_at, is_active, rotated_at FROM wa_credentials ORDER BY id DESC LIMIT 100');
+$creds = wa_ui_rows('SELECT id, business_id, account_id, app_id, token_preview, token_expires_at, is_active, rotated_at FROM wa_credentials ORDER BY id DESC LIMIT 100');
 ?>
 <div class="sbl-panel mb-3 border-primary">
   <h2 class="h6 fw-bold mb-2"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Store Encrypted Meta API Credentials (AES-256-GCM)</h2>
@@ -42,11 +42,15 @@ $creds = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT id, business
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Stored Credentials (Masked Previews Only)</h2>
   <?php if (empty($creds)): ?>
-    <p class="small text-secondary mb-0">No credentials saved yet. Mock mode works without Meta credentials.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-key"></i></span>
+      <div class="fw-bold text-dark small mb-1">No credentials saved yet</div>
+      <div class="text-secondary small mb-0">Mock mode works without Meta credentials. Live tokens are encrypted server-side with AES-256-GCM.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm align-middle small mb-0">
-        <thead class="table-light"><tr><th>Business</th><th>App ID</th><th>Token Preview</th><th>Expires</th><th>Rotated</th><th>Status</th></tr></thead>
+        <thead><tr><th>Business</th><th>App ID</th><th>Token Preview</th><th>Expires</th><th>Rotated</th><th>Status</th></tr></thead>
         <tbody>
           <?php foreach ($creds as $cr): ?>
             <tr>

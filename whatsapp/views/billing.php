@@ -1,6 +1,6 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
-$invoices = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT * FROM wa_invoices ORDER BY id DESC LIMIT 100');
+$invoices = wa_ui_rows('SELECT * FROM wa_invoices ORDER BY id DESC LIMIT 100');
 ?>
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-receipt text-success me-2"></i>Generate Client-Wise Monthly Invoice</h2>
@@ -17,11 +17,15 @@ $invoices = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT * FROM wa
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Invoices &amp; Payment Status</h2>
   <?php if (empty($invoices)): ?>
-    <p class="small text-secondary mb-0">No WhatsApp billing invoices generated yet.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-receipt"></i></span>
+      <div class="fw-bold text-dark small mb-1">No billing invoices generated yet</div>
+      <div class="text-secondary small mb-0">Generate monthly client-wise invoices combining subscription charges, usage totals, and GST.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
-        <thead class="table-light"><tr><th>Invoice #</th><th>Client</th><th>Period</th><th>Subscription</th><th>Usage (Msgs)</th><th>Tax</th><th>Total</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+        <thead><tr><th>Invoice #</th><th>Client</th><th>Period</th><th>Subscription</th><th>Usage (Msgs)</th><th>Tax</th><th>Total</th><th>Status</th><th class="text-end">Action</th></tr></thead>
         <tbody>
           <?php foreach ($invoices as $inv): ?>
             <tr>

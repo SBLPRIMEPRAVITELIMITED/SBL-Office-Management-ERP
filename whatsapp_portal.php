@@ -2,31 +2,47 @@
 declare(strict_types=1);
 
 define('SBL_WA_APP', true);
+define('SBL_WA_UI_ONLY', true);
 
 require_once __DIR__ . '/includes/auth.php';
-require_once __DIR__ . '/app/Services/WhatsApp/bootstrap.php';
-
-use App\Services\WhatsApp\WhatsAppDatabase;
 
 sbl_require_ceo();
 
+/**
+ * Pure frontend UI helper while database is detached.
+ * Returns an empty dataset with zero database connections.
+ */
+function wa_ui_rows(string $sql = '', array $params = []): array
+{
+    return [];
+}
+
 $menuItems = [
-    'dashboard'     => ['WhatsApp Dashboard', 'bi-speedometer2'],
-    'accounts'      => ['Client WhatsApp Accounts', 'bi-building'],
-    'numbers'       => ['Business Number Management', 'bi-telephone-fill'],
-    'credentials'   => ['API Credentials', 'bi-key-fill'],
-    'api_keys'      => ['Client API Keys', 'bi-shield-lock-fill'],
-    'contacts'      => ['Customer Contacts', 'bi-person-lines-fill'],
-    'templates'     => ['Message Templates', 'bi-file-earmark-text-fill'],
-    'send'          => ['Send Messages', 'bi-send-fill'],
-    'scheduling'    => ['Automatic Message Scheduling', 'bi-calendar-event-fill'],
-    'history'       => ['Message History', 'bi-clock-history'],
-    'webhooks'      => ['Webhooks', 'bi-broadcast'],
-    'reports'       => ['API Usage Reports', 'bi-bar-chart-line-fill'],
-    'subscriptions' => ['Subscriptions', 'bi-layers-fill'],
-    'billing'       => ['Billing', 'bi-receipt'],
-    'logs'          => ['System Logs', 'bi-journal-text'],
-    'docs'          => ['Integration Documentation', 'bi-book-fill'],
+    'dashboard'     => ['WhatsApp Dashboard', 'bi-speedometer2', 'Overview of businesses, message activity, queue health & quick setup.'],
+    'accounts'      => ['Client WhatsApp Accounts', 'bi-building', 'Manage isolated client businesses and Meta WABA connections.'],
+    'numbers'       => ['Business Number Management', 'bi-telephone-fill', 'Register official Meta Phone Number IDs and default senders.'],
+    'credentials'   => ['API Credentials', 'bi-key-fill', 'Store and rotate AES-256-GCM encrypted Meta access tokens.'],
+    'api_keys'      => ['Client API Keys', 'bi-shield-lock-fill', 'Generate scoped SHA-256 REST API keys for external ERPs.'],
+    'contacts'      => ['Customer Contacts', 'bi-person-lines-fill', 'Manage customer phone records, tags & opt-in/opt-out consent.'],
+    'templates'     => ['Message Templates', 'bi-file-earmark-text-fill', 'Create and preview approved WhatsApp message templates.'],
+    'send'          => ['Send Messages', 'bi-send-fill', 'Send template or session messages with live WhatsApp preview.'],
+    'scheduling'    => ['Automatic Message Scheduling', 'bi-calendar-event-fill', 'Automate once, daily, weekly, or monthly WhatsApp reminders.'],
+    'history'       => ['Message History', 'bi-clock-history', 'Search and filter outbound delivery logs isolated by business.'],
+    'webhooks'      => ['Webhooks', 'bi-broadcast', 'Configure Meta delivery callbacks and test mock status events.'],
+    'reports'       => ['API Usage Reports', 'bi-bar-chart-line-fill', 'Review monthly business-wise and category-wise usage totals.'],
+    'subscriptions' => ['Subscriptions', 'bi-layers-fill', 'Configure custom plans, limits & per-message pricing rules.'],
+    'billing'       => ['Billing', 'bi-receipt', 'Generate client-wise monthly invoices and track payments.'],
+    'logs'          => ['System Logs', 'bi-journal-text', 'Inspect security, audit, API, and error event history.'],
+    'docs'          => ['Integration Documentation', 'bi-book-fill', 'REST API reference, cURL/PHP snippets & Hostinger cron setup.'],
+];
+
+$menuGroups = [
+    'Overview' => ['dashboard'],
+    'Accounts & Security' => ['accounts', 'numbers', 'credentials', 'api_keys'],
+    'Messaging & Automation' => ['contacts', 'templates', 'send', 'scheduling', 'history'],
+    'Webhooks & Analytics' => ['webhooks', 'reports', 'logs'],
+    'Plans & Billing' => ['subscriptions', 'billing'],
+    'Developer' => ['docs'],
 ];
 
 $section = trim((string)($_GET['section'] ?? 'dashboard'));
@@ -34,165 +50,180 @@ if (!isset($menuItems[$section])) {
     $section = 'dashboard';
 }
 
+$orderedSlugs = array_keys($menuItems);
+$currentIndex = (int)array_search($section, $orderedSlugs, true);
+$prevSlug = $currentIndex > 0 ? $orderedSlugs[$currentIndex - 1] : null;
+$nextSlug = $currentIndex < count($orderedSlugs) - 1 ? $orderedSlugs[$currentIndex + 1] : null;
+
 $filterBizId = max(0, (int)($_GET['business_id'] ?? 0));
-$dbReady = WhatsAppDatabase::connection() !== null;
-$waDbError = $dbReady ? '' : WhatsAppDatabase::lastError();
-$waEnvStatus = WhatsAppDatabase::envConfigStatus();
-$waDbStatus = $dbReady ? WhatsAppDatabase::migrationStatus() : ['tables' => [], 'applied' => [], 'pending' => []];
-$waTableCounts = $dbReady ? WhatsAppDatabase::tableRowCounts() : [];
+$bizQuery = $filterBizId > 0 ? '&business_id=' . $filterBizId : '';
 
 require __DIR__ . '/whatsapp/actions.php';
 
-// Optional read-only cross-lookup from main ERP DB for linking existing SBL clients
-$clients = sbl_query_all('SELECT id, client_name FROM existing_clients ORDER BY client_name ASC LIMIT 200');
-
-// All WhatsApp records live strictly in the separate WhatsApp database (database/Whatsapp business APi/)
-$businesses = WhatsAppDatabase::safeQuery('SELECT * FROM wa_businesses ORDER BY id DESC LIMIT 200');
+// Frontend-only datasets (zero DB connection while designing UI/UX)
+$clients = [];
+$businesses = [];
 $bizMap = [];
-foreach ($businesses as $b) {
-    $bizMap[(int)$b['id']] = $b;
-}
 $clientMap = [];
-foreach ($clients as $c) {
-    $clientMap[(int)$c['id']] = (string)$c['client_name'];
-}
-
-$accounts = WhatsAppDatabase::safeQuery('SELECT * FROM wa_accounts ORDER BY id DESC LIMIT 200');
-$numbers  = WhatsAppDatabase::safeQuery('SELECT * FROM wa_phone_numbers ORDER BY is_default DESC, id DESC LIMIT 200');
+$accounts = [];
+$numbers = [];
 $csrf = sbl_csrf_token();
 
 $pageTitle = $menuItems[$section][0] . ' — WhatsApp Business API Management';
 $activePage = 'whatsapp';
 require __DIR__ . '/includes/header.php';
 ?>
-<link href="assets/css/whatsapp.css?v=2" rel="stylesheet">
+<link href="assets/css/whatsapp.css?v=3" rel="stylesheet">
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div>
-    <h1 class="h4 fw-bold mb-0"><i class="bi bi-whatsapp text-success me-2"></i>WhatsApp Business API Management</h1>
-    <div class="small text-secondary">
-      Centralized multi-client official Meta Cloud API platform · Default Mode: <span class="badge <?= WA_DEFAULT_MODE === 'live' ? 'bg-danger' : 'bg-warning text-dark' ?>"><?= strtoupper(WA_DEFAULT_MODE) ?></span>
-      · Separate DB: <span class="badge <?= $dbReady ? 'bg-success' : 'bg-secondary' ?>"><?= $dbReady ? 'CONNECTED (' . e(WA_DB_NAME) . ')' : 'NOT CONNECTED' ?></span>
-    </div>
-  </div>
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <form method="get" action="whatsapp_portal.php" class="d-flex align-items-center gap-2">
-      <input type="hidden" name="section" value="<?= e($section) ?>">
-      <select name="business_id" class="form-select form-select-sm" onchange="this.form.submit()" style="max-width:230px;">
-        <option value="0">All Businesses (Isolated)</option>
-        <?php foreach ($businesses as $b): ?>
-          <option value="<?= (int)$b['id'] ?>" <?= $filterBizId === (int)$b['id'] ? 'selected' : '' ?>>
-            <?= e($b['business_name']) ?> (<?= e($b['erp_type']) ?>)
-          </option>
-        <?php endforeach; ?>
-      </select>
-    </form>
-    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
-  </div>
-</div>
-
-<?php if (!$dbReady): ?>
-  <div class="alert alert-warning py-2 px-3 small mb-3">
-    <i class="bi bi-database-exclamation me-1"></i>
-    <strong>Separate WhatsApp database not connected yet.</strong>
-    Configure <code>WA_DB_HOST</code>, <code>WA_DB_PORT</code>, <code>WA_DB_DATABASE</code>, <code>WA_DB_USERNAME</code>, and <code>WA_DB_PASSWORD</code> in <code>.env</code>, then run <code>php "database/Whatsapp business APi/migrate.php" --seed</code> (or import <code>database/Whatsapp business APi/schema.sql</code> in phpMyAdmin).
-    <div class="mt-2 pt-2 border-top border-warning-subtle d-flex flex-wrap gap-2 align-items-center">
-      <span class="badge <?= ($waEnvStatus['root_env_exists'] || $waEnvStatus['parent_env_exists']) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?>">
-        .env file: <?= ($waEnvStatus['root_env_exists'] || $waEnvStatus['parent_env_exists']) ? 'Found' : 'Missing on server' ?>
-      </span>
-      <span class="badge bg-light text-dark border">
-        Target: <?= e($waEnvStatus['target_host']) ?>:<?= e($waEnvStatus['target_port']) ?> / <?= e($waEnvStatus['target_database']) ?>
-      </span>
-      <?php foreach ($waEnvStatus['keys'] as $envKey => $isSet): ?>
-        <span class="badge <?= $isSet ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>">
-          <?= e($envKey) ?>: <?= $isSet ? 'SET' : 'MISSING' ?>
+<div class="sbl-wa-scope">
+  <!-- Hero Banner -->
+  <div class="sbl-wa-hero mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="d-flex align-items-center gap-3 min-w-0">
+        <span class="sbl-wa-hero-icon">
+          <i class="bi bi-whatsapp"></i>
         </span>
-      <?php endforeach; ?>
-    </div>
-    <?php if ($waDbError !== ''): ?>
-      <div class="mt-2 text-secondary"><strong>Diagnostic:</strong> <?= e($waDbError) ?></div>
-    <?php endif; ?>
-  </div>
-<?php else: ?>
-  <details class="bg-white border rounded-3 px-3 py-2 small mb-3">
-    <summary class="fw-semibold text-success" style="cursor:pointer;">
-      <i class="bi bi-database-check me-1"></i>
-      Database Inspector: <code><?= e($waEnvStatus['target_database']) ?></code> · <?= count($waDbStatus['tables']) ?> table(s) · <?= count($waDbStatus['applied']) ?> applied / <?= count($waDbStatus['pending']) ?> pending migration(s)
-    </summary>
-    <div class="mt-2 pt-2 border-top">
-      <?php if (!empty($waDbStatus['pending'])): ?>
-        <form method="post" class="mb-2">
-          <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
-          <input type="hidden" name="action" value="run_wa_migrations">
-          <button type="submit" class="btn btn-success btn-sm py-0 px-2">
-            <i class="bi bi-play-fill me-1"></i>Run Pending Migrations (<?= count($waDbStatus['pending']) ?>)
-          </button>
+        <div class="min-w-0">
+          <h1 class="h4 fw-bold mb-1">WhatsApp Business API Management</h1>
+          <div class="sbl-wa-hero-subtitle mb-2">
+            Centralized multi-client official Meta Cloud API console for SBL ERP products
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="sbl-wa-chip <?= WA_DEFAULT_MODE === 'live' ? 'sbl-wa-chip-live' : 'sbl-wa-chip-mock' ?>">
+              <i class="bi <?= WA_DEFAULT_MODE === 'live' ? 'bi-broadcast' : 'bi-cpu' ?>"></i>
+              <?= strtoupper(WA_DEFAULT_MODE) ?> MODE
+            </span>
+            <span class="sbl-wa-chip sbl-wa-chip-ok">
+              <i class="bi bi-palette2"></i>
+              Frontend UI/UX
+            </span>
+            <span class="sbl-wa-chip sbl-wa-chip-offline">
+              <i class="bi bi-grid-1x2"></i>
+              <?= ($currentIndex + 1) ?> / <?= count($menuItems) ?> Modules
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <form method="get" action="whatsapp_portal.php" class="d-flex align-items-center gap-2">
+          <input type="hidden" name="section" value="<?= e($section) ?>">
+          <select name="business_id" class="form-select form-select-sm sbl-wa-hero-select" aria-label="Filter by business" onchange="this.form.submit()">
+            <option value="0">All Businesses (Isolated)</option>
+            <?php foreach ($businesses as $b): ?>
+              <option value="<?= (int)$b['id'] ?>" <?= $filterBizId === (int)$b['id'] ? 'selected' : '' ?>>
+                <?= e($b['business_name']) ?> (<?= e($b['erp_type']) ?>)
+              </option>
+            <?php endforeach; ?>
+          </select>
         </form>
-      <?php endif; ?>
-      <div class="d-flex flex-wrap gap-2">
-        <?php foreach ($waTableCounts as $tbl => $cnt): ?>
-          <span class="badge bg-light text-dark border fw-normal">
-            <code><?= e($tbl) ?></code>: <strong><?= $cnt >= 0 ? number_format($cnt) : 'err' ?></strong>
-          </span>
-        <?php endforeach; ?>
+        <a href="index.php" class="sbl-wa-hero-btn">
+          <i class="bi bi-arrow-left"></i> All Portals
+        </a>
       </div>
     </div>
-  </details>
-<?php endif; ?>
-
-<?php if ($flashMsg !== ''): ?>
-  <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3"><?= e($flashMsg) ?></div>
-<?php endif; ?>
-
-<?php if ($revealedApiKey !== ''): ?>
-  <div class="alert alert-dark py-2 px-3 small mb-3">
-    <div class="fw-bold text-warning mb-1"><i class="bi bi-shield-exclamation me-1"></i>Copy Client API Key Now (shown only once — stored as SHA-256 hash):</div>
-    <code class="text-white user-select-all fs-6"><?= e($revealedApiKey) ?></code>
   </div>
-<?php endif; ?>
 
-<?php if ($revealedVerifyToken !== ''): ?>
-  <div class="alert alert-info py-2 px-3 small mb-3">
-    <div class="fw-bold mb-1"><i class="bi bi-broadcast me-1"></i>Meta Webhook Verify Token (copy now — encrypted at rest):</div>
-    <code class="user-select-all"><?= e($revealedVerifyToken) ?></code>
-  </div>
-<?php endif; ?>
+  <?php if ($flashMsg !== ''): ?>
+    <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small rounded-3 mb-3 d-flex align-items-center gap-2">
+      <i class="bi <?= $flashType === 'success' ? 'bi-check-circle-fill' : ($flashType === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill') ?>"></i>
+      <span><?= e($flashMsg) ?></span>
+    </div>
+  <?php endif; ?>
 
-<div class="sbl-wa-options-bar mb-3">
-  <div class="d-flex align-items-center gap-2 min-w-0">
-    <span class="sbl-wa-section-icon">
-      <i class="bi <?= e($menuItems[$section][1]) ?>"></i>
-    </span>
-    <div class="min-w-0">
-      <div class="text-secondary" style="font-size:0.68rem;line-height:1.1;">Selected Option</div>
-      <div class="fw-bold text-dark small text-truncate"><?= e($menuItems[$section][0]) ?></div>
+  <?php if ($revealedApiKey !== ''): ?>
+    <div class="alert alert-dark py-2 px-3 small rounded-3 mb-3">
+      <div class="fw-bold text-warning mb-1"><i class="bi bi-shield-exclamation me-1"></i>Copy Client API Key Now (shown only once — stored as SHA-256 hash):</div>
+      <code class="text-white user-select-all fs-6"><?= e($revealedApiKey) ?></code>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($revealedVerifyToken !== ''): ?>
+    <div class="alert alert-info py-2 px-3 small rounded-3 mb-3">
+      <div class="fw-bold mb-1"><i class="bi bi-broadcast me-1"></i>Meta Webhook Verify Token (copy now — encrypted at rest):</div>
+      <code class="user-select-all"><?= e($revealedVerifyToken) ?></code>
+    </div>
+  <?php endif; ?>
+
+  <!-- Top Options Selector Bar (NO left sidebar) -->
+  <div class="sbl-wa-options-bar mb-3">
+    <div class="d-flex align-items-center gap-3 min-w-0">
+      <span class="sbl-wa-section-icon">
+        <i class="bi <?= e($menuItems[$section][1]) ?>"></i>
+      </span>
+      <div class="min-w-0">
+        <div class="sbl-wa-options-kicker">Selected Option · <?= ($currentIndex + 1) ?> of <?= count($menuItems) ?></div>
+        <div class="sbl-wa-options-title text-truncate"><?= e($menuItems[$section][0]) ?></div>
+        <div class="sbl-wa-options-desc text-truncate"><?= e($menuItems[$section][2]) ?></div>
+      </div>
+    </div>
+
+    <div class="sbl-wa-options-controls">
+      <a href="<?= $prevSlug !== null ? 'whatsapp_portal.php?section=' . e($prevSlug) . $bizQuery : '#' ?>"
+         class="sbl-wa-nav-step <?= $prevSlug === null ? 'disabled' : '' ?>"
+         title="<?= $prevSlug !== null ? 'Previous: ' . e($menuItems[$prevSlug][0]) : 'First option' ?>"
+         aria-label="Previous option">
+        <i class="bi bi-chevron-left"></i>
+      </a>
+
+      <form method="get" action="whatsapp_portal.php" class="d-flex align-items-center gap-2 flex-grow-1" style="max-width:340px;">
+        <label for="waSectionSelect" class="small fw-semibold text-secondary text-nowrap mb-0 d-none d-sm-inline">
+          Options:
+        </label>
+        <select id="waSectionSelect" name="section" class="form-select form-select-sm sbl-wa-options-select w-100" aria-label="WhatsApp section options" onchange="this.form.submit()">
+          <?php foreach ($menuGroups as $groupName => $slugs): ?>
+            <optgroup label="<?= e($groupName) ?>">
+              <?php foreach ($slugs as $slug): ?>
+                <option value="<?= e($slug) ?>" <?= $section === $slug ? 'selected' : '' ?>>
+                  <?= e($menuItems[$slug][0]) ?>
+                </option>
+              <?php endforeach; ?>
+            </optgroup>
+          <?php endforeach; ?>
+        </select>
+        <?php if ($filterBizId > 0): ?>
+          <input type="hidden" name="business_id" value="<?= $filterBizId ?>">
+        <?php endif; ?>
+        <noscript><button type="submit" class="btn btn-dark btn-sm">Go</button></noscript>
+      </form>
+
+      <a href="<?= $nextSlug !== null ? 'whatsapp_portal.php?section=' . e($nextSlug) . $bizQuery : '#' ?>"
+         class="sbl-wa-nav-step <?= $nextSlug === null ? 'disabled' : '' ?>"
+         title="<?= $nextSlug !== null ? 'Next: ' . e($menuItems[$nextSlug][0]) : 'Last option' ?>"
+         aria-label="Next option">
+        <i class="bi bi-chevron-right"></i>
+      </a>
     </div>
   </div>
-  <form method="get" action="whatsapp_portal.php" class="sbl-wa-options-form d-flex align-items-center gap-2">
-    <label for="waSectionSelect" class="small fw-semibold text-secondary text-nowrap mb-0">
-      <i class="bi bi-list-ul me-1"></i>Options:
-    </label>
-    <select id="waSectionSelect" name="section" class="form-select form-select-sm" aria-label="WhatsApp section options" onchange="this.form.submit()">
-      <?php foreach ($menuItems as $slug => [$label, $icon]): ?>
-        <option value="<?= e($slug) ?>" <?= $section === $slug ? 'selected' : '' ?>>
-          <?= e($label) ?>
-        </option>
-      <?php endforeach; ?>
-    </select>
-    <?php if ($filterBizId > 0): ?>
-      <input type="hidden" name="business_id" value="<?= $filterBizId ?>">
-    <?php endif; ?>
-    <noscript><button type="submit" class="btn btn-dark btn-sm">Go</button></noscript>
-  </form>
+
+  <!-- Active Full-Width Module View -->
+  <section class="min-w-0">
+    <?php
+    $viewFile = __DIR__ . '/whatsapp/views/' . $section . '.php';
+    if (is_file($viewFile)) {
+        require $viewFile;
+    }
+    ?>
+  </section>
 </div>
 
-<section class="min-w-0">
-  <?php
-  $viewFile = __DIR__ . '/whatsapp/views/' . $section . '.php';
-  if (is_file($viewFile)) {
-      require $viewFile;
-  }
-  ?>
-</section>
+<script>
+  document.addEventListener('click', function (ev) {
+    const btn = ev.target.closest('[data-wa-copy]');
+    if (!btn) return;
+    const targetId = btn.getAttribute('data-wa-copy');
+    const el = targetId ? document.getElementById(targetId) : null;
+    if (!el) return;
+    const text = el.textContent || '';
+    const orig = btn.innerHTML;
+    navigator.clipboard?.writeText(text).then(function () {
+      btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied';
+      setTimeout(function () { btn.innerHTML = orig; }, 1600);
+    }).catch(function () {
+      btn.textContent = 'Select & Ctrl+C';
+      setTimeout(function () { btn.innerHTML = orig; }, 2000);
+    });
+  });
+</script>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

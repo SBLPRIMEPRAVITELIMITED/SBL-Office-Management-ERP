@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$contacts = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_contacts {$whereBiz} ORDER BY id DESC LIMIT 150", $params);
+$contacts = wa_ui_rows("SELECT * FROM wa_contacts {$whereBiz} ORDER BY id DESC LIMIT 150", $params);
 ?>
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add / Update Customer Contact &amp; Consent</h2>
@@ -12,6 +12,9 @@ $contacts = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa
     <div class="col-md-3">
       <label class="form-label text-secondary fw-semibold mb-1">Business *</label>
       <select name="business_id" class="form-select form-select-sm" required>
+        <?php if (empty($businesses)): ?>
+          <option value="">No businesses added yet</option>
+        <?php endif; ?>
         <?php foreach ($businesses as $b): ?>
           <option value="<?= (int)$b['id'] ?>" <?= $filterBizId === (int)$b['id'] ? 'selected' : '' ?>><?= e($b['business_name']) ?></option>
         <?php endforeach; ?>
@@ -46,11 +49,15 @@ $contacts = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3">Customer Contacts &amp; Opt-Out Registry</h2>
   <?php if (empty($contacts)): ?>
-    <p class="small text-secondary mb-0">No contacts saved yet. Contacts with <code>opted_out</code> status are automatically blocked from receiving outbound messages.</p>
+    <div class="sbl-wa-empty">
+      <span class="sbl-wa-empty-icon"><i class="bi bi-person-lines-fill"></i></span>
+      <div class="fw-bold text-dark small mb-1">No contacts saved yet</div>
+      <div class="text-secondary small mb-0">Contacts marked <code>opted_out</code> are automatically blocked from receiving outbound messages.</div>
+    </div>
   <?php else: ?>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
-        <thead class="table-light"><tr><th>Business</th><th>Name</th><th>Phone (E.164)</th><th>Tags</th><th>Consent</th><th class="text-end">Action</th></tr></thead>
+        <thead><tr><th>Business</th><th>Name</th><th>Phone (E.164)</th><th>Tags</th><th>Consent</th><th class="text-end">Action</th></tr></thead>
         <tbody>
           <?php foreach ($contacts as $ct): ?>
             <tr>

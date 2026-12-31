@@ -27,6 +27,12 @@ if (!sbl_verify_csrf($_POST['csrf_token'] ?? null)) {
     return;
 }
 
+if (defined('SBL_WA_UI_ONLY') && SBL_WA_UI_ONLY) {
+    $flashMsg = 'Frontend UI/UX mode — actions will activate once the database is reconnected.';
+    $flashType = 'info';
+    return;
+}
+
 if (!WhatsAppDatabase::connection()) {
     $flashMsg = 'Separate WhatsApp database is not connected yet. Configure WA_DB_HOST, WA_DB_PORT, WA_DB_DATABASE, WA_DB_USERNAME, WA_DB_PASSWORD in .env and run php "database/Whatsapp business APi/migrate.php".';
     $flashType = 'warning';
