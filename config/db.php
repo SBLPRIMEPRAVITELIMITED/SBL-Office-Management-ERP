@@ -1,8 +1,20 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/install_schema.php';
 
 /**
- * Singleton PDO MySQL connection with safe error handling.
+ * Returns the last safe (password-free) database connection error message.
+ */
+function sbl_db_error(?string $set = null): string {
+    static $error = '';
+    if ($set !== null) {
+        $error = $set;
+    }
+    return $error;
+}
+
+/**
+ * Singleton PDO MySQL connection with safe error handling & auto-schema setup.
  */
 function sbl_db(): ?PDO {
     static $pdo = null;
@@ -13,26 +25,45 @@ function sbl_db(): ?PDO {
     }
     $attempted = true;
 
-    $dsn = sprintf(
-        'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-        DB_HOST,
-        DB_PORT,
-        DB_NAME
-    );
-
-    try {
-        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
-            PDO::ATTR_TIMEOUT            => 4,
-        ]);
-    } catch (Throwable $e) {
-        error_log('[SBL PHP DB] Connection failed: ' . $e->getMessage());
-        $pdo = null;
+    $hosts = [DB_HOST];
+    if (DB_HOST !== '127.0.0.1' && DB_HOST !== 'localhost') {
+        $hosts[] = '127.0.0.1';
+        $hosts[] = 'localhost';
     }
 
-    return $pdo;
+    $lastErr = '';
+    foreach ($hosts as $host) {
+        $dsn = sprintf(
+            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+            $host,
+            DB_PORT,
+            DB_NAME
+        );
+        try {
+            $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+                PDO::ATTR_TIMEOUT            => 4,
+            ]);
+            sbl_db_error('');
+            sbl_ensure_schema($pdo);
+            return $pdo;
+        } catch (Throwable $e) {
+            $lastErr = $e->getMessage();
+            error_log("[SBL PHP DB] ({$host}) Connection failed: {$lastErr}");
+            $pdo = null;
+        }
+    }
+
+    // Store password-free diagnostic for CEO Dashboard
+    if (DB_PASS === '' && DB_USER === 'root' && DB_NAME === 'sbl_office_erp') {
+        sbl_db_error('Missing .env file on server (DB credentials not configured yet).');
+    } else {
+        sbl_db_error($lastErr);
+    }
+
+    return null;
 }
 
 /**

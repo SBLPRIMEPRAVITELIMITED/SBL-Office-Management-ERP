@@ -35,8 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $saved = false;
                 if ($pdo) {
                     try {
-                        $stmt = $pdo->prepare('INSERT INTO campaigns (name, channel, status, created_at) VALUES (:n, :c, :s, NOW())');
-                        $stmt->execute([':n' => $name, ':c' => $channel, ':s' => $status]);
+                        $stmt = $pdo->prepare('INSERT INTO campaigns (name, channel, budget, status, created_at) VALUES (:n, :c, :b, :s, NOW())');
+                        $stmt->execute([':n' => $name, ':c' => $channel, ':b' => (float)$budget, ':s' => $status]);
                         $saved = true;
                     } catch (Throwable $e) {
                         error_log('[SBL Marketing] ' . $e->getMessage());

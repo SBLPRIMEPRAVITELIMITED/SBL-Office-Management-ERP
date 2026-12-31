@@ -157,6 +157,9 @@ require __DIR__ . '/includes/header.php';
     <i class="bi bi-database-exclamation fs-5 flex-shrink-0"></i>
     <div>
       <strong>MySQL not connected yet.</strong> Showing safe zero-state counters. Update <code>.env</code> or <code>config/config.php</code> with your Hostinger MySQL credentials to display live ERP data.
+      <?php if (sbl_db_error() !== ''): ?>
+        <div class="text-danger mt-1"><strong>Reason:</strong> <?= e(sbl_db_error()) ?></div>
+      <?php endif; ?>
     </div>
   </div>
 <?php endif; ?>
