@@ -23,6 +23,7 @@ function sbl_ensure_schema(PDO $pdo): void
             sbl_ensure_payment_columns($pdo);
             sbl_ensure_amc_schema($pdo);
             sbl_ensure_accounting_columns($pdo);
+            sbl_ensure_manager_schema($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -94,6 +95,7 @@ function sbl_ensure_schema(PDO $pdo): void
     sbl_ensure_payment_columns($pdo);
     sbl_ensure_amc_schema($pdo);
     sbl_ensure_accounting_columns($pdo);
+    sbl_ensure_manager_schema($pdo);
 }
 
 /**
@@ -360,5 +362,36 @@ function sbl_ensure_accounting_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Accounting Columns] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Creates `manager_tasks` table idempotently for Manager action items & follow-ups.
+ */
+function sbl_ensure_manager_schema(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `manager_tasks` (
+                `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                `title` VARCHAR(200) NOT NULL,
+                `department` VARCHAR(60) NOT NULL DEFAULT 'general',
+                `priority` VARCHAR(20) NOT NULL DEFAULT 'medium',
+                `due_date` DATE DEFAULT NULL,
+                `status` VARCHAR(25) NOT NULL DEFAULT 'pending',
+                `notes` TEXT DEFAULT NULL,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_mgr_tasks_status` (`status`),
+                INDEX `idx_mgr_tasks_dept` (`department`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        error_log('[SBL Manager Schema] ' . $e->getMessage());
     }
 }
