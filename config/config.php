@@ -59,9 +59,13 @@ define('DB_NAME', sbl_env('DB_DATABASE', sbl_env('DB_NAME', 'sbl_office_erp')));
 define('DB_USER', sbl_env('DB_USERNAME', sbl_env('DB_USER', 'root')));
 define('DB_PASS', sbl_env('DB_PASSWORD', sbl_env('DB_PASS', '')));
 
-// Fallback CEO credentials when DB is not yet imported (change immediately in production)
+// Fallback company credentials when DB is not yet imported (change immediately in production)
 define('DEFAULT_CEO_USER', sbl_env('CEO_USERNAME', 'zippyenterprises26@gmail.com'));
 define('DEFAULT_CEO_EMAIL', sbl_env('CEO_EMAIL', 'zippyenterprises26@gmail.com'));
 define('DEFAULT_CEO_PASS', sbl_env('CEO_PASSWORD', 'M.zippy@909'));
+
+// Dedicated CEO & Founder Dashboard portal lock credentials
+define('CEO_DASHBOARD_USER', sbl_env('CEO_DASHBOARD_USER', 'M.sblprime@909'));
+define('CEO_DASHBOARD_PASS', sbl_env('CEO_DASHBOARD_PASS', 'M.zippy@909'));
 
 date_default_timezone_set('Asia/Kolkata');
