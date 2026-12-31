@@ -1,0 +1,141 @@
+-- SBL Office Management ERP — MySQL 8.x Schema
+-- Import directly in Hostinger hPanel -> phpMyAdmin
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+CREATE TABLE IF NOT EXISTS `roles` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(100) NOT NULL,
+  `slug` VARCHAR(60) NOT NULL UNIQUE,
+  `dashboard_route` VARCHAR(120) DEFAULT '/index.php',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(120) NOT NULL,
+  `email` VARCHAR(160) NOT NULL UNIQUE,
+  `phone` VARCHAR(30) DEFAULT NULL,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `user_roles` (
+  `user_id` INT UNSIGNED NOT NULL,
+  `role_id` INT UNSIGNED NOT NULL,
+  PRIMARY KEY (`user_id`, `role_id`),
+  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`role_id`) REFERENCES `roles`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `campaigns` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(180) NOT NULL,
+  `channel` VARCHAR(80) NOT NULL DEFAULT 'Facebook Ads',
+  `budget` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `status` VARCHAR(40) NOT NULL DEFAULT 'active',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `leads` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(160) NOT NULL,
+  `phone` VARCHAR(30) NOT NULL,
+  `email` VARCHAR(160) DEFAULT NULL,
+  `source` VARCHAR(80) NOT NULL DEFAULT 'manual',
+  `status` VARCHAR(40) NOT NULL DEFAULT 'new',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_leads_phone` (`phone`),
+  INDEX `idx_leads_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `calling_tasks` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `lead_id` INT UNSIGNED NOT NULL,
+  `due_at` DATETIME NOT NULL,
+  `status` VARCHAR(40) NOT NULL DEFAULT 'pending',
+  `escalated_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_calling_status_due` (`status`, `due_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `projects` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `title` VARCHAR(180) NOT NULL,
+  `track` VARCHAR(60) NOT NULL DEFAULT 'web',
+  `status` VARCHAR(40) NOT NULL DEFAULT 'in_progress',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `existing_clients` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `client_name` VARCHAR(160) NOT NULL,
+  `service_type` VARCHAR(80) DEFAULT NULL,
+  `amc_end_date` DATE DEFAULT NULL,
+  `status` VARCHAR(40) NOT NULL DEFAULT 'active',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `startup_products` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(160) NOT NULL,
+  `status` VARCHAR(40) NOT NULL DEFAULT 'idea',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `startup_product_customers` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `product_id` INT UNSIGNED DEFAULT NULL,
+  `customer_name` VARCHAR(160) NOT NULL,
+  `status` VARCHAR(40) NOT NULL DEFAULT 'active',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `payments` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `method` VARCHAR(40) NOT NULL DEFAULT 'upi',
+  `status` VARCHAR(40) NOT NULL DEFAULT 'pending',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `accounting_entries` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `description` VARCHAR(220) NOT NULL,
+  `type` VARCHAR(30) NOT NULL DEFAULT 'expense',
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `api_integrations` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `provider` VARCHAR(60) NOT NULL,
+  `display_name` VARCHAR(180) NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `token_expires_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `audit_logs` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED DEFAULT NULL,
+  `action` VARCHAR(120) NOT NULL,
+  `entity_type` VARCHAR(80) DEFAULT NULL,
+  `entity_id` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Default Department Roles
+INSERT IGNORE INTO `roles` (`name`, `slug`, `dashboard_route`) VALUES
+('CEO / Founder', 'ceo', '/dashboard.php'),
+('Digital Marketing', 'digital_marketing', '/marketing_portal.php'),
+('Leads Telecaller', 'telecaller', '/telecaller_portal.php'),
+('Sales Team', 'sales', '/sales_portal.php'),
+('IT Developers', 'developer', '/developer_portal.php'),
+('Existing Clients & AMC', 'amc', '/amc_portal.php'),
+('Accountant', 'accountant', '/accountant_portal.php'),
+('Job Recruiter', 'recruiter', '/recruiter_portal.php');
+
+SET FOREIGN_KEY_CHECKS = 1;
