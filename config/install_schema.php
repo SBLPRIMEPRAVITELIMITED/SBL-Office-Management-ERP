@@ -17,6 +17,7 @@ function sbl_ensure_schema(PDO $pdo): void
     try {
         $exists = $pdo->query("SHOW TABLES LIKE 'roles'")->fetchColumn();
         if ($exists) {
+            sbl_ensure_campaign_columns($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -80,5 +81,58 @@ function sbl_ensure_schema(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Schema Seed User] ' . $e->getMessage());
+    }
+
+    sbl_ensure_campaign_columns($pdo);
+}
+
+/**
+ * Safely adds newer Meta/Google campaign brief & GST billing columns
+ * to an existing `campaigns` table without losing any records.
+ */
+function sbl_ensure_campaign_columns(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    $columns = [
+        'client_name'        => 'VARCHAR(160) DEFAULT NULL',
+        'client_phone'       => 'VARCHAR(30) DEFAULT NULL',
+        'client_email'       => 'VARCHAR(160) DEFAULT NULL',
+        'client_gstin'       => 'VARCHAR(25) DEFAULT NULL',
+        'objective'          => "VARCHAR(80) DEFAULT 'Leads / Instant Form'",
+        'target_locations'   => 'VARCHAR(255) DEFAULT NULL',
+        'target_age'         => "VARCHAR(40) DEFAULT '18-65+'",
+        'target_gender'      => "VARCHAR(20) DEFAULT 'All'",
+        'interests_keywords' => 'TEXT DEFAULT NULL',
+        'ad_headline'        => 'VARCHAR(200) DEFAULT NULL',
+        'ad_primary_text'    => 'TEXT DEFAULT NULL',
+        'cta'                => "VARCHAR(60) DEFAULT 'Send WhatsApp Message'",
+        'destination_url'    => 'VARCHAR(500) DEFAULT NULL',
+        'creative_url'       => 'VARCHAR(500) DEFAULT NULL',
+        'start_date'         => 'DATE DEFAULT NULL',
+        'end_date'           => 'DATE DEFAULT NULL',
+        'agency_fee'         => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'gst_amount'         => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'total_with_gst'     => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'payment_status'     => "VARCHAR(30) NOT NULL DEFAULT 'pending'",
+    ];
+
+    try {
+        $existingRows = $pdo->query('SHOW COLUMNS FROM `campaigns`')->fetchAll(PDO::FETCH_COLUMN);
+        if (!is_array($existingRows)) {
+            return;
+        }
+        $existing = array_flip($existingRows);
+        foreach ($columns as $col => $def) {
+            if (!isset($existing[$col])) {
+                $pdo->exec("ALTER TABLE `campaigns` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL Campaign Columns] ' . $e->getMessage());
     }
 }
