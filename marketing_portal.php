@@ -374,11 +374,11 @@ require __DIR__ . '/includes/header.php';
     <!-- Section 4: Ad Creative & CTA -->
     <div class="small fw-bold text-uppercase text-primary mb-2">4. Ad Creative, Copy &amp; Destination</div>
     <div class="row g-2 mb-3 pb-3 border-bottom">
-      <div class="col-md-6">
+      <div class="col-md-8">
         <label class="form-label small fw-semibold text-secondary mb-1">Ad Headline *</label>
         <input type="text" name="ad_headline" class="form-control form-control-sm" placeholder="e.g. Best Offer — Get Instant Free Quote Today!" required>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold text-secondary mb-1">Call To Action (CTA)</label>
         <select name="cta" class="form-select form-select-sm">
           <option>Send WhatsApp Message</option>
@@ -388,10 +388,6 @@ require __DIR__ . '/includes/header.php';
           <option>Sign Up</option>
           <option>Apply Now</option>
         </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-semibold text-secondary mb-1">Creative / Poster / Video URL</label>
-        <input type="url" name="creative_url" class="form-control form-control-sm" placeholder="https://drive.google.com/...">
       </div>
       <div class="col-md-6">
         <label class="form-label small fw-semibold text-secondary mb-1">Primary Ad Text / Description</label>
@@ -652,7 +648,6 @@ require __DIR__ . '/includes/header.php';
       ['Primary Ad Text', d.ad_primary_text],
       ['CTA', d.cta],
       ['Destination URL', d.destination_url],
-      ['Creative / Media URL', d.creative_url],
       ['Ad Spend Budget', '₹' + d.budget],
       ['Agency Fee', '₹' + d.agency_fee],
       ['GST (18%)', '₹' + d.gst_amount],
