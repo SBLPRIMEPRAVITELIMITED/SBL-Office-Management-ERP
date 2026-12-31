@@ -20,7 +20,7 @@ require __DIR__ . '/includes/header.php';
       ['title' => 'Digital Marketing & Ad Leads', 'desc' => 'Campaigns, FB/IG/Google Ads & lead capture', 'icon' => 'bi-megaphone-fill', 'url' => 'marketing_portal.php', 'color' => '#d97706'],
       ['title' => 'Lead Management', 'desc' => 'SBL product leads, calls, quotations & send to team', 'icon' => 'bi-telephone-outbound-fill', 'url' => 'telecaller_portal.php', 'color' => '#2563eb'],
       ['title' => 'Sales Employees Portal', 'desc' => 'Pipeline, quotations, approvals & confirmations', 'icon' => 'bi-cart-check-fill', 'url' => 'sales_portal.php', 'color' => '#c8102e'],
-      ['title' => 'IT Developers Portal', 'desc' => 'Web, Mobile App & AI Agent project delivery', 'icon' => 'bi-code-square', 'url' => 'developer_portal.php', 'color' => '#1e293b'],
+      ['title' => 'Departments Management Portal', 'desc' => 'Website, App, Software, AI Agent & Marketing work', 'icon' => 'bi-diagram-3-fill', 'url' => 'developer_portal.php', 'color' => '#1e293b'],
       ['title' => 'Existing Clients & AMC', 'desc' => 'Active AMC contracts, renewals & support tickets', 'icon' => 'bi-shield-check', 'url' => 'amc_portal.php', 'color' => '#16a34a'],
       ['title' => 'Accountant Portal', 'desc' => 'Payments, salaries, expenses, profit & dues', 'icon' => 'bi-calculator-fill', 'url' => 'accountant_portal.php', 'color' => '#0d9488'],
       ['title' => 'Job Recruiter Portal', 'desc' => 'Hiring, job postings, screening & onboarding', 'icon' => 'bi-person-check-fill', 'url' => 'recruiter_portal.php', 'color' => '#0f172a'],

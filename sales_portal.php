@@ -144,7 +144,7 @@ require __DIR__ . '/includes/header.php';
   </div>
   <div class="d-flex gap-2">
     <a href="telecaller_portal.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-telephone me-1"></i> Leads Mgmt</a>
-    <a href="developer_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-code-square me-1"></i> Developer Portals</a>
+    <a href="developer_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-diagram-3-fill me-1"></i> Departments Portal</a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
   </div>
 </div>

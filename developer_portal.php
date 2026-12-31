@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 sbl_require_ceo();
 
-$pageTitle = 'IT Developers Portal — ' . APP_NAME;
+$pageTitle = 'Departments Management Portal — ' . APP_NAME;
 $activePage = 'developer';
 $flashMsg = '';
 $flashType = 'success';
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ->execute([':st' => $newStatus, ':id' => $projId]);
                         $updated = true;
                     } catch (Throwable $e) {
-                        error_log('[SBL Dev Stage] ' . $e->getMessage());
+                        error_log('[SBL Dept Stage] ' . $e->getMessage());
                     }
                 }
                 if (!$updated) {
@@ -52,11 +52,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     unset($p);
                 }
-                $flashMsg = "Project #{$projId} updated to '{$statusMap[$newStatus][0]}'.";
+                $flashMsg = "Project #{$projId} status updated to '{$statusMap[$newStatus][0]}'.";
             }
         } elseif ($action === 'move_amc') {
             $clientName  = trim((string)($_POST['client_name'] ?? ''));
-            $serviceType = trim((string)($_POST['service_type'] ?? 'Website'));
+            $serviceType = trim((string)($_POST['service_type'] ?? 'Website Development'));
             $amcEnd      = date('Y-m-d', strtotime('+1 year'));
             if ($clientName !== '' && $pdo) {
                 try {
@@ -78,16 +78,21 @@ if (empty($allProjects)) {
     $allProjects = $_SESSION['sbl_projects'];
 }
 
-// Count per track
-$trackCounts = [];
+// Per-department stats
+$deptStats = [];
 foreach ($tracks as $key => $meta) {
-    $trackCounts[$key] = 0;
+    $deptStats[$key] = ['total' => 0, 'ready' => 0, 'active' => 0, 'completed' => 0];
 }
 foreach ($allProjects as $pr) {
     $k = (string)($pr['track'] ?? 'web');
-    if (isset($trackCounts[$k])) {
-        $trackCounts[$k]++;
+    if (!isset($deptStats[$k])) {
+        $k = 'web';
     }
+    $st = (string)($pr['status'] ?? 'ready_to_start');
+    $deptStats[$k]['total']++;
+    if ($st === 'ready_to_start') $deptStats[$k]['ready']++;
+    elseif ($st === 'completed') $deptStats[$k]['completed']++;
+    else $deptStats[$k]['active']++;
 }
 
 $activeTrack = trim((string)($_GET['track'] ?? 'all'));
@@ -107,14 +112,19 @@ require __DIR__ . '/includes/header.php';
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
   <div>
     <h1 class="h4 fw-bold mb-1">
-      <i class="bi <?= $activeMeta ? e($activeMeta['icon']) . ' text-' . e($activeMeta['color']) : 'bi-code-square text-dark' ?> me-2"></i>
-      <?= $activeMeta ? e($activeMeta['label']) . ' Portal' : 'IT Developers Portal (All Tracks)' ?>
+      <i class="bi <?= $activeMeta ? e($activeMeta['icon']) . ' text-' . e($activeMeta['color']) : 'bi-diagram-3-fill text-dark' ?> me-2"></i>
+      <?= $activeMeta ? e($activeMeta['label']) : 'Departments Management Portal' ?>
     </h1>
     <p class="small text-secondary mb-0">
-      Step 4: Confirmed projects routed from Sales Management appear inside each developer's dedicated track portal.
+      <?= $activeMeta
+        ? 'View confirmed client projects assigned from Sales Management, contact clients & update development progress.'
+        : 'Projects sent from Sales Management automatically land inside the selected department below for execution.' ?>
     </p>
   </div>
   <div class="d-flex gap-2">
+    <?php if ($activeMeta): ?>
+      <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> All Departments</a>
+    <?php endif; ?>
     <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
     <a href="amc_portal.php" class="btn btn-outline-warning btn-sm"><i class="bi bi-shield-check me-1"></i> AMC Portal</a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
@@ -125,44 +135,59 @@ require __DIR__ . '/includes/header.php';
   <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3"><?= e($flashMsg) ?></div>
 <?php endif; ?>
 
-<!-- Track-Wise Developer Selector Cards -->
-<div class="row g-2 mb-4">
-  <div class="col-6 col-md-4 col-xl-2">
-    <a href="developer_portal.php?track=all" class="text-decoration-none">
-      <div class="sbl-kpi-card py-2 px-3 <?= $activeTrack === 'all' ? 'border-dark border-2 bg-dark text-white' : '' ?>">
-        <div class="small <?= $activeTrack === 'all' ? 'text-white-50' : 'text-secondary' ?>">All Tracks</div>
-        <div class="h5 fw-bold mb-0"><?= count($allProjects) ?></div>
-      </div>
-    </a>
-  </div>
+<!-- Department Selector Cards -->
+<div class="row g-3 mb-4">
   <?php foreach ($tracks as $key => $meta):
     $isSelected = $activeTrack === $key;
+    $stCount = $deptStats[$key];
   ?>
-    <div class="col-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-lg-4 col-xl">
       <a href="developer_portal.php?track=<?= e($key) ?>" class="text-decoration-none">
-        <div class="sbl-kpi-card py-2 px-3 <?= $isSelected ? 'border-' . e($meta['color']) . ' border-2' : '' ?>">
-          <div class="small text-<?= e($meta['color']) ?> fw-semibold text-truncate">
-            <i class="bi <?= e($meta['icon']) ?> me-1"></i><?= e($meta['short']) ?> Dev
+        <div class="bg-white border rounded-3 p-3 h-100 <?= $isSelected ? 'border-' . e($meta['color']) . ' border-2 shadow-sm' : '' ?>" style="transition:transform .12s ease,box-shadow .12s ease;" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 20px rgba(15,23,42,.08)';" onmouseout="this.style.transform='none';this.style.boxShadow='';">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <div class="sbl-icon-box bg-<?= e($meta['color']) ?>-subtle text-<?= e($meta['color']) ?>" style="width:36px;height:36px;font-size:1rem;">
+              <i class="bi <?= e($meta['icon']) ?>"></i>
+            </div>
+            <div class="fw-bold text-dark small lh-sm"><?= e($meta['label']) ?></div>
           </div>
-          <div class="h5 fw-bold text-dark mb-0"><?= $trackCounts[$key] ?></div>
+          <div class="row g-1 text-center">
+            <div class="col-4">
+              <div class="bg-warning-subtle rounded-2 py-1">
+                <div class="fw-bold text-dark small"><?= $stCount['ready'] ?></div>
+                <div class="text-secondary" style="font-size:0.62rem;">New</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="bg-primary-subtle rounded-2 py-1">
+                <div class="fw-bold text-primary small"><?= $stCount['active'] ?></div>
+                <div class="text-secondary" style="font-size:0.62rem;">Working</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="bg-success-subtle rounded-2 py-1">
+                <div class="fw-bold text-success small"><?= $stCount['completed'] ?></div>
+                <div class="text-secondary" style="font-size:0.62rem;">Done</div>
+              </div>
+            </div>
+          </div>
         </div>
       </a>
     </div>
   <?php endforeach; ?>
 </div>
 
-<!-- Projects Table -->
+<!-- Projects Work Queue -->
 <div class="sbl-panel">
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="h6 fw-bold mb-0">
-      <?= $activeMeta ? e($activeMeta['label']) . ' — Assigned Projects' : 'All Assigned Developer Projects' ?>
+      <?= $activeMeta ? e($activeMeta['label']) . ' — Assigned Projects Queue' : 'All Departments — Active Projects Queue' ?>
     </h2>
     <span class="badge bg-light text-dark border"><?= count($projects) ?> projects</span>
   </div>
   <?php if (empty($projects)): ?>
     <div class="text-center py-4 text-secondary small">
       <i class="bi bi-folder2-open fs-3 d-block mb-1 opacity-50"></i>
-      No projects assigned to this developer track yet. Route a confirmed sale from <a href="sales_portal.php">Sales Management</a>.
+      No projects assigned to <?= $activeMeta ? '<strong>' . e($activeMeta['label']) . '</strong>' : 'any department' ?> yet. Send a confirmed client from <a href="sales_portal.php">Sales Management</a>.
     </div>
   <?php else: ?>
     <div class="table-responsive">
@@ -171,10 +196,10 @@ require __DIR__ . '/includes/header.php';
           <tr>
             <th>#</th>
             <th>Project &amp; Client</th>
-            <th>Developer Track</th>
+            <th>Department</th>
             <th>Requirements</th>
             <th>Stage</th>
-            <th class="text-end">Update Stage</th>
+            <th class="text-end">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -183,6 +208,16 @@ require __DIR__ . '/includes/header.php';
             $tMeta = sbl_track_meta($pr['track'] ?? 'web');
             $st = (string)($pr['status'] ?? 'ready_to_start');
             [$stLabel, $stCls] = $statusMap[$st] ?? [ucwords(str_replace('_', ' ', $st)), 'bg-secondary-subtle text-secondary'];
+            $phoneDigits = preg_replace('/[^0-9+]/', '', (string)($pr['client_phone'] ?? ''));
+            $waDigits = preg_replace('/[^0-9]/', '', (string)($pr['client_phone'] ?? ''));
+            if (strlen($waDigits) === 10) $waDigits = '91' . $waDigits;
+            $reqPayload = json_encode([
+                'title'        => $pr['title'] ?? '',
+                'client_name'  => $pr['client_name'] ?? '—',
+                'client_phone' => $pr['client_phone'] ?? '—',
+                'department'   => $tMeta['label'],
+                'requirements' => $pr['requirements'] ?? 'No extra notes provided.',
+            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
           ?>
             <tr>
               <td class="text-secondary"><?= $pid ?></td>
@@ -198,10 +233,19 @@ require __DIR__ . '/includes/header.php';
                   <i class="bi <?= e($tMeta['icon']) ?> me-1"></i><?= e($tMeta['label']) ?>
                 </span>
               </td>
-              <td style="max-width:220px;" class="text-secondary text-truncate"><?= e($pr['requirements'] ?? '—') ?></td>
+              <td style="max-width:210px;" class="text-secondary text-truncate"><?= e($pr['requirements'] ?? '—') ?></td>
               <td><span class="badge <?= $stCls ?>"><?= e($stLabel) ?></span></td>
               <td class="text-end text-nowrap">
-                <form method="post" action="developer_portal.php?track=<?= e($activeTrack) ?>" class="d-inline-flex gap-1 align-items-center">
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-req="<?= e($reqPayload) ?>" onclick="showReq(this)" title="View Requirements">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <?php if ($phoneDigits !== ''): ?>
+                  <a href="tel:<?= e($phoneDigits) ?>" class="btn btn-outline-primary btn-sm py-0 px-2" title="Call Client"><i class="bi bi-telephone-fill"></i></a>
+                <?php endif; ?>
+                <?php if ($waDigits !== ''): ?>
+                  <a href="https://wa.me/<?= e($waDigits) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm py-0 px-2" title="WhatsApp Client"><i class="bi bi-whatsapp"></i></a>
+                <?php endif; ?>
+                <form method="post" action="developer_portal.php?track=<?= e($activeTrack) ?>" class="d-inline-flex align-items-center">
                   <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                   <input type="hidden" name="action" value="update_stage">
                   <input type="hidden" name="project_id" value="<?= $pid ?>">
@@ -230,5 +274,36 @@ require __DIR__ . '/includes/header.php';
     </div>
   <?php endif; ?>
 </div>
+
+<!-- View Requirements Modal -->
+<div class="modal fade" id="reqModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="rTitle">Project Requirements</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body small" id="rBody"></div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function escHtml(v) {
+    return String(v ?? '—').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  window.showReq = function (btn) {
+    const d = JSON.parse(btn.getAttribute('data-req') || '{}');
+    document.getElementById('rTitle').textContent = d.title || 'Project Requirements';
+    document.getElementById('rBody').innerHTML =
+      '<div class="mb-2"><strong>Department:</strong> ' + escHtml(d.department) + '</div>' +
+      '<div class="mb-2"><strong>Client:</strong> ' + escHtml(d.client_name) + ' · ' + escHtml(d.client_phone) + '</div>' +
+      '<div class="p-2 bg-light border rounded-2" style="white-space:pre-wrap;">' + escHtml(d.requirements) + '</div>';
+    new bootstrap.Modal(document.getElementById('reqModal')).show();
+  };
+</script>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
