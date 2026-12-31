@@ -21,6 +21,7 @@ function sbl_ensure_schema(PDO $pdo): void
             sbl_ensure_lead_columns($pdo);
             sbl_ensure_project_columns($pdo);
             sbl_ensure_payment_columns($pdo);
+            sbl_ensure_amc_schema($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -90,6 +91,7 @@ function sbl_ensure_schema(PDO $pdo): void
     sbl_ensure_lead_columns($pdo);
     sbl_ensure_project_columns($pdo);
     sbl_ensure_payment_columns($pdo);
+    sbl_ensure_amc_schema($pdo);
 }
 
 /**
@@ -262,5 +264,59 @@ function sbl_ensure_payment_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         error_log('[SBL Payment Columns] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Safely adds department-scoped AMC columns to `existing_clients`
+ * and creates `amc_tickets` if missing (idempotent, zero data loss).
+ */
+function sbl_ensure_amc_schema(PDO $pdo): void
+{
+    static $migrated = false;
+    if ($migrated) {
+        return;
+    }
+    $migrated = true;
+
+    $columns = [
+        'track'   => "VARCHAR(40) DEFAULT 'web'",
+        'phone'   => 'VARCHAR(30) DEFAULT NULL',
+        'amc_fee' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        'notes'   => 'TEXT DEFAULT NULL',
+    ];
+
+    try {
+        $existingRows = $pdo->query('SHOW COLUMNS FROM `existing_clients`')->fetchAll(PDO::FETCH_COLUMN);
+        if (is_array($existingRows)) {
+            $existing = array_flip($existingRows);
+            foreach ($columns as $col => $def) {
+                if (!isset($existing[$col])) {
+                    $pdo->exec("ALTER TABLE `existing_clients` ADD COLUMN `{$col}` {$def}");
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL AMC Columns] ' . $e->getMessage());
+    }
+
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `amc_tickets` (
+                `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                `client_id` INT UNSIGNED DEFAULT NULL,
+                `client_name` VARCHAR(160) NOT NULL,
+                `track` VARCHAR(40) NOT NULL DEFAULT 'web',
+                `subject` VARCHAR(200) NOT NULL,
+                `priority` VARCHAR(20) NOT NULL DEFAULT 'medium',
+                `status` VARCHAR(30) NOT NULL DEFAULT 'open',
+                `notes` TEXT DEFAULT NULL,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_amc_tickets_track` (`track`),
+                INDEX `idx_amc_tickets_status` (`status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        error_log('[SBL AMC Tickets Table] ' . $e->getMessage());
     }
 }
