@@ -137,6 +137,9 @@ require __DIR__ . '/includes/header.php';
     </p>
   </div>
   <div class="d-flex gap-2">
+    <a href="create_account.php" class="btn btn-dark btn-sm">
+      <i class="bi bi-person-plus-fill me-1"></i> Create Account
+    </a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm">
       <i class="bi bi-grid-fill me-1"></i> Office Home
     </a>

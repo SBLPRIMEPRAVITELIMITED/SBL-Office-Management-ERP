@@ -2,6 +2,12 @@
 require_once __DIR__ . '/includes/auth.php';
 sbl_require_ceo();
 
+// Restrict Create Account to unlocked CEO / Manager portal only
+if (empty($_SESSION['sbl_ceo_portal_unlocked'])) {
+    header('Location: dashboard.php');
+    exit;
+}
+
 $error = '';
 $preview = null;
 
