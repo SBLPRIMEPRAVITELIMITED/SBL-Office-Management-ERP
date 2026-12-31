@@ -11,6 +11,7 @@ $dbConnected = sbl_db() !== null;
 // Initialize session fallback lists when MySQL is not connected yet
 $_SESSION['sbl_mkt_campaigns'] = $_SESSION['sbl_mkt_campaigns'] ?? [];
 $_SESSION['sbl_mkt_meta_accounts'] = $_SESSION['sbl_mkt_meta_accounts'] ?? [];
+$_SESSION['sbl_mkt_google_accounts'] = $_SESSION['sbl_mkt_google_accounts'] ?? [];
 $_SESSION['sbl_mkt_leads'] = $_SESSION['sbl_mkt_leads'] ?? [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -87,6 +88,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $flashMsg = "Meta Account Manager '{$displayName}' ({$adAccountId}) connected.";
             }
+        } elseif ($action === 'save_google') {
+            $displayName = trim((string)($_POST['google_display_name'] ?? 'Google Ads App'));
+            $customerId = trim((string)($_POST['google_customer_id'] ?? ''));
+            $developerToken = trim((string)($_POST['google_dev_token'] ?? ''));
+
+            if ($customerId === '') {
+                $flashMsg = 'Google Ads Customer ID is required.';
+                $flashType = 'danger';
+            } else {
+                $saved = false;
+                if ($pdo) {
+                    try {
+                        $stmt = $pdo->prepare(
+                            'INSERT INTO api_integrations (provider, display_name, is_active, created_at)
+                             VALUES (:p, :d, 1, NOW())'
+                        );
+                        $stmt->execute([':p' => 'google_ads', ':d' => $displayName . ' (' . $customerId . ')']);
+                        $saved = true;
+                    } catch (Throwable $e) {
+                        error_log('[SBL Google Ads] ' . $e->getMessage());
+                    }
+                }
+                if (!$saved) {
+                    array_unshift($_SESSION['sbl_mkt_google_accounts'], [
+                        'display_name' => $displayName,
+                        'customer_id' => $customerId,
+                        'token_preview' => $developerToken !== '' ? substr($developerToken, 0, 6) . '••••' : 'Not set',
+                        'status' => 'Connected',
+                        'created_at' => date('Y-m-d H:i'),
+                    ]);
+                }
+                $flashMsg = "Google Ads App '{$displayName}' ({$customerId}) connected.";
+            }
         } elseif ($action === 'add_lead') {
             $leadName = trim((string)($_POST['lead_name'] ?? ''));
             $leadPhone = trim((string)($_POST['lead_phone'] ?? ''));
@@ -134,6 +168,11 @@ if (empty($metaAccounts)) {
     $metaAccounts = $_SESSION['sbl_mkt_meta_accounts'];
 }
 
+$googleAccounts = sbl_query_all("SELECT id, provider, display_name, is_active, created_at FROM api_integrations WHERE provider LIKE '%google%' ORDER BY id DESC LIMIT 20");
+if (empty($googleAccounts)) {
+    $googleAccounts = $_SESSION['sbl_mkt_google_accounts'];
+}
+
 $leads = sbl_query_all('SELECT id, name, phone, source, status, created_at FROM leads ORDER BY id DESC LIMIT 30');
 if (empty($leads)) {
     $leads = $_SESSION['sbl_mkt_leads'];
@@ -149,7 +188,8 @@ require __DIR__ . '/includes/header.php';
     <p class="small text-secondary mb-0">Manage FB/IG/Google Ads campaigns, connect Meta Account Manager &amp; capture ad leads.</p>
   </div>
   <div class="d-flex gap-2">
-    <a href="#meta-manager" class="btn btn-primary btn-sm"><i class="bi bi-meta me-1"></i> Meta Account Manager</a>
+    <a href="#meta-manager" class="btn btn-primary btn-sm"><i class="bi bi-meta me-1"></i> Meta Ads App</a>
+    <a href="#google-ads" class="btn btn-danger btn-sm"><i class="bi bi-google me-1"></i> Google Ads App</a>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
   </div>
 </div>
@@ -179,8 +219,65 @@ require __DIR__ . '/includes/header.php';
   </div>
   <div class="col-6 col-md-3">
     <div class="sbl-kpi-card">
-      <div class="small text-secondary">Channels</div>
-      <div class="h6 fw-bold mb-0 mt-1">FB · IG · Google · WA</div>
+      <div class="small text-secondary">Google Ads Apps</div>
+      <div class="h4 fw-bold text-danger mb-0"><?= count($googleAccounts) ?></div>
+    </div>
+  </div>
+</div>
+
+<!-- Google Ads App Integration -->
+<div class="row g-3 mb-4" id="google-ads">
+  <div class="col-lg-6">
+    <div class="sbl-panel border-danger">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-google text-danger me-2"></i>Google Ads App Integration</h2>
+        <span class="badge bg-danger-subtle text-danger">Search &amp; Display</span>
+      </div>
+      <form method="post" action="marketing_portal.php" class="row g-2">
+        <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+        <input type="hidden" name="action" value="save_google">
+        <div class="col-6">
+          <label class="form-label small fw-semibold text-secondary mb-1">App / Client Label</label>
+          <input type="text" name="google_display_name" class="form-control form-control-sm" placeholder="SBL Google Ads App" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold text-secondary mb-1">Customer ID</label>
+          <input type="text" name="google_customer_id" class="form-control form-control-sm" placeholder="123-456-7890" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-semibold text-secondary mb-1">Developer Token</label>
+          <input type="password" name="google_dev_token" class="form-control form-control-sm" placeholder="Optional Google Ads Developer Token">
+        </div>
+        <div class="col-12 pt-1">
+          <button type="submit" class="btn btn-danger btn-sm fw-semibold w-100">
+            <i class="bi bi-link-45deg me-1"></i> Connect Google Ads App
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="sbl-panel">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-check2-circle text-danger me-2"></i>Connected Google Ads Apps</h2>
+      <?php if (empty($googleAccounts)): ?>
+        <p class="text-secondary small mb-0">No Google Ads App connected yet. Use the form on the left to connect one.</p>
+      <?php else: ?>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover small mb-0">
+            <thead class="table-light"><tr><th>App / Client</th><th>Customer ID</th><th>Status</th></tr></thead>
+            <tbody>
+              <?php foreach ($googleAccounts as $g): ?>
+                <tr>
+                  <td class="fw-semibold"><?= e($g['display_name'] ?? 'Google Ads App') ?></td>
+                  <td><code><?= e($g['customer_id'] ?? $g['provider'] ?? 'google_ads') ?></code></td>
+                  <td><span class="badge bg-danger-subtle text-danger">Connected</span></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
     </div>
   </div>
 </div>
