@@ -17,7 +17,7 @@ $dbConnected = sbl_db() !== null;
 <body>
   <nav class="navbar navbar-expand-lg navbar-dark sbl-navbar sticky-top">
     <div class="container-fluid px-3 px-lg-4">
-      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="dashboard.php">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="index.php">
         <span class="bg-primary text-white rounded-3 d-inline-flex align-items-center justify-content-center" style="width:32px;height:32px;">
           <i class="bi bi-building-gear"></i>
         </span>
@@ -33,11 +33,6 @@ $dbConnected = sbl_db() !== null;
           <li class="nav-item">
             <a class="nav-link <?= $activePage === 'dashboard' ? 'active fw-semibold' : '' ?>" href="dashboard.php">
               <i class="bi bi-lock-fill me-1"></i> CEO Dashboard
-            </a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link <?= $activePage === 'home' ? 'active fw-semibold' : '' ?>" href="index.php">
-              <i class="bi bi-grid-fill me-1"></i> Office Home
             </a>
           </li>
         </ul>

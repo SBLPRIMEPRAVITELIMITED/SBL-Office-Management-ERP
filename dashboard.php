@@ -140,9 +140,6 @@ require __DIR__ . '/includes/header.php';
     <a href="create_account.php" class="btn btn-dark btn-sm">
       <i class="bi bi-person-plus-fill me-1"></i> Create Account
     </a>
-    <a href="index.php" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-grid-fill me-1"></i> Office Home
-    </a>
     <a href="dashboard.php" class="btn btn-primary btn-sm">
       <i class="bi bi-arrow-clockwise me-1"></i> Refresh
     </a>
@@ -151,18 +148,6 @@ require __DIR__ . '/includes/header.php';
     </a>
   </div>
 </div>
-
-<?php if (!$dbConnected): ?>
-  <div class="alert alert-warning d-flex align-items-center gap-2 small mb-4">
-    <i class="bi bi-database-exclamation fs-5 flex-shrink-0"></i>
-    <div>
-      <strong>MySQL not connected yet.</strong> Showing safe zero-state counters. Update <code>.env</code> or <code>config/config.php</code> with your Hostinger MySQL credentials to display live ERP data.
-      <?php if (sbl_db_error() !== ''): ?>
-        <div class="text-danger mt-1"><strong>Reason:</strong> <?= e(sbl_db_error()) ?></div>
-      <?php endif; ?>
-    </div>
-  </div>
-<?php endif; ?>
 
 <!-- 1. Revenue & Finance Overview -->
 <div class="mb-4">
@@ -354,8 +339,8 @@ require __DIR__ . '/includes/header.php';
         </li>
         <li class="list-group-item px-0 d-flex justify-content-between">
           <span class="text-secondary">Database</span>
-          <span class="badge <?= $dbConnected ? 'bg-success' : 'bg-warning text-dark' ?>">
-            <?= $dbConnected ? 'Connected (' . e(DB_NAME) . ')' : 'Not Connected' ?>
+          <span class="badge <?= $dbConnected ? 'bg-success' : 'bg-secondary' ?>">
+            <?= $dbConnected ? 'Connected' : 'Standby' ?>
           </span>
         </li>
         <li class="list-group-item px-0 d-flex justify-content-between">

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * SBL Office Management ERP — Core PHP 8.3+ Front Controller
- * Handles all /api/* REST endpoints; routes browser requests to login.php / dashboard.php.
+ * Handles all /api/* REST endpoints; routes browser requests to login.php / index.php.
  */
 
 require_once __DIR__ . '/../config/config.php';
@@ -43,7 +43,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if (!str_starts_with($path, '/api')) {
     if (!empty($_SESSION['sbl_ceo_user'])) {
-        header('Location: /dashboard.php');
+        header('Location: /index.php');
     } else {
         header('Location: /login.php');
     }
