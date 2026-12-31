@@ -29,15 +29,7 @@ $dbConnected = sbl_db() !== null;
       </button>
 
       <div class="collapse navbar-collapse" id="sblNav">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-1">
-          <li class="nav-item">
-            <a class="nav-link <?= $activePage === 'dashboard' ? 'active fw-semibold' : '' ?>" href="dashboard.php">
-              <i class="bi bi-lock-fill me-1"></i> CEO Dashboard
-            </a>
-          </li>
-        </ul>
-
-        <div class="d-flex align-items-center gap-3">
+        <div class="ms-auto d-flex align-items-center gap-3 py-2 py-lg-0">
           <a href="logout.php" class="btn btn-outline-light btn-sm">
             <i class="bi bi-box-arrow-right me-1"></i> Logout
           </a>
