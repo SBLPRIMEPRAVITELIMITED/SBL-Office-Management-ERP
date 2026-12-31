@@ -1,7 +1,7 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
 $monthStart = date('Y-m-01 00:00:00');
-$rows = sbl_query_all(
+$rows = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery(
     "SELECT business_id, category, status, COUNT(*) AS cnt, COALESCE(SUM(unit_price), 0) AS total_charge
      FROM wa_messages WHERE created_at >= ? " . ($filterBizId > 0 ? 'AND business_id = ? ' : '') . "
      GROUP BY business_id, category, status ORDER BY business_id ASC, cnt DESC",

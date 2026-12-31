@@ -1,7 +1,7 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
-$plans = sbl_query_all('SELECT * FROM wa_subscription_plans ORDER BY id ASC');
-$subs  = sbl_query_all('SELECT s.*, p.plan_name FROM wa_client_subscriptions s INNER JOIN wa_subscription_plans p ON p.id = s.plan_id ORDER BY s.id DESC LIMIT 100');
+$plans = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT * FROM wa_subscription_plans ORDER BY id ASC');
+$subs  = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT s.*, p.plan_name FROM wa_client_subscriptions s INNER JOIN wa_subscription_plans p ON p.id = s.plan_id ORDER BY s.id DESC LIMIT 100');
 ?>
 <div class="row g-3 mb-4">
   <div class="col-lg-6">

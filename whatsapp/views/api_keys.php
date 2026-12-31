@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$keys = sbl_query_all("SELECT id, client_id, business_id, key_name, key_prefix, monthly_limit, rate_limit_per_min, allowed_ips, is_active, last_used_at, expires_at FROM wa_api_keys {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
+$keys = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT id, client_id, business_id, key_name, key_prefix, monthly_limit, rate_limit_per_min, allowed_ips, is_active, last_used_at, expires_at FROM wa_api_keys {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
 ?>
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-shield-plus text-dark me-2"></i>Generate Client External REST API Key</h2>

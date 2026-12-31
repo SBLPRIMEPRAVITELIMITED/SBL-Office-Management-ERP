@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$contacts = sbl_query_all("SELECT * FROM wa_contacts {$whereBiz} ORDER BY id DESC LIMIT 150", $params);
+$contacts = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_contacts {$whereBiz} ORDER BY id DESC LIMIT 150", $params);
 ?>
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add / Update Customer Contact &amp; Consent</h2>

@@ -91,6 +91,7 @@ $router->get('/api/integrations', [IntegrationsController::class, 'index']);
 $router->post('/api/webhooks/:provider', [WebhooksController::class, 'receive']);
 
 // WhatsApp Business API Management (v1 external ERP endpoints + Meta webhooks)
+$router->get('/api/v1/whatsapp/health', [WhatsAppApiController::class, 'health']);
 $router->post('/api/v1/whatsapp/messages/send', [WhatsAppApiController::class, 'sendMessage']);
 $router->post('/api/v1/whatsapp/messages/schedule', [WhatsAppApiController::class, 'scheduleMessage']);
 $router->get('/api/v1/whatsapp/messages/:id', [WhatsAppApiController::class, 'getMessage']);

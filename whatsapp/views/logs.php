@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$logs = sbl_query_all("SELECT * FROM wa_system_logs {$whereBiz} ORDER BY id DESC LIMIT 120", $params);
+$logs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_system_logs {$whereBiz} ORDER BY id DESC LIMIT 120", $params);
 ?>
 <div class="sbl-panel">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-journal-text text-dark me-2"></i>WhatsApp System &amp; Security Audit Logs</h2>

@@ -8,7 +8,7 @@ if ($filterBizId > 0) { $conds[] = 'business_id = ?'; $params[] = $filterBizId; 
 if ($stFilter !== '') { $conds[] = 'status = ?'; $params[] = $stFilter; }
 if ($q !== '') { $conds[] = '(recipient_phone LIKE ? OR meta_message_id LIKE ? OR rendered_body LIKE ?)'; $params[] = "%{$q}%"; $params[] = "%{$q}%"; $params[] = "%{$q}%"; }
 $where = empty($conds) ? '' : 'WHERE ' . implode(' AND ', $conds);
-$msgs = sbl_query_all("SELECT * FROM wa_messages {$where} ORDER BY id DESC LIMIT 150", $params);
+$msgs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_messages {$where} ORDER BY id DESC LIMIT 150", $params);
 ?>
 <div class="sbl-panel">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

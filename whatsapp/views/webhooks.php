@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$events = sbl_query_all("SELECT * FROM wa_webhook_events {$whereBiz} ORDER BY id DESC LIMIT 60", $params);
+$events = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_webhook_events {$whereBiz} ORDER BY id DESC LIMIT 60", $params);
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? 'yourdomain.com';
 $callbackUrl = "{$scheme}://{$host}/api/v1/whatsapp/webhook";

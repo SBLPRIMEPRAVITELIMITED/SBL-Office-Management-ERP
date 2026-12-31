@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$templates = sbl_query_all("SELECT * FROM wa_templates {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
+$templates = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_templates {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
 ?>
 <div class="row g-3 mb-4">
   <div class="col-lg-8">

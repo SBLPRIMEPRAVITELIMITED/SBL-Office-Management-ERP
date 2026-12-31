@@ -2,8 +2,8 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$tpls = sbl_query_all("SELECT id, business_id, template_name FROM wa_templates WHERE approval_status = 'approved' AND is_active = 1 " . ($filterBizId > 0 ? 'AND business_id = ?' : ''), $params);
-$jobs = sbl_query_all("SELECT * FROM wa_scheduled_jobs {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
+$tpls = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT id, business_id, template_name FROM wa_templates WHERE approval_status = 'approved' AND is_active = 1 " . ($filterBizId > 0 ? 'AND business_id = ?' : ''), $params);
+$jobs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_scheduled_jobs {$whereBiz} ORDER BY id DESC LIMIT 100", $params);
 ?>
 <div class="sbl-panel mb-3">
   <div class="d-flex justify-content-between align-items-center mb-3">

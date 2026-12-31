@@ -25,10 +25,10 @@ define('WA_TAX_RATE', 18.0);
 require_once __DIR__ . '/../app/Core/Database.php';
 require_once __DIR__ . '/../app/Services/WhatsApp/bootstrap.php';
 
-use App\Core\Database;
 use App\Services\WhatsApp\Crypto;
 use App\Services\WhatsApp\PhoneHelper;
 use App\Services\WhatsApp\TemplateRenderer;
+use App\Services\WhatsApp\WhatsAppDatabase;
 use App\Services\WhatsApp\WhatsAppService;
 
 $passed = 0;
@@ -45,12 +45,17 @@ function assertTrue(bool $cond, string $label): void {
     }
 }
 
-// 1. Setup isolated in-memory SQLite schema mirroring 002_whatsapp_module.sql
+// 1. Setup isolated in-memory SQLite schema mirroring database/Whatsapp business APi/migrations/001_create_whatsapp_schema.sql
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
 $sqliteSchema = <<<SQL
+CREATE TABLE wa_schema_migrations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  migration TEXT NOT NULL UNIQUE,
+  applied_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE wa_subscription_plans (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   plan_name TEXT, plan_code TEXT UNIQUE, description TEXT,
@@ -170,7 +175,33 @@ CREATE TABLE wa_system_logs (
 );
 SQL;
 $pdo->exec($sqliteSchema);
-Database::setConnection($pdo);
+WhatsAppDatabase::setConnection($pdo);
+
+// Test 0: Separate DB isolation, SQL splitter & migration tracking
+$testSql = "-- comment;\nINSERT INTO t (a) VALUES ('hello; world'); /* block; comment */\nSELECT `x` FROM t # hash; comment\n;";
+$stmts = WhatsAppDatabase::splitSqlStatements($testSql);
+assertTrue(count($stmts) === 2 && str_contains($stmts[0], "'hello; world'"), 'SQL splitter preserves semicolons inside quotes and strips comments');
+$waHealth = WhatsAppDatabase::healthCheck();
+assertTrue($waHealth['connected'] === true && $waHealth['tables_count'] === 16, 'WhatsAppDatabase healthCheck reports all 16 tables');
+$migFiles = glob(__DIR__ . '/../database/Whatsapp business APi/migrations/*.sql') ?: [];
+sort($migFiles, SORT_STRING);
+$combinedSchema = file_get_contents(__DIR__ . '/../database/Whatsapp business APi/schema.sql') ?: '';
+$combinedStmts = WhatsAppDatabase::splitSqlStatements($combinedSchema);
+assertTrue(count($migFiles) === 2 && count($combinedStmts) >= 20, 'Standalone database/Whatsapp business APi/schema.sql and migrations parse cleanly');
+$mig001 = file_get_contents(__DIR__ . '/../database/Whatsapp business APi/migrations/001_create_whatsapp_schema.sql') ?: '';
+$mig001Stmts = WhatsAppDatabase::splitSqlStatements($mig001);
+assertTrue(count($mig001Stmts) === 19, 'Migration 001 has expected 19 statements (2 SET + 16 CREATE + 1 SET)');
+$migStatusBefore = WhatsAppDatabase::migrationStatus($pdo);
+assertTrue(count($migStatusBefore['pending']) === 2, 'Pending migrations detected accurately before applying');
+$pdo->exec("INSERT INTO wa_schema_migrations (migration) VALUES ('001_create_whatsapp_schema.sql'), ('002_seed_default_plans.sql')");
+$migStatusAfter = WhatsAppDatabase::migrationStatus($pdo);
+assertTrue(count($migStatusAfter['applied']) === 2 && count($migStatusAfter['pending']) === 0, 'Applied migrations tracked accurately');
+$refMainDb = new \ReflectionProperty(\App\Core\Database::class, 'injected');
+assertTrue($refMainDb->getValue() === false, 'Main ERP Database class stays isolated from WhatsAppDatabase');
+$envDiag = WhatsAppDatabase::envConfigStatus();
+assertTrue(isset($envDiag['keys']['WA_DB_DATABASE'], $envDiag['keys']['WA_DB_PASSWORD']) && !isset($envDiag['password']), 'envConfigStatus returns safe key presence flags without exposing secrets');
+$rowCounts = WhatsAppDatabase::tableRowCounts($pdo);
+assertTrue(count($rowCounts) === 16 && $rowCounts['wa_schema_migrations'] === 2, 'tableRowCounts inspects all tables and accurate row counts');
 
 // Test 1: Crypto AES-256-GCM encryption/decryption & masking
 $secretToken = 'EAAG_SECRET_TEST_TOKEN_1234567890';
@@ -191,21 +222,21 @@ $comps = TemplateRenderer::buildMetaComponents($body, ['Ravi', '5000', '05 Jan']
 assertTrue(count($comps[0]['parameters']) === 3 && $comps[0]['parameters'][1]['text'] === '5000', 'Meta components built from positional variables');
 
 // Test 4: Seed two isolated businesses (Gold Loan ERP vs Rice Mill ERP)
-$planId = Database::insert("INSERT INTO wa_subscription_plans (plan_name, plan_code, price_monthly, price_utility, monthly_message_limit, rate_limit_per_min) VALUES ('Gold Test', 'gold_test', 999.00, 1.25, 3, 60)");
-Database::insert("INSERT INTO wa_client_subscriptions (client_id, plan_id, status) VALUES (101, {$planId}, 'active')");
+$planId = WhatsAppDatabase::insert("INSERT INTO wa_subscription_plans (plan_name, plan_code, price_monthly, price_utility, monthly_message_limit, rate_limit_per_min) VALUES ('Gold Test', 'gold_test', 999.00, 1.25, 3, 60)");
+WhatsAppDatabase::insert("INSERT INTO wa_client_subscriptions (client_id, plan_id, status) VALUES (101, {$planId}, 'active')");
 
-$bizA = Database::insert("INSERT INTO wa_businesses (client_id, business_name, business_code, erp_type, status) VALUES (101, 'Sri Gold Loan', 'GOLD01', 'Gold Loan ERP', 'active')");
-$bizB = Database::insert("INSERT INTO wa_businesses (client_id, business_name, business_code, erp_type, status) VALUES (202, 'Balaji Rice Mill', 'RICE01', 'Rice Mill ERP', 'active')");
+$bizA = WhatsAppDatabase::insert("INSERT INTO wa_businesses (client_id, business_name, business_code, erp_type, status) VALUES (101, 'Sri Gold Loan', 'GOLD01', 'Gold Loan ERP', 'active')");
+$bizB = WhatsAppDatabase::insert("INSERT INTO wa_businesses (client_id, business_name, business_code, erp_type, status) VALUES (202, 'Balaji Rice Mill', 'RICE01', 'Rice Mill ERP', 'active')");
 
-$accA = Database::insert("INSERT INTO wa_accounts (client_id, business_id, waba_id, display_name, api_mode, status) VALUES (101, {$bizA}, 'WABA_A', 'Gold WABA', 'mock', 'active')");
-Database::insert("INSERT INTO wa_phone_numbers (client_id, business_id, account_id, phone_number_id, display_phone_number, is_default, status) VALUES (101, {$bizA}, {$accA}, 'PID_A', '+919900112233', 1, 'active')");
-Database::insert("INSERT INTO wa_credentials (client_id, business_id, account_id, access_token_enc, is_active) VALUES (101, {$bizA}, {$accA}, :t, 1)", [':t' => $enc]);
+$accA = WhatsAppDatabase::insert("INSERT INTO wa_accounts (client_id, business_id, waba_id, display_name, api_mode, status) VALUES (101, {$bizA}, 'WABA_A', 'Gold WABA', 'mock', 'active')");
+WhatsAppDatabase::insert("INSERT INTO wa_phone_numbers (client_id, business_id, account_id, phone_number_id, display_phone_number, is_default, status) VALUES (101, {$bizA}, {$accA}, 'PID_A', '+919900112233', 1, 'active')");
+WhatsAppDatabase::insert("INSERT INTO wa_credentials (client_id, business_id, account_id, access_token_enc, is_active) VALUES (101, {$bizA}, {$accA}, :t, 1)", [':t' => $enc]);
 
-$tplA = Database::insert("INSERT INTO wa_templates (client_id, business_id, template_name, meta_template_name, category, language_code, body_text, approval_status, is_active) VALUES (101, {$bizA}, 'emi_due', 'emi_due_v1', 'utility', 'en', :b, 'approved', 1)", [':b' => $body]);
+$tplA = WhatsAppDatabase::insert("INSERT INTO wa_templates (client_id, business_id, template_name, meta_template_name, category, language_code, body_text, approval_status, is_active) VALUES (101, {$bizA}, 'emi_due', 'emi_due_v1', 'utility', 'en', :b, 'approved', 1)", [':b' => $body]);
 
 // Test 5: API key generation, SHA-256 auth & disabled key blocking
 $k = Crypto::generateApiKey();
-$keyId = Database::insert("INSERT INTO wa_api_keys (client_id, business_id, key_name, key_prefix, key_hash, monthly_limit, rate_limit_per_min, is_active) VALUES (101, {$bizA}, 'Gold Key', :p, :h, 10, 60, 1)", [':p' => $k['prefix'], ':h' => $k['hash']]);
+$keyId = WhatsAppDatabase::insert("INSERT INTO wa_api_keys (client_id, business_id, key_name, key_prefix, key_hash, monthly_limit, rate_limit_per_min, is_active) VALUES (101, {$bizA}, 'Gold Key', :p, :h, 10, 60, 1)", [':p' => $k['prefix'], ':h' => $k['hash']]);
 assertTrue(WhatsAppService::authenticateApiKey($k['plain'])['ok'] === true, 'Valid API key authenticates');
 assertTrue(WhatsAppService::authenticateApiKey('sbl_wa_wrong')['ok'] === false, 'Invalid API key rejected');
 
@@ -300,7 +331,7 @@ assertTrue($inv['messages_count'] === 2 && abs($inv['usage_charge'] - 2.50) < 0.
 
 // Test 13: Scheduled job runner
 $past = date('Y-m-d H:i:s', time() - 60);
-Database::insert("INSERT INTO wa_scheduled_jobs (client_id, business_id, template_id, recipient_phone, schedule_type, run_at, next_run_at, status) VALUES (101, {$bizA}, {$tplA}, '+919111222333', 'daily', :p, :p2, 'active')", [':p' => $past, ':p2' => $past]);
+WhatsAppDatabase::insert("INSERT INTO wa_scheduled_jobs (client_id, business_id, template_id, recipient_phone, schedule_type, run_at, next_run_at, status) VALUES (101, {$bizA}, {$tplA}, '+919111222333', 'daily', :p, :p2, 'active')", [':p' => $past, ':p2' => $past]);
 $schedRes = WhatsAppService::processScheduledJobs(10);
 assertTrue($schedRes['triggered'] === 1, 'Scheduled job triggered automatically');
 

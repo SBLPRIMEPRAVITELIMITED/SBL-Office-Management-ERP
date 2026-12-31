@@ -23,7 +23,10 @@ function sbl_load_env(string $file): void {
     if ($lines === false) {
         return;
     }
-    foreach ($lines as $line) {
+    foreach ($lines as $idx => $line) {
+        if ($idx === 0) {
+            $line = preg_replace('/^\xEF\xBB\xBF/', '', $line) ?? $line;
+        }
         $line = trim($line);
         if ($line === '' || str_starts_with($line, '#')) {
             continue;
@@ -35,8 +38,8 @@ function sbl_load_env(string $file): void {
         $key = trim(substr($line, 0, $pos));
         $val = trim(substr($line, $pos + 1));
         $val = trim($val, "\"'");
-        if ($key !== '' && getenv($key) === false) {
-            putenv("{$key}={$val}");
+        if ($key !== '' && getenv($key) === false && !isset($_ENV[$key])) {
+            @putenv("{$key}={$val}");
             $_ENV[$key] = $val;
         }
     }
@@ -47,7 +50,16 @@ sbl_load_env(__DIR__ . '/../../.env');
 
 function sbl_env(string $key, string $default = ''): string {
     $val = getenv($key);
-    return ($val !== false && $val !== '') ? $val : $default;
+    if ($val !== false && $val !== '') {
+        return $val;
+    }
+    if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+        return (string)$_ENV[$key];
+    }
+    if (isset($_SERVER[$key]) && $_SERVER[$key] !== '') {
+        return (string)$_SERVER[$key];
+    }
+    return $default;
 }
 
 define('APP_NAME', 'SBL Office Management ERP');
@@ -67,6 +79,15 @@ define('DEFAULT_CEO_PASS', sbl_env('CEO_PASSWORD', 'M.zippy@909'));
 // Dedicated CEO & Founder Dashboard portal lock credentials
 define('CEO_DASHBOARD_USER', sbl_env('CEO_DASHBOARD_USER', 'M.sblprime@909'));
 define('CEO_DASHBOARD_PASS', sbl_env('CEO_DASHBOARD_PASS', 'M.zippy@909'));
+
+// WhatsApp Business API Portal — Separate Dedicated Database Configuration
+// Intentionally isolated from main ERP DB_* credentials.
+define('WA_DB_DRIVER', strtolower(sbl_env('WA_DB_CONNECTION', sbl_env('WA_DB_DRIVER', 'mysql'))));
+define('WA_DB_HOST', sbl_env('WA_DB_HOST', '127.0.0.1'));
+define('WA_DB_PORT', sbl_env('WA_DB_PORT', '3306'));
+define('WA_DB_NAME', sbl_env('WA_DB_DATABASE', sbl_env('WA_DB_NAME', 'sbl_whatsapp_api')));
+define('WA_DB_USER', sbl_env('WA_DB_USERNAME', sbl_env('WA_DB_USER', 'root')));
+define('WA_DB_PASS', sbl_env('WA_DB_PASSWORD', sbl_env('WA_DB_PASS', '')));
 
 // WhatsApp Business API Management Module (Mock mode safe by default)
 define('WA_DEFAULT_MODE', strtolower(sbl_env('WA_MODE', 'mock')) === 'live' ? 'live' : 'mock');

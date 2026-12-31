@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\Database;
 use App\Core\Response;
+use App\Services\WhatsApp\WhatsAppDatabase;
 use App\Services\WhatsApp\PhoneHelper;
 use App\Services\WhatsApp\TemplateRenderer;
 use App\Services\WhatsApp\WhatsAppService;
@@ -45,6 +45,21 @@ final class WhatsAppApiController
             Response::error((string)$auth['error'], (int)($auth['status'] ?? 401));
         }
         return $auth;
+    }
+
+    /**
+     * GET /api/v1/whatsapp/health — Safe health status for the separate WhatsApp database.
+     */
+    public static function health(): void
+    {
+        $health = WhatsAppDatabase::healthCheck();
+        Response::json([
+            'ok'            => $health['connected'],
+            'service'       => 'whatsapp_business_api',
+            'api_mode'      => defined('WA_DEFAULT_MODE') ? WA_DEFAULT_MODE : 'mock',
+            'graph_version' => defined('WA_GRAPH_VERSION') ? WA_GRAPH_VERSION : 'v21.0',
+            'database'      => $health,
+        ], $health['connected'] ? 200 : 503);
     }
 
     public static function sendMessage(): void
@@ -107,7 +122,7 @@ final class WhatsAppApiController
         }
 
         if ($tplId <= 0 && $tplName !== '') {
-            $row = Database::queryOne(
+            $row = WhatsAppDatabase::queryOne(
                 'SELECT id FROM wa_templates WHERE business_id = :bid AND template_name = :tn AND is_active = 1 LIMIT 1',
                 [':bid' => (int)$biz['id'], ':tn' => $tplName]
             );
@@ -117,7 +132,7 @@ final class WhatsAppApiController
             Response::error('Valid template_id or template_name belonging to this business is required.', 422);
         }
 
-        $tpl = Database::queryOne(
+        $tpl = WhatsAppDatabase::queryOne(
             'SELECT id FROM wa_templates WHERE id = :id AND business_id = :bid LIMIT 1',
             [':id' => $tplId, ':bid' => (int)$biz['id']]
         );
@@ -126,7 +141,7 @@ final class WhatsAppApiController
         }
 
         $formattedRun = date('Y-m-d H:i:s', $ts);
-        $jobId = Database::insert(
+        $jobId = WhatsAppDatabase::insert(
             'INSERT INTO wa_scheduled_jobs (client_id, business_id, phone_number_id_ref, template_id, recipient_phone, variables_json, schedule_type, run_at, next_run_at, status, notes, created_by, created_at)
              VALUES (:cid, :bid, :pref, :tid, :ph, :vars, :st, :ra, :nra, \'active\', :notes, :by, :ts)',
             [
@@ -159,7 +174,7 @@ final class WhatsAppApiController
         $biz = $auth['business'];
         $id = (int)($params['id'] ?? 0);
 
-        $row = Database::queryOne(
+        $row = WhatsAppDatabase::queryOne(
             'SELECT id, recipient_phone, message_type, category, api_mode, meta_message_id, status, unit_price, currency, error_code, error_message, sent_at, delivered_at, read_at, created_at
              FROM wa_messages WHERE id = :id AND business_id = :bid LIMIT 1',
             [':id' => $id, ':bid' => (int)$biz['id']]
@@ -176,7 +191,7 @@ final class WhatsAppApiController
         $biz = $auth['business'];
         $limit = max(1, min(100, (int)($_GET['limit'] ?? 25)));
 
-        $rows = Database::query(
+        $rows = WhatsAppDatabase::query(
             "SELECT id, recipient_phone, message_type, category, api_mode, meta_message_id, status, unit_price, currency, sent_at, delivered_at, read_at, created_at
              FROM wa_messages WHERE business_id = :bid ORDER BY id DESC LIMIT {$limit}",
             [':bid' => (int)$biz['id']]
@@ -189,7 +204,7 @@ final class WhatsAppApiController
         $auth = self::requireAuth();
         $biz = $auth['business'];
 
-        $rows = Database::query(
+        $rows = WhatsAppDatabase::query(
             "SELECT id, template_name, meta_template_name, category, language_code, body_text, approval_status
              FROM wa_templates WHERE business_id = :bid AND is_active = 1 AND approval_status = 'approved'
              ORDER BY template_name ASC",
@@ -223,21 +238,21 @@ final class WhatsAppApiController
             Response::error('Valid phone number is required.', 422);
         }
 
-        $existing = Database::queryOne(
+        $existing = WhatsAppDatabase::queryOne(
             'SELECT id FROM wa_contacts WHERE business_id = :bid AND phone_e164 = :ph LIMIT 1',
             [':bid' => (int)$biz['id'], ':ph' => $phone]
         );
         $now = WhatsAppService::now();
 
         if ($existing) {
-            Database::execute(
+            WhatsAppDatabase::execute(
                 'UPDATE wa_contacts SET consent_status = :cs, ' . ($status === 'opted_out' ? 'opt_out_at = :ts, opt_out_reason = :r' : 'consent_at = :ts, opt_out_reason = NULL') . ' WHERE id = :id',
                 $status === 'opted_out'
                     ? [':cs' => $status, ':ts' => $now, ':r' => (string)($body['reason'] ?? 'API opt-out'), ':id' => $existing['id']]
                     : [':cs' => $status, ':ts' => $now, ':id' => $existing['id']]
             );
         } else {
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_contacts (client_id, business_id, phone_e164, name, consent_status, consent_source, consent_at, opt_out_at, opt_out_reason, created_at)
                  VALUES (:cid, :bid, :ph, :nm, :cs, \'api\', :ca, :oa, :r, :ts)',
                 [
@@ -267,7 +282,7 @@ final class WhatsAppApiController
         $monthStart = date('Y-m-01 00:00:00');
 
         $quota = WhatsAppService::checkMonthlyQuota($cid, $bid, (int)($key['monthly_limit'] ?? 0));
-        $breakdown = Database::query(
+        $breakdown = WhatsAppDatabase::query(
             'SELECT status, COUNT(*) AS cnt, COALESCE(SUM(unit_price), 0) AS charge
              FROM wa_messages WHERE business_id = :bid AND created_at >= :ms GROUP BY status',
             [':bid' => $bid, ':ms' => $monthStart]

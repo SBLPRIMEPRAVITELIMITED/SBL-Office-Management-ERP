@@ -7,12 +7,12 @@ $monthStart = date('Y-m-01 00:00:00');
 
 $totalBusinesses = count($businesses);
 $totalNumbers = count($numbers);
-$totalMsgs = (int)(sbl_query_all("SELECT COUNT(*) AS c FROM wa_messages {$whereBiz}", $params)[0]['c'] ?? 0);
+$totalMsgs = (int)(\App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT COUNT(*) AS c FROM wa_messages {$whereBiz}", $params)[0]['c'] ?? 0);
 $monthParams = $filterBizId > 0 ? [$filterBizId, $monthStart] : [$monthStart];
 $monthWhere = $filterBizId > 0 ? 'WHERE business_id = ? AND created_at >= ?' : 'WHERE created_at >= ?';
-$monthMsgs = (int)(sbl_query_all("SELECT COUNT(*) AS c FROM wa_messages {$monthWhere}", $monthParams)[0]['c'] ?? 0);
-$queuedCount = (int)(sbl_query_all("SELECT COUNT(*) AS c FROM wa_message_queue WHERE status = 'pending'")[0]['c'] ?? 0);
-$recentMsgs = sbl_query_all("SELECT * FROM wa_messages {$whereBiz} ORDER BY id DESC LIMIT 10", $params);
+$monthMsgs = (int)(\App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT COUNT(*) AS c FROM wa_messages {$monthWhere}", $monthParams)[0]['c'] ?? 0);
+$queuedCount = (int)(\App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT COUNT(*) AS c FROM wa_message_queue WHERE status = 'pending'")[0]['c'] ?? 0);
+$recentMsgs = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT * FROM wa_messages {$whereBiz} ORDER BY id DESC LIMIT 10", $params);
 ?>
 <div class="row g-3 mb-4">
   <div class="col-6 col-xl-3">

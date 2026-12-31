@@ -1,6 +1,6 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
-$invoices = sbl_query_all('SELECT * FROM wa_invoices ORDER BY id DESC LIMIT 100');
+$invoices = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT * FROM wa_invoices ORDER BY id DESC LIMIT 100');
 ?>
 <div class="sbl-panel mb-3">
   <h2 class="h6 fw-bold mb-3"><i class="bi bi-receipt text-success me-2"></i>Generate Client-Wise Monthly Invoice</h2>

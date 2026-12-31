@@ -6,10 +6,10 @@ if (!defined('SBL_WA_APP')) {
     exit('Forbidden');
 }
 
-use App\Core\Database;
 use App\Services\WhatsApp\Crypto;
 use App\Services\WhatsApp\PhoneHelper;
 use App\Services\WhatsApp\TemplateRenderer;
+use App\Services\WhatsApp\WhatsAppDatabase;
 use App\Services\WhatsApp\WhatsAppService;
 
 $flashMsg = '';
@@ -27,8 +27,8 @@ if (!sbl_verify_csrf($_POST['csrf_token'] ?? null)) {
     return;
 }
 
-if (!Database::connection()) {
-    $flashMsg = 'MySQL database is not connected yet. Configure .env with your database credentials to save WhatsApp records.';
+if (!WhatsAppDatabase::connection()) {
+    $flashMsg = 'Separate WhatsApp database is not connected yet. Configure WA_DB_HOST, WA_DB_PORT, WA_DB_DATABASE, WA_DB_USERNAME, WA_DB_PASSWORD in .env and run php "database/Whatsapp business APi/migrate.php".';
     $flashType = 'warning';
     return;
 }
@@ -49,7 +49,7 @@ try {
             if ($bizCode === '') {
                 $bizCode = 'BIZ-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
             }
-            $bid = Database::insert(
+            $bid = WhatsAppDatabase::insert(
                 'INSERT INTO wa_businesses (client_id, business_name, business_code, erp_type, contact_name, contact_phone, contact_email, gstin, status, created_at)
                  VALUES (:cid, :bn, :bc, :erp, :cn, :cp, :ce, :gst, \'active\', :ts)',
                 [
@@ -71,7 +71,7 @@ try {
         case 'toggle_business':
             $bid = (int)($_POST['business_id'] ?? 0);
             $newSt = ($_POST['new_status'] ?? 'active') === 'suspended' ? 'suspended' : 'active';
-            Database::execute('UPDATE wa_businesses SET status = :st WHERE id = :id', [':st' => $newSt, ':id' => $bid]);
+            WhatsAppDatabase::execute('UPDATE wa_businesses SET status = :st WHERE id = :id', [':st' => $newSt, ':id' => $bid]);
             WhatsAppService::log('business_status_changed', 'info', null, $bid, $actor, null, 200, ['status' => $newSt]);
             $flashMsg = "Business status updated to {$newSt}.";
             break;
@@ -82,12 +82,12 @@ try {
             $disp    = trim((string)($_POST['display_name'] ?? ''));
             $apiMode = ($_POST['api_mode'] ?? 'mock') === 'live' ? 'live' : 'mock';
             $graphV  = trim((string)($_POST['graph_version'] ?? WA_GRAPH_VERSION));
-            $bizRow  = Database::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
+            $bizRow  = WhatsAppDatabase::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
             if (!$bizRow || $wabaId === '' || $disp === '') {
                 throw new RuntimeException('Select a valid business and enter Display Name & WABA ID.');
             }
             $verifyPlain = Crypto::generateVerifyToken();
-            $accId = Database::insert(
+            $accId = WhatsAppDatabase::insert(
                 'INSERT INTO wa_accounts (client_id, business_id, waba_id, display_name, api_mode, graph_version, webhook_verify_token_enc, status, created_at)
                  VALUES (:cid, :bid, :waba, :disp, :mode, :gv, :vt, \'active\', :ts)',
                 [
@@ -109,7 +109,7 @@ try {
         case 'toggle_account_mode':
             $accId = (int)($_POST['account_id'] ?? 0);
             $newMode = ($_POST['api_mode'] ?? 'mock') === 'live' ? 'live' : 'mock';
-            Database::execute('UPDATE wa_accounts SET api_mode = :m WHERE id = :id', [':m' => $newMode, ':id' => $accId]);
+            WhatsAppDatabase::execute('UPDATE wa_accounts SET api_mode = :m WHERE id = :id', [':m' => $newMode, ':id' => $accId]);
             WhatsAppService::log('account_mode_switched', 'info', null, null, $actor, null, 200, ['account_id' => $accId, 'mode' => $newMode]);
             $flashMsg = 'Account switched to ' . strtoupper($newMode) . ' mode.';
             break;
@@ -120,14 +120,14 @@ try {
             $displayN = trim((string)($_POST['display_phone_number'] ?? ''));
             $verified = trim((string)($_POST['verified_name'] ?? ''));
             $isDef    = !empty($_POST['is_default']) ? 1 : 0;
-            $acc = Database::queryOne('SELECT client_id, business_id FROM wa_accounts WHERE id = :id LIMIT 1', [':id' => $accId]);
+            $acc = WhatsAppDatabase::queryOne('SELECT client_id, business_id FROM wa_accounts WHERE id = :id LIMIT 1', [':id' => $accId]);
             if (!$acc || $phoneId === '' || $displayN === '') {
                 throw new RuntimeException('Account, Meta Phone Number ID, and Display Number are required.');
             }
             if ($isDef === 1) {
-                Database::execute('UPDATE wa_phone_numbers SET is_default = 0 WHERE business_id = :bid', [':bid' => (int)$acc['business_id']]);
+                WhatsAppDatabase::execute('UPDATE wa_phone_numbers SET is_default = 0 WHERE business_id = :bid', [':bid' => (int)$acc['business_id']]);
             }
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_phone_numbers (client_id, business_id, account_id, phone_number_id, display_phone_number, verified_name, is_default, status, created_at)
                  VALUES (:cid, :bid, :aid, :pid, :dp, :vn, :def, \'active\', :ts)',
                 [
@@ -151,12 +151,12 @@ try {
             $token     = trim((string)($_POST['access_token'] ?? ''));
             $secret    = trim((string)($_POST['app_secret'] ?? ''));
             $expiresAt = trim((string)($_POST['token_expires_at'] ?? ''));
-            $acc = Database::queryOne('SELECT client_id, business_id FROM wa_accounts WHERE id = :id LIMIT 1', [':id' => $accId]);
+            $acc = WhatsAppDatabase::queryOne('SELECT client_id, business_id FROM wa_accounts WHERE id = :id LIMIT 1', [':id' => $accId]);
             if (!$acc || $token === '') {
                 throw new RuntimeException('Valid account and Access Token are required.');
             }
-            Database::execute('UPDATE wa_credentials SET is_active = 0 WHERE account_id = :aid', [':aid' => $accId]);
-            Database::insert(
+            WhatsAppDatabase::execute('UPDATE wa_credentials SET is_active = 0 WHERE account_id = :aid', [':aid' => $accId]);
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_credentials (client_id, business_id, account_id, app_id, access_token_enc, app_secret_enc, token_preview, token_expires_at, is_active, rotated_at, created_at)
                  VALUES (:cid, :bid, :aid, :appid, :tok, :sec, :prev, :exp, 1, :ts, :ts2)',
                 [
@@ -183,12 +183,12 @@ try {
             $rateLim    = max(1, (int)($_POST['rate_limit_per_min'] ?? 60));
             $allowedIps = trim((string)($_POST['allowed_ips'] ?? ''));
             $expiresAt  = trim((string)($_POST['expires_at'] ?? ''));
-            $bizRow = Database::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
+            $bizRow = WhatsAppDatabase::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
             if (!$bizRow) {
                 throw new RuntimeException('Select a valid business.');
             }
             $gen = Crypto::generateApiKey();
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_api_keys (client_id, business_id, key_name, key_prefix, key_hash, monthly_limit, rate_limit_per_min, allowed_ips, is_active, expires_at, created_by, created_at)
                  VALUES (:cid, :bid, :kn, :kp, :kh, :ml, :rl, :ips, 1, :exp, :by, :ts)',
                 [
@@ -213,7 +213,7 @@ try {
         case 'toggle_api_key':
             $kid = (int)($_POST['key_id'] ?? 0);
             $newState = !empty($_POST['is_active']) ? 1 : 0;
-            Database::execute('UPDATE wa_api_keys SET is_active = :st WHERE id = :id', [':st' => $newState, ':id' => $kid]);
+            WhatsAppDatabase::execute('UPDATE wa_api_keys SET is_active = :st WHERE id = :id', [':st' => $newState, ':id' => $kid]);
             WhatsAppService::log($newState ? 'api_key_enabled' : 'api_key_disabled', 'security', null, null, $actor, null, 200, ['key_id' => $kid]);
             $flashMsg = $newState ? 'API key enabled.' : 'API key disabled.';
             break;
@@ -224,19 +224,19 @@ try {
             $name    = trim((string)($_POST['name'] ?? ''));
             $consent = in_array($_POST['consent_status'] ?? '', ['opted_in', 'opted_out', 'pending'], true) ? $_POST['consent_status'] : 'opted_in';
             $tags    = trim((string)($_POST['tags'] ?? ''));
-            $bizRow  = Database::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
+            $bizRow  = WhatsAppDatabase::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
             if (!$bizRow || !PhoneHelper::isValidE164($phone)) {
                 throw new RuntimeException('Valid business and phone number are required.');
             }
-            $existing = Database::queryOne('SELECT id FROM wa_contacts WHERE business_id = :bid AND phone_e164 = :ph LIMIT 1', [':bid' => $bizId, ':ph' => $phone]);
+            $existing = WhatsAppDatabase::queryOne('SELECT id FROM wa_contacts WHERE business_id = :bid AND phone_e164 = :ph LIMIT 1', [':bid' => $bizId, ':ph' => $phone]);
             $now = WhatsAppService::now();
             if ($existing) {
-                Database::execute(
+                WhatsAppDatabase::execute(
                     'UPDATE wa_contacts SET name = :nm, consent_status = :cs, tags = :tg, opt_out_at = :oa, updated_at = :ts WHERE id = :id',
                     [':nm' => $name ?: null, ':cs' => $consent, ':tg' => $tags ?: null, ':oa' => $consent === 'opted_out' ? $now : null, ':ts' => $now, ':id' => $existing['id']]
                 );
             } else {
-                Database::insert(
+                WhatsAppDatabase::insert(
                     'INSERT INTO wa_contacts (client_id, business_id, phone_e164, name, consent_status, consent_source, consent_at, opt_out_at, tags, created_at)
                      VALUES (:cid, :bid, :ph, :nm, :cs, \'office_ui\', :ca, :oa, :tg, :ts)',
                     [
@@ -259,7 +259,7 @@ try {
             $ctId = (int)($_POST['contact_id'] ?? 0);
             $newCs = ($_POST['consent_status'] ?? 'opted_in') === 'opted_out' ? 'opted_out' : 'opted_in';
             $now = WhatsAppService::now();
-            Database::execute(
+            WhatsAppDatabase::execute(
                 'UPDATE wa_contacts SET consent_status = :cs, opt_out_at = :oa, opt_out_reason = :r, updated_at = :ts WHERE id = :id',
                 [':cs' => $newCs, ':oa' => $newCs === 'opted_out' ? $now : null, ':r' => $newCs === 'opted_out' ? 'Manual opt-out by staff' : null, ':ts' => $now, ':id' => $ctId]
             );
@@ -276,12 +276,12 @@ try {
             $bodyTxt = trim((string)($_POST['body_text'] ?? ''));
             $footer  = trim((string)($_POST['footer_text'] ?? ''));
             $appSt   = in_array($_POST['approval_status'] ?? '', ['approved', 'pending', 'rejected', 'draft'], true) ? $_POST['approval_status'] : 'approved';
-            $bizRow  = Database::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
+            $bizRow  = WhatsAppDatabase::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
             if (!$bizRow || $tplName === '' || $bodyTxt === '') {
                 throw new RuntimeException('Business, template name, and body text are required.');
             }
             $vars = TemplateRenderer::extractVariables($bodyTxt);
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_templates (client_id, business_id, template_name, meta_template_name, category, language_code, header_text, body_text, footer_text, variables_json, approval_status, is_active, created_at)
                  VALUES (:cid, :bid, :tn, :mtn, :cat, :lang, :hd, :bd, :ft, :vars, :ast, 1, :ts)',
                 [
@@ -304,7 +304,7 @@ try {
 
         case 'send_message':
             $bizId = (int)($_POST['business_id'] ?? 0);
-            $bizRow = Database::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
+            $bizRow = WhatsAppDatabase::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
             if (!$bizRow) {
                 throw new RuntimeException('Select a valid business.');
             }
@@ -351,7 +351,7 @@ try {
             $type    = in_array($_POST['schedule_type'] ?? '', ['once', 'daily', 'weekly', 'monthly'], true) ? $_POST['schedule_type'] : 'once';
             $runAtRaw = trim((string)($_POST['run_at'] ?? ''));
             $ts = strtotime($runAtRaw);
-            $bizRow = Database::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
+            $bizRow = WhatsAppDatabase::queryOne('SELECT client_id FROM wa_businesses WHERE id = :id LIMIT 1', [':id' => $bizId]);
             if (!$bizRow || $tplId <= 0 || !PhoneHelper::isValidE164($to) || $ts === false) {
                 throw new RuntimeException('Business, template, valid phone, and schedule date/time are required.');
             }
@@ -362,7 +362,7 @@ try {
                 $vars = is_array($decoded) ? $decoded : array_map('trim', explode(',', $varsRaw));
             }
             $runAt = date('Y-m-d H:i:s', $ts);
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_scheduled_jobs (client_id, business_id, phone_number_id_ref, template_id, recipient_phone, variables_json, schedule_type, run_at, next_run_at, status, notes, created_by, created_at)
                  VALUES (:cid, :bid, :pref, :tid, :ph, :vars, :st, :ra, :nra, \'active\', :notes, :by, :ts)',
                 [
@@ -386,7 +386,7 @@ try {
         case 'toggle_schedule':
             $jid = (int)($_POST['job_id'] ?? 0);
             $newSt = in_array($_POST['status'] ?? '', ['active', 'paused', 'cancelled'], true) ? $_POST['status'] : 'paused';
-            Database::execute('UPDATE wa_scheduled_jobs SET status = :st WHERE id = :id', [':st' => $newSt, ':id' => $jid]);
+            WhatsAppDatabase::execute('UPDATE wa_scheduled_jobs SET status = :st WHERE id = :id', [':st' => $newSt, ':id' => $jid]);
             $flashMsg = "Schedule #{$jid} set to {$newSt}.";
             break;
 
@@ -421,7 +421,7 @@ try {
             if ($planName === '' || $planCode === '') {
                 throw new RuntimeException('Plan name and unique code are required.');
             }
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_subscription_plans (plan_name, plan_code, description, price_monthly, price_utility, price_marketing, price_authentication, price_service, monthly_message_limit, rate_limit_per_min, max_businesses, max_numbers, is_active)
                  VALUES (:pn, :pc, :desc, :pm, :pu, :pmk, :pa, :ps, :lim, :rl, :mb, :mn, 1)',
                 [
@@ -448,7 +448,7 @@ try {
             if ($pid <= 0) {
                 throw new RuntimeException('Select a valid subscription plan.');
             }
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_client_subscriptions (client_id, plan_id, status, period_start, period_end, custom_monthly_limit, custom_price_monthly, custom_price_utility, custom_price_marketing, custom_price_auth, custom_price_service, notes, created_at)
                  VALUES (:cid, :pid, \'active\', :ps, :pe, :cml, :cpm, :cpu, :cpmk, :cpa, :cps, :nt, :ts)',
                 [
@@ -480,11 +480,24 @@ try {
         case 'mark_invoice_paid':
             $invId = (int)($_POST['invoice_id'] ?? 0);
             $ref   = trim((string)($_POST['payment_ref'] ?? ''));
-            Database::execute(
+            WhatsAppDatabase::execute(
                 "UPDATE wa_invoices SET payment_status = 'paid', paid_at = :ts, payment_ref = :ref WHERE id = :id",
                 [':ts' => WhatsAppService::now(), ':ref' => $ref ?: null, ':id' => $invId]
             );
             $flashMsg = "Invoice #{$invId} marked as PAID.";
+            break;
+
+        case 'run_wa_migrations':
+            $conn = WhatsAppDatabase::connection();
+            if (!$conn) {
+                throw new RuntimeException('Separate WhatsApp database is not connected.');
+            }
+            $migRes = WhatsAppDatabase::runMigrations($conn);
+            $flashMsg = sprintf(
+                'Migrations complete — applied: %d, already applied: %d.',
+                count($migRes['applied']),
+                count($migRes['skipped'])
+            );
             break;
     }
 } catch (Throwable $e) {

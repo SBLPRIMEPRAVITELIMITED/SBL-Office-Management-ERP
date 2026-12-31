@@ -12,16 +12,14 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../config/db.php';
-require_once __DIR__ . '/../app/Core/Database.php';
 
 require_once __DIR__ . '/../app/Services/WhatsApp/bootstrap.php';
 
-use App\Core\Database;
+use App\Services\WhatsApp\WhatsAppDatabase;
 use App\Services\WhatsApp\WhatsAppService;
 
-if (!Database::connection()) {
-    fwrite(STDERR, "[SBL WA Worker] MySQL not connected.\n");
+if (!WhatsAppDatabase::connection()) {
+    fwrite(STDERR, '[SBL WA Worker] Separate WhatsApp MySQL database not connected: ' . WhatsAppDatabase::lastError() . "\n");
     exit(1);
 }
 

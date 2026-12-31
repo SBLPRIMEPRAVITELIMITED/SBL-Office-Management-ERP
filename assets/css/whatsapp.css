@@ -1,57 +1,37 @@
 /* Scoped styles for WhatsApp Business API Management Module */
-.sbl-wa-layout {
-  display: grid;
-  grid-template-columns: 255px minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.sbl-wa-sidebar {
+.sbl-wa-options-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
   background: #ffffff;
   border: 1px solid var(--sbl-border, #e2e8f0);
   border-radius: 14px;
-  padding: 0.75rem;
-  position: sticky;
-  top: 72px;
+  padding: 0.75rem 1rem;
 }
 
-.sbl-wa-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sbl-wa-nav a {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.48rem 0.7rem;
+.sbl-wa-section-icon {
+  width: 34px;
+  height: 34px;
   border-radius: 9px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: #334155;
-  text-decoration: none;
-  transition: background-color 0.1s ease-out, color 0.1s ease-out;
-}
-
-.sbl-wa-nav a:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-.sbl-wa-nav a.active {
   background: #0f172a;
   color: #ffffff;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  flex-shrink: 0;
 }
 
-.sbl-wa-nav a i {
-  width: 18px;
-  text-align: center;
-  font-size: 0.92rem;
+.sbl-wa-options-form {
+  flex: 1 1 280px;
+  justify-content: flex-end;
+}
+
+.sbl-wa-options-form .form-select {
+  min-width: 220px;
+  max-width: 340px;
 }
 
 .sbl-wa-preview-box {
@@ -83,20 +63,14 @@
   margin-bottom: 0;
 }
 
-@media (max-width: 991.98px) {
-  .sbl-wa-layout {
-    grid-template-columns: 1fr;
+@media (max-width: 575.98px) {
+  .sbl-wa-options-form {
+    width: 100%;
+    justify-content: stretch;
   }
-  .sbl-wa-sidebar {
-    position: static;
-  }
-  .sbl-wa-nav {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
-  }
-  .sbl-wa-nav a {
-    white-space: nowrap;
+  .sbl-wa-options-form .form-select {
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 auto;
   }
 }

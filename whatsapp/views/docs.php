@@ -13,6 +13,7 @@ $baseUrl = "{$scheme}://" . ($_SERVER['HTTP_HOST'] ?? 'yourdomain.com');
     <table class="table table-sm table-bordered small mb-0">
       <thead class="table-light"><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
       <tbody>
+        <tr><td><span class="badge bg-primary">GET</span></td><td><code>/api/v1/whatsapp/health</code></td><td>Verify separate WhatsApp database connection, table count &amp; migrations</td></tr>
         <tr><td><span class="badge bg-success">POST</span></td><td><code>/api/v1/whatsapp/messages/send</code></td><td>Send template or text message immediately (or <code>"queue": true</code>)</td></tr>
         <tr><td><span class="badge bg-success">POST</span></td><td><code>/api/v1/whatsapp/messages/schedule</code></td><td>Schedule automatic message (<code>once|daily|weekly|monthly</code>)</td></tr>
         <tr><td><span class="badge bg-primary">GET</span></td><td><code>/api/v1/whatsapp/messages/:id</code></td><td>Check delivery status (isolated to your API key's business)</td></tr>
@@ -58,6 +59,7 @@ function sblSendWhatsApp(string $apiKey, array $payload): array {
     return json_decode($res ?: '{}', true) ?: [];
 }</pre>
 
-  <h3 class="h6 fw-bold mb-2">Hostinger Cron Job (Queue, Retries &amp; Automatic Scheduler)</h3>
-  <pre class="sbl-wa-code">* * * * * php /home/USER/public_html/cron/whatsapp_worker.php</pre>
+  <h3 class="h6 fw-bold mb-2">Separate Database Setup &amp; Hostinger Cron Job</h3>
+  <pre class="sbl-wa-code">php "/home/USER/public_html/database/Whatsapp business APi/migrate.php" --seed
+* * * * * php /home/USER/public_html/cron/whatsapp_worker.php</pre>
 </div>

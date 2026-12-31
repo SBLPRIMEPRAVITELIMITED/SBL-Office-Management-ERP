@@ -3,8 +3,6 @@ declare(strict_types=1);
 
 namespace App\Services\WhatsApp;
 
-use App\Core\Database;
-
 /**
  * Core orchestration service for the reusable WhatsApp Business API Management module.
  * Enforces strict client/business data isolation, encrypted credentials, API key auth,
@@ -36,7 +34,7 @@ final class WhatsAppService
         array $context = []
     ): void {
         try {
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_system_logs (client_id, business_id, actor, level, action, endpoint, http_status, context_json, ip_address, created_at)
                  VALUES (:cid, :bid, :actor, :level, :action, :ep, :hs, :ctx, :ip, :ts)',
                 [
@@ -69,7 +67,7 @@ final class WhatsAppService
         }
 
         $hash = Crypto::hashApiKey($rawKey);
-        $keyRow = Database::queryOne(
+        $keyRow = WhatsAppDatabase::queryOne(
             'SELECT * FROM wa_api_keys WHERE key_hash = :h LIMIT 1',
             [':h' => $hash]
         );
@@ -101,7 +99,7 @@ final class WhatsAppService
             }
         }
 
-        $biz = Database::queryOne(
+        $biz = WhatsAppDatabase::queryOne(
             'SELECT * FROM wa_businesses WHERE id = :id AND client_id = :cid LIMIT 1',
             [':id' => $businessId, ':cid' => $clientId]
         );
@@ -109,7 +107,7 @@ final class WhatsAppService
             return ['ok' => false, 'status' => 403, 'error' => 'Business account is inactive or suspended.'];
         }
 
-        Database::execute(
+        WhatsAppDatabase::execute(
             'UPDATE wa_api_keys SET last_used_at = :ts WHERE id = :id',
             [':ts' => self::now(), ':id' => $keyRow['id']]
         );
@@ -126,7 +124,7 @@ final class WhatsAppService
             return true;
         }
         $cutoff = date('Y-m-d H:i:s', time() - 60);
-        $row = Database::queryOne(
+        $row = WhatsAppDatabase::queryOne(
             'SELECT COUNT(*) AS cnt FROM wa_messages WHERE business_id = :bid AND created_at >= :cutoff',
             [':bid' => $businessId, ':cutoff' => $cutoff]
         );
@@ -140,7 +138,7 @@ final class WhatsAppService
     public static function checkMonthlyQuota(int $clientId, int $businessId, ?int $keyMonthlyLimit = null): array
     {
         $monthStart = date('Y-m-01 00:00:00');
-        $row = Database::queryOne(
+        $row = WhatsAppDatabase::queryOne(
             "SELECT COUNT(*) AS cnt FROM wa_messages
              WHERE business_id = :bid AND created_at >= :ms AND status != 'blocked'",
             [':bid' => $businessId, ':ms' => $monthStart]
@@ -148,7 +146,7 @@ final class WhatsAppService
         $used = (int)($row['cnt'] ?? 0);
 
         $subLimit = 0;
-        $sub = Database::queryOne(
+        $sub = WhatsAppDatabase::queryOne(
             "SELECT s.custom_monthly_limit, p.monthly_message_limit
              FROM wa_client_subscriptions s
              INNER JOIN wa_subscription_plans p ON p.id = s.plan_id
@@ -178,7 +176,7 @@ final class WhatsAppService
     public static function resolveUnitPrice(int $clientId, string $category): array
     {
         $cat = strtolower(trim($category));
-        $sub = Database::queryOne(
+        $sub = WhatsAppDatabase::queryOne(
             "SELECT s.custom_price_utility, s.custom_price_marketing, s.custom_price_auth, s.custom_price_service,
                     p.price_utility, p.price_marketing, p.price_authentication, p.price_service, p.currency
              FROM wa_client_subscriptions s
@@ -207,13 +205,13 @@ final class WhatsAppService
      */
     public static function checkConsent(int $clientId, int $businessId, string $phoneE164, ?string $name = null): array
     {
-        $contact = Database::queryOne(
+        $contact = WhatsAppDatabase::queryOne(
             'SELECT * FROM wa_contacts WHERE business_id = :bid AND phone_e164 = :ph LIMIT 1',
             [':bid' => $businessId, ':ph' => $phoneE164]
         );
 
         if (!$contact) {
-            $id = Database::insert(
+            $id = WhatsAppDatabase::insert(
                 'INSERT INTO wa_contacts (client_id, business_id, phone_e164, name, consent_status, consent_source, consent_at, created_at)
                  VALUES (:cid, :bid, :ph, :nm, :cs, :src, :ts, :ts2)',
                 [
@@ -260,7 +258,7 @@ final class WhatsAppService
         }
         $sql .= ' LIMIT 1';
 
-        $row = Database::queryOne($sql, $params);
+        $row = WhatsAppDatabase::queryOne($sql, $params);
         if (!$row) {
             return null;
         }
@@ -319,7 +317,7 @@ final class WhatsAppService
         }
 
         // Verify business belongs to client (isolation)
-        $biz = Database::queryOne(
+        $biz = WhatsAppDatabase::queryOne(
             'SELECT id, status FROM wa_businesses WHERE id = :bid AND client_id = :cid LIMIT 1',
             [':bid' => $businessId, ':cid' => $clientId]
         );
@@ -329,7 +327,7 @@ final class WhatsAppService
 
         // Idempotency check
         if ($idemKey !== '') {
-            $existing = Database::queryOne(
+            $existing = WhatsAppDatabase::queryOne(
                 'SELECT id, meta_message_id, status, api_mode FROM wa_messages WHERE business_id = :bid AND idempotency_key = :ik LIMIT 1',
                 [':bid' => $businessId, ':ik' => $idemKey]
             );
@@ -363,7 +361,7 @@ final class WhatsAppService
         // Consent & opt-out enforcement
         $consent = self::checkConsent($clientId, $businessId, $toE164, $input['contact_name'] ?? null);
         if (!$consent['allowed']) {
-            $blockedId = Database::insert(
+            $blockedId = WhatsAppDatabase::insert(
                 'INSERT INTO wa_messages (client_id, business_id, contact_id, recipient_phone, direction, message_type, category, rendered_body, api_mode, status, error_code, error_message, idempotency_key, source_erp, created_at)
                  VALUES (:cid, :bid, :ctid, :ph, \'outbound\', :mt, :cat, :body, :mode, \'blocked\', \'OPTED_OUT\', \'Recipient has opted out of WhatsApp messages.\', :ik, :src, :ts)',
                 [
@@ -395,13 +393,13 @@ final class WhatsAppService
         if (!empty($input['template_id']) || !empty($input['template_name'])) {
             $messageType = 'template';
             if (!empty($input['template_id'])) {
-                $templateRow = Database::queryOne(
+                $templateRow = WhatsAppDatabase::queryOne(
                     'SELECT * FROM wa_templates WHERE id = :tid AND business_id = :bid AND is_active = 1 LIMIT 1',
                     [':tid' => (int)$input['template_id'], ':bid' => $businessId]
                 );
             } else {
                 $lang = trim((string)($input['language'] ?? 'en'));
-                $templateRow = Database::queryOne(
+                $templateRow = WhatsAppDatabase::queryOne(
                     'SELECT * FROM wa_templates WHERE template_name = :tn AND business_id = :bid AND language_code = :lang AND is_active = 1 LIMIT 1',
                     [':tn' => trim((string)$input['template_name']), ':bid' => $businessId, ':lang' => $lang]
                 );
@@ -431,7 +429,7 @@ final class WhatsAppService
         $pricing = self::resolveUnitPrice($clientId, $category);
         $now = self::now();
 
-        $messageId = Database::insert(
+        $messageId = WhatsAppDatabase::insert(
             'INSERT INTO wa_messages (
                 client_id, business_id, phone_number_id_ref, contact_id, template_id,
                 recipient_phone, direction, message_type, category, rendered_body, variables_json,
@@ -473,7 +471,7 @@ final class WhatsAppService
         ];
 
         if ($queueOnly) {
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_message_queue (client_id, business_id, message_id, payload_json, status, attempts, max_attempts, next_run_at, created_at)
                  VALUES (:cid, :bid, :mid, :payload, \'pending\', 0, 3, :nra, :ts)',
                 [
@@ -521,7 +519,7 @@ final class WhatsAppService
             : $provider->sendText($senderCtx, (string)$payload['to'], (string)$payload['text']);
 
         if ($res['ok']) {
-            Database::execute(
+            WhatsAppDatabase::execute(
                 "UPDATE wa_messages
                  SET status = 'sent', meta_message_id = :mid, sent_at = :ts, error_code = NULL, error_message = NULL
                  WHERE id = :id",
@@ -537,7 +535,7 @@ final class WhatsAppService
                 'mode'       => $senderCtx['api_mode'],
             ]);
         } else {
-            Database::execute(
+            WhatsAppDatabase::execute(
                 "UPDATE wa_messages
                  SET status = 'failed', error_code = :ec, error_message = :em
                  WHERE id = :id",
@@ -564,7 +562,7 @@ final class WhatsAppService
     public static function processQueue(int $limit = 25): array
     {
         $now = self::now();
-        $rows = Database::query(
+        $rows = WhatsAppDatabase::query(
             "SELECT * FROM wa_message_queue
              WHERE status = 'pending' AND next_run_at <= :now
              ORDER BY next_run_at ASC, id ASC
@@ -581,7 +579,7 @@ final class WhatsAppService
             $attempts = (int)$job['attempts'] + 1;
             $maxAttempts = max(1, (int)$job['max_attempts']);
 
-            Database::execute(
+            WhatsAppDatabase::execute(
                 "UPDATE wa_message_queue SET status = 'processing', attempts = :att, locked_at = :ts, updated_at = :ts2 WHERE id = :id",
                 [':att' => $attempts, ':ts' => $now, ':ts2' => $now, ':id' => $qid]
             );
@@ -590,18 +588,18 @@ final class WhatsAppService
             $senderCtx = self::resolveSenderContext($bid, isset($payload['phone_number_ref']) ? (int)$payload['phone_number_ref'] : null);
             if (!$senderCtx) {
                 $err = 'Active WhatsApp sender context not found.';
-                Database::execute(
+                WhatsAppDatabase::execute(
                     "UPDATE wa_message_queue SET status = 'failed', last_error = :err, updated_at = :ts WHERE id = :id",
                     [':err' => $err, ':ts' => self::now(), ':id' => $qid]
                 );
-                Database::execute("UPDATE wa_messages SET status = 'failed', error_code = 'NO_SENDER', error_message = :err WHERE id = :id", [':err' => $err, ':id' => $mid]);
+                WhatsAppDatabase::execute("UPDATE wa_messages SET status = 'failed', error_code = 'NO_SENDER', error_message = :err WHERE id = :id", [':err' => $err, ':id' => $mid]);
                 $stats['failed']++;
                 continue;
             }
 
             $res = self::dispatchNow($mid, $bid, $senderCtx, $payload);
             if ($res['ok']) {
-                Database::execute(
+                WhatsAppDatabase::execute(
                     "UPDATE wa_message_queue SET status = 'completed', last_error = NULL, updated_at = :ts WHERE id = :id",
                     [':ts' => self::now(), ':id' => $qid]
                 );
@@ -613,13 +611,13 @@ final class WhatsAppService
                     default => 900,
                 };
                 $nextRun = date('Y-m-d H:i:s', time() + $backoffSeconds);
-                Database::execute(
+                WhatsAppDatabase::execute(
                     "UPDATE wa_message_queue SET status = 'pending', next_run_at = :nra, last_error = :err, updated_at = :ts WHERE id = :id",
                     [':nra' => $nextRun, ':err' => (string)($res['error_message'] ?? ''), ':ts' => self::now(), ':id' => $qid]
                 );
                 $stats['retried']++;
             } else {
-                Database::execute(
+                WhatsAppDatabase::execute(
                     "UPDATE wa_message_queue SET status = 'failed', last_error = :err, updated_at = :ts WHERE id = :id",
                     [':err' => (string)($res['error_message'] ?? ''), ':ts' => self::now(), ':id' => $qid]
                 );
@@ -637,7 +635,7 @@ final class WhatsAppService
     public static function processScheduledJobs(int $limit = 25): array
     {
         $now = self::now();
-        $jobs = Database::query(
+        $jobs = WhatsAppDatabase::query(
             "SELECT * FROM wa_scheduled_jobs
              WHERE status = 'active' AND next_run_at IS NOT NULL AND next_run_at <= :now
              ORDER BY next_run_at ASC LIMIT " . max(1, min(100, $limit)),
@@ -664,7 +662,7 @@ final class WhatsAppService
 
             $type = (string)$job['schedule_type'];
             if ($type === 'once') {
-                Database::execute(
+                WhatsAppDatabase::execute(
                     "UPDATE wa_scheduled_jobs SET status = 'completed', last_run_at = :ts, next_run_at = NULL, updated_at = :ts2 WHERE id = :id",
                     [':ts' => $now, ':ts2' => $now, ':id' => $jid]
                 );
@@ -677,7 +675,7 @@ final class WhatsAppService
                     default   => '+1 day',
                 };
                 $nextRun = date('Y-m-d H:i:s', strtotime($interval, strtotime((string)$job['next_run_at'])) ?: time());
-                Database::execute(
+                WhatsAppDatabase::execute(
                     "UPDATE wa_scheduled_jobs SET last_run_at = :ts, next_run_at = :nra, updated_at = :ts2 WHERE id = :id",
                     [':ts' => $now, ':nra' => $nextRun, ':ts2' => $now, ':id' => $jid]
                 );
@@ -705,7 +703,7 @@ final class WhatsAppService
 
         if ($requireSignature && !$sigValid) {
             self::log('webhook_invalid_signature', 'security', null, null, 'meta_webhook', '/api/v1/whatsapp/webhook', 403);
-            Database::insert(
+            WhatsAppDatabase::insert(
                 'INSERT INTO wa_webhook_events (event_type, signature_valid, payload_json, processing_status, error_message, received_at)
                  VALUES (\'signature_rejected\', 0, :p, \'ignored\', \'Invalid X-Hub-Signature-256\', :ts)',
                 [':p' => $rawBody, ':ts' => self::now()]
@@ -722,7 +720,7 @@ final class WhatsAppService
                 $val = $change['value'] ?? [];
                 $phoneNumberId = (string)($val['metadata']['phone_number_id'] ?? '');
                 $numRow = $phoneNumberId !== ''
-                    ? Database::queryOne('SELECT client_id, business_id FROM wa_phone_numbers WHERE phone_number_id = :pid LIMIT 1', [':pid' => $phoneNumberId])
+                    ? WhatsAppDatabase::queryOne('SELECT client_id, business_id FROM wa_phone_numbers WHERE phone_number_id = :pid LIMIT 1', [':pid' => $phoneNumberId])
                     : null;
                 $cid = $numRow ? (int)$numRow['client_id'] : null;
                 $bid = $numRow ? (int)$numRow['business_id'] : null;
@@ -742,17 +740,17 @@ final class WhatsAppService
                         $errMsg = isset($st['errors'][0]['title']) ? (string)$st['errors'][0]['title'] : null;
                         $errCode = isset($st['errors'][0]['code']) ? (string)$st['errors'][0]['code'] : null;
                         if ($timeCol !== null) {
-                            $updatedStatuses += Database::execute(
+                            $updatedStatuses += WhatsAppDatabase::execute(
                                 "UPDATE wa_messages SET status = :st, {$timeCol} = :ts WHERE meta_message_id = :mid",
                                 [':st' => $statusVal, ':ts' => $tsRaw, ':mid' => $metaId]
                             );
                         } else {
-                            $updatedStatuses += Database::execute(
+                            $updatedStatuses += WhatsAppDatabase::execute(
                                 'UPDATE wa_messages SET status = :st, error_code = :ec, error_message = :em WHERE meta_message_id = :mid',
                                 [':st' => $statusVal, ':ec' => $errCode, ':em' => $errMsg, ':mid' => $metaId]
                             );
                         }
-                        Database::insert(
+                        WhatsAppDatabase::insert(
                             'INSERT INTO wa_webhook_events (client_id, business_id, event_type, meta_message_id, signature_valid, payload_json, processing_status, received_at)
                              VALUES (:cid, :bid, :et, :mid, :sv, :p, \'processed\', :ts)',
                             [
@@ -774,14 +772,14 @@ final class WhatsAppService
                     $text = strtoupper(trim((string)($inMsg['text']['body'] ?? '')));
                     $metaId = (string)($inMsg['id'] ?? '');
                     if ($bid !== null && $cid !== null && $from !== '' && in_array($text, ['STOP', 'UNSUBSCRIBE', 'OPTOUT', 'OPT OUT'], true)) {
-                        Database::execute(
+                        WhatsAppDatabase::execute(
                             "UPDATE wa_contacts SET consent_status = 'opted_out', opt_out_at = :ts, opt_out_reason = :r
                              WHERE business_id = :bid AND phone_e164 = :ph",
                             [':ts' => self::now(), ':r' => 'Inbound keyword: ' . $text, ':bid' => $bid, ':ph' => $from]
                         );
                         $optOuts++;
                     }
-                    Database::insert(
+                    WhatsAppDatabase::insert(
                         'INSERT INTO wa_webhook_events (client_id, business_id, event_type, meta_message_id, signature_valid, payload_json, processing_status, received_at)
                          VALUES (:cid, :bid, \'inbound_message\', :mid, :sv, :p, \'processed\', :ts)',
                         [
@@ -809,7 +807,7 @@ final class WhatsAppService
         $start = $period . '-01 00:00:00';
         $end = date('Y-m-t 23:59:59', strtotime($period . '-01') ?: time());
 
-        $sub = Database::queryOne(
+        $sub = WhatsAppDatabase::queryOne(
             "SELECT s.id, s.custom_price_monthly, p.price_monthly, p.currency
              FROM wa_client_subscriptions s
              INNER JOIN wa_subscription_plans p ON p.id = s.plan_id
@@ -822,7 +820,7 @@ final class WhatsAppService
             : 0.0;
         $currency = $sub ? (string)($sub['currency'] ?: 'INR') : 'INR';
 
-        $usage = Database::queryOne(
+        $usage = WhatsAppDatabase::queryOne(
             "SELECT COUNT(*) AS cnt, COALESCE(SUM(unit_price), 0) AS total_usage
              FROM wa_messages
              WHERE client_id = :cid AND created_at >= :s AND created_at <= :e AND status IN ('sent','delivered','read')",
@@ -835,7 +833,7 @@ final class WhatsAppService
         $totalAmount = round($subtotal + $taxAmount, 2);
         $invoiceNo = 'WA-' . str_replace('-', '', $period) . '-C' . $clientId . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
 
-        $invId = Database::insert(
+        $invId = WhatsAppDatabase::insert(
             'INSERT INTO wa_invoices (invoice_no, client_id, subscription_id, billing_period, subscription_charge, messages_count, usage_charge, subtotal, tax_rate, tax_amount, total_amount, currency, payment_status, created_at)
              VALUES (:no, :cid, :sid, :bp, :sc, :mc, :uc, :sub, :tr, :ta, :tot, :cur, \'pending\', :ts)',
             [

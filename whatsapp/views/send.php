@@ -2,7 +2,7 @@
 if (!defined('SBL_WA_APP')) exit;
 $whereBiz = $filterBizId > 0 ? 'WHERE business_id = ?' : '';
 $params = $filterBizId > 0 ? [$filterBizId] : [];
-$tpls = sbl_query_all("SELECT id, business_id, template_name, body_text, language_code FROM wa_templates WHERE approval_status = 'approved' AND is_active = 1 " . ($filterBizId > 0 ? 'AND business_id = ?' : '') . ' ORDER BY id DESC', $params);
+$tpls = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery("SELECT id, business_id, template_name, body_text, language_code FROM wa_templates WHERE approval_status = 'approved' AND is_active = 1 " . ($filterBizId > 0 ? 'AND business_id = ?' : '') . ' ORDER BY id DESC', $params);
 ?>
 <div class="row g-3">
   <div class="col-lg-7">

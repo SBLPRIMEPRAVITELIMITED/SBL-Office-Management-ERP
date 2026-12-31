@@ -1,6 +1,6 @@
 <?php
 if (!defined('SBL_WA_APP')) exit;
-$creds = sbl_query_all('SELECT id, business_id, account_id, app_id, token_preview, token_expires_at, is_active, rotated_at FROM wa_credentials ORDER BY id DESC LIMIT 100');
+$creds = \App\Services\WhatsApp\WhatsAppDatabase::safeQuery('SELECT id, business_id, account_id, app_id, token_preview, token_expires_at, is_active, rotated_at FROM wa_credentials ORDER BY id DESC LIMIT 100');
 ?>
 <div class="sbl-panel mb-3 border-primary">
   <h2 class="h6 fw-bold mb-2"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Store Encrypted Meta API Credentials (AES-256-GCM)</h2>
