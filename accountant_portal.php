@@ -5,6 +5,9 @@ sbl_require_ceo();
 
 $ceoUnlocked = !empty($_SESSION['sbl_ceo_portal_unlocked']);
 $ceoLedgerMode = $ceoUnlocked && (($_GET['view'] ?? '') === 'ceo_ledger' || ($_GET['export'] ?? '') === 'csv');
+if (!$ceoUnlocked) {
+    sbl_require_portal('accountant', null, 'Accountant Portal');
+}
 
 $pageTitle = ($ceoLedgerMode ? 'CEO Accounts & Payouts Ledger' : 'Accountant Portal — Data Entry') . ' — ' . APP_NAME;
 $activePage = 'accountant';

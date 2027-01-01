@@ -1,10 +1,19 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
-sbl_require_ceo();
+sbl_require_portal('recruiter', null, 'Job Recruiter Portal');
 
 $pageTitle = 'Job Recruiter Portal — ' . APP_NAME;
 $activePage = 'recruiter';
-$staff = sbl_query_all('SELECT id, name, email, phone, is_active, created_at FROM users ORDER BY id DESC LIMIT 30');
+$staff = sbl_query_all(
+    "SELECT u.id, u.name, u.email, u.phone, u.is_active, u.created_at,
+            GROUP_CONCAT(r.name ORDER BY r.id SEPARATOR ', ') AS role_names
+     FROM users u
+     LEFT JOIN user_roles ur ON ur.user_id = u.id
+     LEFT JOIN roles r ON r.id = ur.role_id
+     GROUP BY u.id, u.name, u.email, u.phone, u.is_active, u.created_at
+     ORDER BY u.id DESC
+     LIMIT 50"
+);
 
 require __DIR__ . '/includes/header.php';
 ?>
@@ -15,7 +24,9 @@ require __DIR__ . '/includes/header.php';
   </div>
   <div class="d-flex gap-2">
     <a href="create_account.php" class="btn btn-primary btn-sm"><i class="bi bi-person-plus me-1"></i> Onboard Employee</a>
-    <a href="manager_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-arrow-left me-1"></i> Manager Dashboard</a>
+    <?php if (sbl_can_access_portal('manager')): ?>
+      <a href="manager_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-arrow-left me-1"></i> Manager Dashboard</a>
+    <?php endif; ?>
   </div>
 </div>
 
@@ -30,9 +41,15 @@ require __DIR__ . '/includes/header.php';
   <?php if (empty($staff)): ?>
     <p class="text-secondary small mb-0">No employee records in MySQL yet. Use <strong>Onboard Employee</strong> above to add staff.</p>
   <?php else: ?>
-    <div class="table-responsive"><table class="table table-sm small mb-0"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Status</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table table-sm small mb-0"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th></tr></thead><tbody>
     <?php foreach ($staff as $u): ?>
-      <tr><td class="fw-semibold"><?= e($u['name'] ?? '—') ?></td><td><?= e($u['email'] ?? '—') ?></td><td><?= e($u['phone'] ?? '—') ?></td><td><span class="badge bg-success-subtle text-success"><?= !empty($u['is_active']) ? 'Active' : 'Inactive' ?></span></td></tr>
+      <tr>
+        <td class="fw-semibold"><?= e($u['name'] ?? '—') ?></td>
+        <td><?= e($u['email'] ?? '—') ?></td>
+        <td><?= e($u['phone'] ?? '—') ?></td>
+        <td><?= !empty($u['role_names']) ? '<span class="badge bg-dark-subtle text-dark">' . e($u['role_names']) . '</span>' : '<span class="badge bg-danger-subtle text-danger">Unassigned</span>' ?></td>
+        <td><span class="badge <?= !empty($u['is_active']) ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>"><?= !empty($u['is_active']) ? 'Active' : 'Inactive' ?></span></td>
+      </tr>
     <?php endforeach; ?>
     </tbody></table></div>
   <?php endif; ?>

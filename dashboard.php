@@ -3,6 +3,9 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
 sbl_require_ceo();
+if (!sbl_is_ceo()) {
+    sbl_render_access_denied('CEO & Founder Dashboard');
+}
 
 $pageTitle = 'CEO & Founder Dashboard — ' . APP_NAME;
 $activePage = 'dashboard';

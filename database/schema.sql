@@ -179,14 +179,26 @@ CREATE TABLE IF NOT EXISTS `audit_logs` (
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Default Department Roles
+-- Default Department & Granular RBAC Roles
 INSERT IGNORE INTO `roles` (`name`, `slug`, `dashboard_route`) VALUES
 ('CEO / Founder', 'ceo', '/dashboard.php'),
+('Manager / Operations', 'manager', '/manager_portal.php'),
 ('Digital Marketing', 'digital_marketing', '/marketing_portal.php'),
 ('Leads Telecaller', 'telecaller', '/telecaller_portal.php'),
 ('Sales Team', 'sales', '/sales_portal.php'),
-('IT Developers', 'developer', '/developer_portal.php'),
-('Existing Clients & AMC', 'amc', '/amc_portal.php'),
+('WhatsApp API Manager', 'whatsapp', '/whatsapp_portal.php'),
+('IT Lead (All Departments)', 'developer', '/developer_portal.php'),
+('Website Developer', 'dev_web', '/developer_portal.php?track=web'),
+('App Developer', 'dev_app', '/developer_portal.php?track=app'),
+('Software Developer', 'dev_erp', '/developer_portal.php?track=erp'),
+('AI Agent Developer', 'dev_ai_agent', '/developer_portal.php?track=ai_agent'),
+('Digital Marketing Executive', 'dev_marketing', '/developer_portal.php?track=marketing'),
+('AMC Head (All Services)', 'amc', '/amc_portal.php'),
+('Website AMC Support', 'amc_web', '/amc_portal.php?track=web'),
+('App AMC Support', 'amc_app', '/amc_portal.php?track=app'),
+('Software AMC Support', 'amc_erp', '/amc_portal.php?track=erp'),
+('AI Agent AMC Support', 'amc_ai_agent', '/amc_portal.php?track=ai_agent'),
+('Marketing Retainer AMC', 'amc_marketing', '/amc_portal.php?track=marketing'),
 ('Accountant', 'accountant', '/accountant_portal.php'),
 ('Job Recruiter', 'recruiter', '/recruiter_portal.php');
 

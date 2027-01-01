@@ -24,6 +24,7 @@ function sbl_ensure_schema(PDO $pdo): void
             sbl_ensure_amc_schema($pdo);
             sbl_ensure_accounting_columns($pdo);
             sbl_ensure_manager_schema($pdo);
+            sbl_ensure_rbac_roles($pdo);
             return;
         }
     } catch (Throwable $e) {
@@ -96,6 +97,7 @@ function sbl_ensure_schema(PDO $pdo): void
     sbl_ensure_amc_schema($pdo);
     sbl_ensure_accounting_columns($pdo);
     sbl_ensure_manager_schema($pdo);
+    sbl_ensure_rbac_roles($pdo);
 }
 
 /**
@@ -394,5 +396,51 @@ function sbl_ensure_manager_schema(PDO $pdo): void
         );
     } catch (Throwable $e) {
         error_log('[SBL Manager Schema] ' . $e->getMessage());
+    }
+}
+
+/**
+ * Ensures all granular RBAC department roles exist idempotently.
+ */
+function sbl_ensure_rbac_roles(PDO $pdo): void
+{
+    static $seeded = false;
+    if ($seeded) {
+        return;
+    }
+    $seeded = true;
+
+    $roles = [
+        ['CEO / Founder', 'ceo', '/dashboard.php'],
+        ['Manager / Operations', 'manager', '/manager_portal.php'],
+        ['Digital Marketing', 'digital_marketing', '/marketing_portal.php'],
+        ['Leads Telecaller', 'telecaller', '/telecaller_portal.php'],
+        ['Sales Team', 'sales', '/sales_portal.php'],
+        ['WhatsApp API Manager', 'whatsapp', '/whatsapp_portal.php'],
+        ['IT Lead (All Departments)', 'developer', '/developer_portal.php'],
+        ['Website Developer', 'dev_web', '/developer_portal.php?track=web'],
+        ['App Developer', 'dev_app', '/developer_portal.php?track=app'],
+        ['Software Developer', 'dev_erp', '/developer_portal.php?track=erp'],
+        ['AI Agent Developer', 'dev_ai_agent', '/developer_portal.php?track=ai_agent'],
+        ['Digital Marketing Executive', 'dev_marketing', '/developer_portal.php?track=marketing'],
+        ['AMC Head (All Services)', 'amc', '/amc_portal.php'],
+        ['Website AMC Support', 'amc_web', '/amc_portal.php?track=web'],
+        ['App AMC Support', 'amc_app', '/amc_portal.php?track=app'],
+        ['Software AMC Support', 'amc_erp', '/amc_portal.php?track=erp'],
+        ['AI Agent AMC Support', 'amc_ai_agent', '/amc_portal.php?track=ai_agent'],
+        ['Marketing Retainer AMC', 'amc_marketing', '/amc_portal.php?track=marketing'],
+        ['Accountant', 'accountant', '/accountant_portal.php'],
+        ['Job Recruiter', 'recruiter', '/recruiter_portal.php'],
+    ];
+
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT IGNORE INTO `roles` (`name`, `slug`, `dashboard_route`) VALUES (:name, :slug, :route)'
+        );
+        foreach ($roles as [$name, $slug, $route]) {
+            $stmt->execute([':name' => $name, ':slug' => $slug, ':route' => $route]);
+        }
+    } catch (Throwable $e) {
+        error_log('[SBL RBAC Roles Seed] ' . $e->getMessage());
     }
 }

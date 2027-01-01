@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
-sbl_require_ceo();
+sbl_require_portal('marketing', null, 'Digital Marketing Campaigns');
 
 $pageTitle = 'Digital Marketing Agency & Ad Campaigns — ' . APP_NAME;
 $activePage = 'marketing';
@@ -349,8 +349,10 @@ require __DIR__ . '/includes/header.php';
     </p>
   </div>
   <div class="d-flex gap-2">
-    <a href="developer_portal.php?track=marketing" class="btn btn-dark btn-sm"><i class="bi bi-diagram-3-fill me-1"></i> Marketing Department</a>
-    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
+    <?php if (sbl_can_access_portal('developer', 'marketing')): ?>
+      <a href="developer_portal.php?track=marketing" class="btn btn-dark btn-sm"><i class="bi bi-diagram-3-fill me-1"></i> Marketing Department</a>
+    <?php endif; ?>
+    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Home</a>
   </div>
 </div>
 
@@ -358,7 +360,7 @@ require __DIR__ . '/includes/header.php';
   <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <span><?= e($flashMsg) ?></span>
     <div class="d-flex gap-2">
-      <?php if ($showLeadsLink): ?>
+      <?php if ($showLeadsLink && sbl_can_access_portal('telecaller')): ?>
         <a href="telecaller_portal.php" class="btn btn-primary btn-sm py-0">
           Open Leads Management <i class="bi bi-arrow-right"></i>
         </a>

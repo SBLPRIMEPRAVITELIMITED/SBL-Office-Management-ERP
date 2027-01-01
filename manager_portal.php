@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
-sbl_require_ceo();
+sbl_require_portal('manager', null, 'Manager Portal');
 
 $pageTitle = 'Manager Portal — ' . APP_NAME;
 $activePage = 'manager';
@@ -230,7 +230,16 @@ if (empty($allTasks)) {
     $allTasks = $_SESSION['sbl_manager_tasks'];
 }
 
-$staff = sbl_query_all('SELECT id, name, email, phone, is_active, created_at FROM users ORDER BY id DESC LIMIT 50');
+$staff = sbl_query_all(
+    "SELECT u.id, u.name, u.email, u.phone, u.is_active, u.created_at,
+            GROUP_CONCAT(r.name ORDER BY r.id SEPARATOR ', ') AS role_names
+     FROM users u
+     LEFT JOIN user_roles ur ON ur.user_id = u.id
+     LEFT JOIN roles r ON r.id = ur.role_id
+     GROUP BY u.id, u.name, u.email, u.phone, u.is_active, u.created_at
+     ORDER BY u.id DESC
+     LIMIT 50"
+);
 
 // Categorize projects & compute KPIs
 $paidProjects = [];
@@ -336,8 +345,12 @@ require __DIR__ . '/includes/header.php';
   </div>
   <div class="d-flex flex-wrap gap-2">
     <a href="recruiter_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-person-check-fill me-1"></i> Job Recruiter Portal</a>
-    <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
-    <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> Departments</a>
+    <?php if (sbl_can_access_portal('sales')): ?>
+      <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
+    <?php endif; ?>
+    <?php if (sbl_can_access_portal('developer')): ?>
+      <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> Departments</a>
+    <?php endif; ?>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Home</a>
   </div>
 </div>
@@ -401,17 +414,37 @@ require __DIR__ . '/includes/header.php';
   <div class="bg-white border rounded-4 p-3 mb-4 shadow-sm">
     <div class="small fw-bold text-uppercase text-secondary mb-2" style="letter-spacing:.04em;">End-to-End Office Pipeline</div>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small">
-      <a href="telecaller_portal.php" class="text-decoration-none badge bg-primary-subtle text-primary px-3 py-2">1. Open Leads (<?= count($openLeads) ?>)</a>
+      <?php if (sbl_can_access_portal('telecaller')): ?>
+        <a href="telecaller_portal.php" class="text-decoration-none badge bg-primary-subtle text-primary px-3 py-2">1. Open Leads (<?= count($openLeads) ?>)</a>
+      <?php else: ?>
+        <span class="badge bg-primary-subtle text-primary px-3 py-2">1. Open Leads (<?= count($openLeads) ?>)</span>
+      <?php endif; ?>
       <i class="bi bi-arrow-right text-secondary"></i>
-      <a href="sales_portal.php" class="text-decoration-none badge bg-info-subtle text-info-emphasis px-3 py-2">2. Confirmed Sales (<?= $confirmedCount ?>)</a>
+      <?php if (sbl_can_access_portal('sales')): ?>
+        <a href="sales_portal.php" class="text-decoration-none badge bg-info-subtle text-info-emphasis px-3 py-2">2. Confirmed Sales (<?= $confirmedCount ?>)</a>
+      <?php else: ?>
+        <span class="badge bg-info-subtle text-info-emphasis px-3 py-2">2. Confirmed Sales (<?= $confirmedCount ?>)</span>
+      <?php endif; ?>
       <i class="bi bi-arrow-right text-secondary"></i>
-      <a href="developer_portal.php" class="text-decoration-none badge bg-dark-subtle text-dark px-3 py-2">3. In Execution (<?= count($inProgressProjects) ?>)</a>
+      <?php if (sbl_can_access_portal('developer')): ?>
+        <a href="developer_portal.php" class="text-decoration-none badge bg-dark-subtle text-dark px-3 py-2">3. In Execution (<?= count($inProgressProjects) ?>)</a>
+      <?php else: ?>
+        <span class="badge bg-dark-subtle text-dark px-3 py-2">3. In Execution (<?= count($inProgressProjects) ?>)</span>
+      <?php endif; ?>
       <i class="bi bi-arrow-right text-secondary"></i>
-      <a href="sales_portal.php#submitted-projects" class="text-decoration-none badge bg-warning-subtle text-dark px-3 py-2">4. Awaiting Payment (<?= count($awaitingProjects) ?>)</a>
+      <?php if (sbl_can_access_portal('sales')): ?>
+        <a href="sales_portal.php#submitted-projects" class="text-decoration-none badge bg-warning-subtle text-dark px-3 py-2">4. Awaiting Payment (<?= count($awaitingProjects) ?>)</a>
+      <?php else: ?>
+        <span class="badge bg-warning-subtle text-dark px-3 py-2">4. Awaiting Payment (<?= count($awaitingProjects) ?>)</span>
+      <?php endif; ?>
       <i class="bi bi-arrow-right text-secondary"></i>
       <a href="manager_portal.php?tab=payments" class="text-decoration-none badge bg-success text-white px-3 py-2">5. Paid (<?= count($paidProjects) ?>)</a>
       <i class="bi bi-arrow-right text-secondary"></i>
-      <a href="amc_portal.php" class="text-decoration-none badge bg-success-subtle text-success px-3 py-2">6. AMC (<?= count($allAmc) ?>)</a>
+      <?php if (sbl_can_access_portal('amc')): ?>
+        <a href="amc_portal.php" class="text-decoration-none badge bg-success-subtle text-success px-3 py-2">6. AMC (<?= count($allAmc) ?>)</a>
+      <?php else: ?>
+        <span class="badge bg-success-subtle text-success px-3 py-2">6. AMC (<?= count($allAmc) ?>)</span>
+      <?php endif; ?>
     </div>
   </div>
 
@@ -419,7 +452,9 @@ require __DIR__ . '/includes/header.php';
   <div class="sbl-panel mb-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h2 class="h6 fw-bold mb-0"><i class="bi bi-diagram-3-fill text-dark me-2"></i>Department Delivery &amp; Collections Snapshot</h2>
-      <a href="developer_portal.php" class="btn btn-outline-dark btn-sm py-0">Departments Portal</a>
+      <?php if (sbl_can_access_portal('developer')): ?>
+        <a href="developer_portal.php" class="btn btn-outline-dark btn-sm py-0">Departments Portal</a>
+      <?php endif; ?>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle small mb-0">
@@ -435,7 +470,7 @@ require __DIR__ . '/includes/header.php';
               <td><?= $dm['submitted'] ?></td>
               <td><?= $dm['paid'] ?></td>
               <td class="text-end fw-bold text-success">₹<?= number_format($dm['collected'], 2) ?></td>
-              <td class="text-end"><a href="developer_portal.php?track=<?= e($tk) ?>" class="btn btn-outline-secondary btn-sm py-0 px-2">View</a></td>
+              <td class="text-end"><?= sbl_can_access_portal('developer', $tk) ? '<a href="developer_portal.php?track=' . e($tk) . '" class="btn btn-outline-secondary btn-sm py-0 px-2">View</a>' : '<span class="text-secondary">—</span>' ?></td>
             </tr>
           <?php endforeach; ?>
         </tbody>
@@ -552,7 +587,9 @@ require __DIR__ . '/includes/header.php';
   <div class="sbl-panel">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h2 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split text-warning me-2"></i>Submitted Projects — Awaiting Sales Collection</h2>
-      <a href="sales_portal.php#submitted-projects" class="btn btn-outline-success btn-sm py-0">Open Sales Collection</a>
+      <?php if (sbl_can_access_portal('sales')): ?>
+        <a href="sales_portal.php#submitted-projects" class="btn btn-outline-success btn-sm py-0">Open Sales Collection</a>
+      <?php endif; ?>
     </div>
     <?php if (empty($awaitingProjects)): ?>
       <div class="text-center py-4 text-secondary small border rounded-3 bg-light">No submitted projects awaiting payment collection right now.</div>
@@ -610,7 +647,7 @@ require __DIR__ . '/includes/header.php';
                 <td><?= e($pr['client_name'] ?? '—') ?></td>
                 <td><span class="badge bg-<?= e($tm['color']) ?>-subtle text-<?= e($tm['color']) ?>"><?= e($tm['short']) ?></span></td>
                 <td><span class="badge bg-primary-subtle text-primary"><?= e(ucwords(str_replace('_', ' ', (string)($pr['status'] ?? 'ready_to_start')))) ?></span></td>
-                <td class="text-end"><a href="developer_portal.php?track=<?= e($tk) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">Open</a></td>
+                <td class="text-end"><?= sbl_can_access_portal('developer', $tk) ? '<a href="developer_portal.php?track=' . e($tk) . '" class="btn btn-outline-dark btn-sm py-0 px-2">Open</a>' : '<span class="text-secondary">—</span>' ?></td>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -625,7 +662,9 @@ require __DIR__ . '/includes/header.php';
       <div class="sbl-panel h-100">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <h2 class="h6 fw-bold mb-0"><i class="bi bi-shield-exclamation text-warning me-2"></i>AMC Renewals Due / Expiring</h2>
-          <a href="amc_portal.php" class="btn btn-outline-secondary btn-sm py-0">AMC Portal</a>
+          <?php if (sbl_can_access_portal('amc')): ?>
+            <a href="amc_portal.php" class="btn btn-outline-secondary btn-sm py-0">AMC Portal</a>
+          <?php endif; ?>
         </div>
         <?php if (empty($amcAlerts)): ?>
           <div class="text-center py-4 text-secondary small border rounded-3 bg-light">No AMC contracts overdue or expiring within 30 days.</div>
@@ -642,7 +681,7 @@ require __DIR__ . '/includes/header.php';
                     <td class="fw-semibold"><?= e($cl['client_name'] ?? '—') ?></td>
                     <td><?= e($tracks[$tk]['short']) ?></td>
                     <td><?= e($cl['amc_end_date'] ?? '—') ?></td>
-                    <td><a href="amc_portal.php?track=<?= e($tk) ?>" class="badge bg-warning-subtle text-dark text-decoration-none">Follow Up</a></td>
+                    <td><?= sbl_can_access_portal('amc', $tk) ? '<a href="amc_portal.php?track=' . e($tk) . '" class="badge bg-warning-subtle text-dark text-decoration-none">Follow Up</a>' : '<span class="badge bg-warning-subtle text-dark">Due</span>' ?></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
@@ -673,7 +712,7 @@ require __DIR__ . '/includes/header.php';
                     <td class="fw-semibold"><?= e($tk['client_name'] ?? '—') ?></td>
                     <td><?= e($tk['subject'] ?? '—') ?></td>
                     <td><span class="badge <?= ($tk['priority'] ?? '') === 'high' ? 'bg-danger text-white' : 'bg-warning-subtle text-dark' ?>"><?= e(ucfirst((string)($tk['priority'] ?? 'medium'))) ?></span></td>
-                    <td><a href="amc_portal.php?track=<?= e($tKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2"><?= e($tracks[$tKey]['short']) ?></a></td>
+                    <td><?= sbl_can_access_portal('amc', $tKey) ? '<a href="amc_portal.php?track=' . e($tKey) . '" class="btn btn-outline-dark btn-sm py-0 px-2">' . e($tracks[$tKey]['short']) . '</a>' : '<span class="badge bg-light text-dark border">' . e($tracks[$tKey]['short']) . '</span>' ?></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
@@ -810,7 +849,7 @@ require __DIR__ . '/includes/header.php';
     <?php else: ?>
       <div class="table-responsive">
         <table class="table table-sm table-hover align-middle small mb-0">
-          <thead class="table-light"><tr><th>#</th><th>Name</th><th>Email</th><th>Phone</th><th>Status</th></tr></thead>
+          <thead class="table-light"><tr><th>#</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th></tr></thead>
           <tbody>
             <?php foreach ($staff as $idx => $u): ?>
               <tr>
@@ -818,6 +857,7 @@ require __DIR__ . '/includes/header.php';
                 <td class="fw-semibold"><?= e($u['name'] ?? '—') ?></td>
                 <td><?= e($u['email'] ?? '—') ?></td>
                 <td><?= e($u['phone'] ?? '—') ?></td>
+                <td><?= !empty($u['role_names']) ? '<span class="badge bg-dark-subtle text-dark">' . e($u['role_names']) . '</span>' : '<span class="badge bg-danger-subtle text-danger">Unassigned</span>' ?></td>
                 <td><span class="badge <?= !empty($u['is_active']) ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>"><?= !empty($u['is_active']) ? 'Active' : 'Inactive' ?></span></td>
               </tr>
             <?php endforeach; ?>

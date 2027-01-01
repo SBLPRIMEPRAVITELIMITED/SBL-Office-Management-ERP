@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 
 if (sbl_is_logged_in()) {
-    header('Location: index.php');
+    header('Location: ' . sbl_home_url());
     exit;
 }
 
@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $password = (string)($_POST['password'] ?? '');
         $res = sbl_attempt_ceo_login($username, $password);
         if ($res['ok']) {
-            header('Location: index.php');
+            header('Location: ' . sbl_home_url());
             exit;
         }
         $error = $res['error'] ?? 'Unable to sign in.';

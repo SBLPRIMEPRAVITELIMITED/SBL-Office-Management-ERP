@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
-sbl_require_ceo();
+sbl_require_portal('sales', null, 'Sales Management Portal');
 
 $pageTitle = 'Sales Management Portal — ' . APP_NAME;
 $activePage = 'sales';
@@ -370,10 +370,18 @@ require __DIR__ . '/includes/header.php';
     </p>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <a href="telecaller_portal.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-telephone me-1"></i> Leads Mgmt</a>
-    <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3-fill me-1"></i> Departments</a>
-    <a href="manager_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cash-coin me-1"></i> Manager</a>
-    <a href="amc_portal.php" class="btn btn-outline-warning btn-sm"><i class="bi bi-shield-check me-1"></i> AMC Portal</a>
+    <?php if (sbl_can_access_portal('telecaller')): ?>
+      <a href="telecaller_portal.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-telephone me-1"></i> Leads Mgmt</a>
+    <?php endif; ?>
+    <?php if (sbl_can_access_portal('developer')): ?>
+      <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3-fill me-1"></i> Departments</a>
+    <?php endif; ?>
+    <?php if (sbl_can_access_portal('manager')): ?>
+      <a href="manager_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cash-coin me-1"></i> Manager</a>
+    <?php endif; ?>
+    <?php if (sbl_can_access_portal('amc')): ?>
+      <a href="amc_portal.php" class="btn btn-outline-warning btn-sm"><i class="bi bi-shield-check me-1"></i> AMC Portal</a>
+    <?php endif; ?>
     <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Home</a>
   </div>
 </div>
@@ -382,7 +390,7 @@ require __DIR__ . '/includes/header.php';
   <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <span><?= e($flashMsg) ?></span>
     <div class="d-flex flex-wrap gap-2">
-      <?php if ($lastRoutedTrack !== ''): ?>
+      <?php if ($lastRoutedTrack !== '' && sbl_can_access_portal('developer', $lastRoutedTrack)): ?>
         <a href="developer_portal.php?track=<?= e($lastRoutedTrack) ?>" class="btn btn-sm btn-dark py-0">
           Open <?= e($tracks[$lastRoutedTrack]['short']) ?> Dept <i class="bi bi-arrow-right"></i>
         </a>
@@ -392,12 +400,12 @@ require __DIR__ . '/includes/header.php';
           <i class="bi bi-whatsapp me-1"></i> <?= e($customerWaLabel) ?>
         </a>
       <?php endif; ?>
-      <?php if ($showManagerLink): ?>
+      <?php if ($showManagerLink && sbl_can_access_portal('manager')): ?>
         <a href="manager_portal.php?tab=payments" class="btn btn-sm btn-success py-0">
           Open Manager Payments <i class="bi bi-arrow-right"></i>
         </a>
       <?php endif; ?>
-      <?php if ($lastAmcTrack !== ''): ?>
+      <?php if ($lastAmcTrack !== '' && sbl_can_access_portal('amc', $lastAmcTrack)): ?>
         <a href="amc_portal.php?track=<?= e($lastAmcTrack) ?>" class="btn btn-sm btn-success py-0">
           Open <?= e($tracks[$lastAmcTrack]['short']) ?> AMC <i class="bi bi-arrow-right"></i>
         </a>
@@ -456,7 +464,7 @@ require __DIR__ . '/includes/header.php';
     <?php if (empty($confirmedSales)): ?>
       <div class="text-center py-4 text-secondary small border rounded-3 bg-light">
         <i class="bi bi-cart-x fs-3 d-block mb-1 opacity-50"></i>
-        No confirmed sales yet. Convert an enquiry to <strong>Confirmed Sale</strong> inside <a href="telecaller_portal.php">Leads Management</a>.
+        No confirmed sales yet. Convert an enquiry to <strong>Confirmed Sale</strong> inside <?= sbl_can_access_portal('telecaller') ? '<a href="telecaller_portal.php">Leads Management</a>' : '<strong>Leads Management</strong>' ?>.
       </div>
     <?php else: ?>
       <div class="table-responsive">
@@ -491,7 +499,11 @@ require __DIR__ . '/includes/header.php';
                 <td><?= $isSent ? '<span class="badge bg-primary-subtle text-primary">Sent to ' . e($tMeta['short']) . '</span>' : '<span class="badge bg-warning-subtle text-dark">Pending Send</span>' ?></td>
                 <td class="text-end text-nowrap">
                   <?php if ($isSent): ?>
-                    <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">Open Dept <i class="bi bi-arrow-right"></i></a>
+                    <?php if (sbl_can_access_portal('developer', $trackKey)): ?>
+                      <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">Open Dept <i class="bi bi-arrow-right"></i></a>
+                    <?php else: ?>
+                      <span class="badge bg-primary-subtle text-primary">Assigned</span>
+                    <?php endif; ?>
                   <?php else: ?>
                     <button type="button" class="btn btn-dark btn-sm py-0 px-2" data-sale="<?= e($payload) ?>" onclick="openDispatchModal(this)">
                       <i class="bi bi-send-fill me-1"></i> Send to Department
@@ -539,7 +551,7 @@ require __DIR__ . '/includes/header.php';
                 <td><span class="badge bg-<?= e($tm['color']) ?>-subtle text-<?= e($tm['color']) ?>"><?= e($tm['label']) ?></span></td>
                 <td>₹<?= number_format((float)($pr['deal_amount'] ?? 0), 2) ?></td>
                 <td><span class="badge bg-primary-subtle text-primary"><?= e(ucwords(str_replace('_', ' ', (string)($pr['status'] ?? 'ready_to_start')))) ?></span></td>
-                <td class="text-end"><a href="developer_portal.php?track=<?= e($tk) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">Open Dept</a></td>
+                <td class="text-end"><?= sbl_can_access_portal('developer', $tk) ? '<a href="developer_portal.php?track=' . e($tk) . '" class="btn btn-outline-dark btn-sm py-0 px-2">Open Dept</a>' : '<span class="text-secondary small">Working</span>' ?></td>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -696,7 +708,9 @@ require __DIR__ . '/includes/header.php';
         <h2 class="h6 fw-bold mb-0"><i class="bi bi-shield-check text-success me-2"></i>6. AMC Contracts (Sales → Department AMC Portal)</h2>
         <div class="text-secondary" style="font-size:0.74rem;">Create annual maintenance contracts directly here — automatically synced to each IT department's AMC portal.</div>
       </div>
-      <a href="amc_portal.php" class="btn btn-outline-success btn-sm py-0">Open Full AMC Portal</a>
+      <?php if (sbl_can_access_portal('amc')): ?>
+        <a href="amc_portal.php" class="btn btn-outline-success btn-sm py-0">Open Full AMC Portal</a>
+      <?php endif; ?>
     </div>
 
     <form method="post" action="sales_portal.php?box=<?= e($activeBox) ?>" class="row g-2 small bg-light border rounded-3 p-3 mb-3">
@@ -752,7 +766,7 @@ require __DIR__ . '/includes/header.php';
                 <td><?= e($cl['amc_end_date'] ?? '—') ?></td>
                 <td><?= (float)($cl['amc_fee'] ?? 0) > 0 ? '₹' . number_format((float)$cl['amc_fee']) : '—' ?></td>
                 <td><span class="badge bg-success-subtle text-success"><?= e(ucfirst((string)($cl['status'] ?? 'active'))) ?></span></td>
-                <td class="text-end"><a href="amc_portal.php?track=<?= e($tk) ?>" class="btn btn-outline-success btn-sm py-0 px-2">Open AMC</a></td>
+                <td class="text-end"><?= sbl_can_access_portal('amc', $tk) ? '<a href="amc_portal.php?track=' . e($tk) . '" class="btn btn-outline-success btn-sm py-0 px-2">Open AMC</a>' : '<span class="badge bg-success-subtle text-success">Synced</span>' ?></td>
               </tr>
             <?php endforeach; ?>
           </tbody>

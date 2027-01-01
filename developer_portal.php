@@ -2,13 +2,26 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
-sbl_require_ceo();
-
 $tracks = sbl_all_tracks();
 $requestedTrack = trim((string)($_GET['track'] ?? ''));
 $isSingleDept = $requestedTrack !== '' && isset($tracks[$requestedTrack]);
 $activeTrack = $isSingleDept ? $requestedTrack : null;
 $activeMeta = $isSingleDept ? $tracks[$activeTrack] : null;
+
+sbl_require_ceo();
+$allowedDevTracks = sbl_allowed_dev_tracks();
+if (empty($allowedDevTracks)) {
+    sbl_render_access_denied('Departments Management Portal');
+}
+if (!$isSingleDept) {
+    // Redirect single-department developers straight to their own private workspace
+    if (!sbl_is_ceo() && !sbl_has_any_role(['developer']) && count($allowedDevTracks) === 1) {
+        header('Location: developer_portal.php?track=' . $allowedDevTracks[0]);
+        exit;
+    }
+} elseif (!in_array($activeTrack, $allowedDevTracks, true)) {
+    sbl_render_access_denied($activeMeta['label'] . ' Portal');
+}
 
 $pageTitle = ($activeMeta ? $activeMeta['label'] . ' Portal' : 'Departments Management Portal') . ' — ' . APP_NAME;
 $activePage = 'developer';
@@ -186,8 +199,12 @@ require __DIR__ . '/includes/header.php';
       </p>
     </div>
     <div class="d-flex gap-2">
-      <a href="telecaller_portal.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-telephone me-1"></i> Leads Mgmt</a>
-      <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
+      <?php if (sbl_can_access_portal('telecaller')): ?>
+        <a href="telecaller_portal.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-telephone me-1"></i> Leads Mgmt</a>
+      <?php endif; ?>
+      <?php if (sbl_can_access_portal('sales')): ?>
+        <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
+      <?php endif; ?>
       <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Home</a>
     </div>
   </div>
@@ -196,6 +213,9 @@ require __DIR__ . '/includes/header.php';
     <?php
     $stepNo = 0;
     foreach ($tracks as $key => $meta):
+      if (!in_array($key, $allowedDevTracks, true)) {
+          continue;
+      }
       $stepNo++;
     ?>
       <div class="bg-white border rounded-4 p-3 p-md-4 shadow-sm" style="border-left:5px solid var(--bs-<?= e($meta['color']) ?>) !important;">
@@ -214,7 +234,7 @@ require __DIR__ . '/includes/header.php';
           </div>
 
           <div class="d-flex flex-wrap gap-2">
-            <?php if ($key === 'marketing'): ?>
+            <?php if ($key === 'marketing' && sbl_can_access_portal('marketing')): ?>
               <a href="marketing_portal.php" class="btn btn-outline-warning btn-sm fw-semibold">
                 <i class="bi bi-megaphone-fill me-1"></i> Campaigns
               </a>
@@ -248,18 +268,22 @@ require __DIR__ . '/includes/header.php';
       </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <?php if ($activeTrack === 'marketing'): ?>
+      <?php if ($activeTrack === 'marketing' && sbl_can_access_portal('marketing')): ?>
         <a href="marketing_portal.php" class="btn btn-warning btn-sm fw-semibold"><i class="bi bi-megaphone-fill me-1"></i> Campaigns &amp; GST Ads</a>
       <?php endif; ?>
-      <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-arrow-left me-1"></i> Departments</a>
-      <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
+      <?php if (sbl_is_ceo() || sbl_has_any_role(['developer']) || count($allowedDevTracks) > 1): ?>
+        <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-arrow-left me-1"></i> Departments</a>
+      <?php endif; ?>
+      <?php if (sbl_can_access_portal('sales')): ?>
+        <a href="sales_portal.php" class="btn btn-outline-success btn-sm"><i class="bi bi-cart-check me-1"></i> Sales Mgmt</a>
+      <?php endif; ?>
     </div>
   </div>
 
   <?php if ($flashMsg !== ''): ?>
     <div class="alert alert-<?= e($flashType) ?> py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
       <span><?= e($flashMsg) ?></span>
-      <?php if ($showSalesSubLink): ?>
+      <?php if ($showSalesSubLink && sbl_can_access_portal('sales')): ?>
         <a href="sales_portal.php#submitted-projects" class="btn btn-success btn-sm py-0">
           Open Submitted Projects in Sales <i class="bi bi-arrow-right"></i>
         </a>
@@ -307,7 +331,7 @@ require __DIR__ . '/includes/header.php';
     <?php if (empty($myLeads)): ?>
       <div class="text-center py-4 text-secondary small border rounded-3 bg-light">
         <i class="bi bi-inbox fs-3 d-block mb-1 opacity-50"></i>
-        No leads routed to <strong><?= e($activeMeta['label']) ?></strong> yet. Leads added with service <strong><?= e($activeMeta['service']) ?></strong> in <a href="telecaller_portal.php">Lead Management</a> appear here automatically.
+        No leads routed to <strong><?= e($activeMeta['label']) ?></strong> yet. Leads added with service <strong><?= e($activeMeta['service']) ?></strong> in <?= sbl_can_access_portal('telecaller') ? '<a href="telecaller_portal.php">Lead Management</a>' : '<strong>Lead Management</strong>' ?> appear here automatically.
       </div>
     <?php else: ?>
       <div class="table-responsive">
@@ -381,7 +405,7 @@ require __DIR__ . '/includes/header.php';
     <?php if (empty($myProjects)): ?>
       <div class="text-center py-4 text-secondary small border rounded-3 bg-light">
         <i class="bi bi-folder2-open fs-3 d-block mb-1 opacity-50"></i>
-        No projects assigned to <strong><?= e($activeMeta['label']) ?></strong> yet. Send a confirmed client from <a href="sales_portal.php">Sales Management</a>.
+        No projects assigned to <strong><?= e($activeMeta['label']) ?></strong> yet. Send a confirmed client from <?= sbl_can_access_portal('sales') ? '<a href="sales_portal.php">Sales Management</a>' : '<strong>Sales Management</strong>' ?>.
       </div>
     <?php else: ?>
       <div class="table-responsive">
@@ -452,9 +476,13 @@ require __DIR__ . '/includes/header.php';
                       </button>
                     </form>
                   <?php elseif ($st === 'submitted'): ?>
-                    <a href="sales_portal.php#submitted-projects" class="btn btn-outline-success btn-sm py-0 px-2">
-                      In Sales <i class="bi bi-arrow-right"></i>
-                    </a>
+                    <?php if (sbl_can_access_portal('sales')): ?>
+                      <a href="sales_portal.php#submitted-projects" class="btn btn-outline-success btn-sm py-0 px-2">
+                        In Sales <i class="bi bi-arrow-right"></i>
+                      </a>
+                    <?php else: ?>
+                      <span class="badge bg-success-subtle text-success">Submitted to Sales</span>
+                    <?php endif; ?>
                   <?php else: ?>
                     <form method="post" action="developer_portal.php?track=<?= e($activeTrack) ?>" class="d-inline">
                       <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">

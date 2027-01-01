@@ -6,7 +6,7 @@ define('SBL_WA_UI_ONLY', true);
 
 require_once __DIR__ . '/includes/auth.php';
 
-sbl_require_ceo();
+sbl_require_portal('whatsapp', null, 'WhatsApp Business API Management');
 
 /**
  * Pure frontend UI helper while database is detached.

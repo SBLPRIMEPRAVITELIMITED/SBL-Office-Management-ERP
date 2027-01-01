@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
 require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
-sbl_require_ceo();
+sbl_require_portal('telecaller', null, 'Lead Management');
 
 use App\Services\WebsiteLeadStore;
 
@@ -462,9 +462,13 @@ require __DIR__ . '/includes/header.php';
     </p>
   </div>
   <div class="d-flex gap-2">
-    <a href="sales_portal.php" class="btn btn-success btn-sm"><i class="bi bi-cart-check-fill me-1"></i> Sales Mgmt (<?= $stats['sent_to_team'] ?>)</a>
-    <a href="developer_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-code-square me-1"></i> Product Role Portals</a>
-    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Portals</a>
+    <?php if (sbl_can_access_portal('sales')): ?>
+      <a href="sales_portal.php" class="btn btn-success btn-sm"><i class="bi bi-cart-check-fill me-1"></i> Sales Mgmt (<?= $stats['sent_to_team'] ?>)</a>
+    <?php endif; ?>
+    <?php if (sbl_can_access_portal('developer')): ?>
+      <a href="developer_portal.php" class="btn btn-dark btn-sm"><i class="bi bi-code-square me-1"></i> Product Role Portals</a>
+    <?php endif; ?>
+    <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Home</a>
   </div>
 </div>
 
@@ -476,7 +480,11 @@ require __DIR__ . '/includes/header.php';
   <i class="bi bi-arrow-right text-secondary"></i>
   <span class="badge bg-success-subtle text-success px-2 py-1">3. Client Quotation OK</span>
   <i class="bi bi-arrow-right text-secondary"></i>
-  <a href="developer_portal.php" class="text-decoration-none badge bg-dark px-2 py-1">4. Sent to Product Team (<?= $stats['sent_to_team'] ?>)</a>
+  <?php if (sbl_can_access_portal('developer')): ?>
+    <a href="developer_portal.php" class="text-decoration-none badge bg-dark px-2 py-1">4. Sent to Product Team (<?= $stats['sent_to_team'] ?>)</a>
+  <?php else: ?>
+    <span class="badge bg-dark px-2 py-1">4. Sent to Product Team (<?= $stats['sent_to_team'] ?>)</span>
+  <?php endif; ?>
 </div>
 
 <?php if ($flashMsg !== ''): ?>
@@ -488,12 +496,12 @@ require __DIR__ . '/includes/header.php';
           <i class="bi bi-whatsapp me-1"></i> <?= e($waActionLabel) ?>
         </a>
       <?php endif; ?>
-      <?php if ($showSalesLink): ?>
+      <?php if ($showSalesLink && sbl_can_access_portal('sales')): ?>
         <a href="sales_portal.php" class="btn btn-success btn-sm py-0">
           Open Sales Management <i class="bi bi-arrow-right"></i>
         </a>
       <?php endif; ?>
-      <?php if ($routedTrack !== ''): ?>
+      <?php if ($routedTrack !== '' && sbl_can_access_portal('developer', $routedTrack)): ?>
         <a href="developer_portal.php?track=<?= e($routedTrack) ?>" class="btn btn-dark btn-sm py-0">
           Open <?= e($tracks[$routedTrack]['label']) ?> <i class="bi bi-arrow-right"></i>
         </a>
@@ -796,13 +804,21 @@ $erpSynced = ($erpCode &gt;= 200 &amp;&amp; $erpCode &lt; 300);</pre>
                   <a href="https://wa.me/<?= e($waDigits) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm py-0 px-2" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
                 <?php endif; ?>
                 <?php if ($st === 'won'): ?>
-                  <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">
-                    Open <?= e($tMeta['short']) ?> <i class="bi bi-arrow-right"></i>
-                  </a>
+                  <?php if (sbl_can_access_portal('developer', $trackKey)): ?>
+                    <a href="developer_portal.php?track=<?= e($trackKey) ?>" class="btn btn-outline-dark btn-sm py-0 px-2">
+                      Open <?= e($tMeta['short']) ?> <i class="bi bi-arrow-right"></i>
+                    </a>
+                  <?php else: ?>
+                    <span class="badge bg-dark-subtle text-dark">Sent to <?= e($tMeta['short']) ?></span>
+                  <?php endif; ?>
                 <?php elseif ($st === 'confirmed'): ?>
-                  <a href="sales_portal.php" class="btn btn-outline-success btn-sm py-0 px-2">
-                    In Sales Mgmt <i class="bi bi-arrow-right"></i>
-                  </a>
+                  <?php if (sbl_can_access_portal('sales')): ?>
+                    <a href="sales_portal.php" class="btn btn-outline-success btn-sm py-0 px-2">
+                      In Sales Mgmt <i class="bi bi-arrow-right"></i>
+                    </a>
+                  <?php else: ?>
+                    <span class="badge bg-success-subtle text-success">In Sales</span>
+                  <?php endif; ?>
                 <?php else: ?>
                   <button type="button" class="btn btn-primary btn-sm py-0 px-2" data-lead="<?= e($payload) ?>" onclick="openQuoteModal(this, 'send_quotation')">
                     <i class="bi bi-file-earmark-text me-1"></i> Quote

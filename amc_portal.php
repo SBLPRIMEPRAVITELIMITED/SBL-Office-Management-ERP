@@ -1,8 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
-sbl_require_ceo();
-
 $tracks = sbl_all_tracks();
 $amcScopes = [
     'web'       => 'Website AMC, domain, hosting, SSL, backups & redesign renewals.',
@@ -16,6 +14,20 @@ $requestedTrack = trim((string)($_GET['track'] ?? ''));
 $isSingleDept = $requestedTrack !== '' && isset($tracks[$requestedTrack]);
 $activeTrack = $isSingleDept ? $requestedTrack : null;
 $activeMeta = $isSingleDept ? $tracks[$activeTrack] : null;
+
+sbl_require_ceo();
+$allowedAmcTracks = sbl_allowed_amc_tracks();
+if (empty($allowedAmcTracks)) {
+    sbl_render_access_denied('Existing Clients & AMC');
+}
+if (!$isSingleDept) {
+    if (!sbl_is_ceo() && !sbl_has_any_role(['amc']) && count($allowedAmcTracks) === 1) {
+        header('Location: amc_portal.php?track=' . $allowedAmcTracks[0]);
+        exit;
+    }
+} elseif (!in_array($activeTrack, $allowedAmcTracks, true)) {
+    sbl_render_access_denied($activeMeta['label'] . ' AMC');
+}
 
 $pageTitle = ($activeMeta ? $activeMeta['label'] . ' AMC' : 'Existing Clients & AMC') . ' — ' . APP_NAME;
 $activePage = 'amc';
@@ -330,7 +342,9 @@ require __DIR__ . '/includes/header.php';
       </p>
     </div>
     <div class="d-flex gap-2">
-      <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> Departments</a>
+      <?php if (sbl_can_access_portal('developer')): ?>
+        <a href="developer_portal.php" class="btn btn-outline-dark btn-sm"><i class="bi bi-diagram-3 me-1"></i> Departments</a>
+      <?php endif; ?>
       <a href="index.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Home</a>
     </div>
   </div>
@@ -339,6 +353,9 @@ require __DIR__ . '/includes/header.php';
     <?php
     $stepNo = 0;
     foreach ($tracks as $key => $meta):
+      if (!in_array($key, $allowedAmcTracks, true)) {
+          continue;
+      }
       $stepNo++;
       $scopeText = $amcScopes[$key] ?? $meta['desc'];
     ?>
@@ -383,10 +400,14 @@ require __DIR__ . '/includes/header.php';
       </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <a href="developer_portal.php?track=<?= e($activeTrack) ?>" class="btn btn-outline-dark btn-sm">
-        <i class="bi <?= e($activeMeta['icon']) ?> me-1"></i> <?= e($activeMeta['short']) ?> Dept
-      </a>
-      <a href="amc_portal.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All AMC Services</a>
+      <?php if (sbl_can_access_portal('developer', $activeTrack)): ?>
+        <a href="developer_portal.php?track=<?= e($activeTrack) ?>" class="btn btn-outline-dark btn-sm">
+          <i class="bi <?= e($activeMeta['icon']) ?> me-1"></i> <?= e($activeMeta['short']) ?> Dept
+        </a>
+      <?php endif; ?>
+      <?php if (sbl_is_ceo() || sbl_has_any_role(['amc']) || count($allowedAmcTracks) > 1): ?>
+        <a href="amc_portal.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All AMC Services</a>
+      <?php endif; ?>
     </div>
   </div>
 
