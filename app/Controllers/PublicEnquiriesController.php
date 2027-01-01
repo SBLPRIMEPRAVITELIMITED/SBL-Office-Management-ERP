@@ -11,7 +11,14 @@ use App\Services\WebsiteLeadStore;
  * Public server-to-server lead capture endpoint for company website instant forms
  * (e.g. https://happy-paleturquoise-penguin-45.hostingersite.com/api/submit-lead.php).
  *
- * Auth header (one of):
+ * Routes:
+ *   - POST /api/webhooks/website-lead (primary — matches Website sbl_sync_lead_to_erp())
+ *   - POST /api/webhooks/website
+ *   - POST /api/v1/public/enquiries
+ *   - POST /api/v1/public/leads
+ *
+ * Auth header (case-insensitive, with getallheaders() fallback for LiteSpeed/Apache/Nginx):
+ *   - X-SBL-Webhook-Key (primary)
  *   - X-Zippy-Api-Key
  *   - X-SBL-Lead-Key
  *   - X-API-Key
@@ -21,12 +28,36 @@ final class PublicEnquiriesController
 {
     private static function extractApiKey(): string
     {
-        foreach (['HTTP_X_ZIPPY_API_KEY', 'HTTP_X_SBL_LEAD_KEY', 'HTTP_X_API_KEY'] as $hdr) {
+        foreach ([
+            'HTTP_X_SBL_WEBHOOK_KEY',
+            'HTTP_X_ZIPPY_API_KEY',
+            'HTTP_X_SBL_LEAD_KEY',
+            'HTTP_X_API_KEY',
+        ] as $hdr) {
             if (!empty($_SERVER[$hdr])) {
                 return trim((string)$_SERVER[$hdr]);
             }
         }
-        $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+
+        if (function_exists('getallheaders')) {
+            $headers = getallheaders();
+            if (is_array($headers)) {
+                $lower = [];
+                foreach ($headers as $k => $v) {
+                    $lower[strtolower((string)$k)] = trim((string)$v);
+                }
+                foreach (['x-sbl-webhook-key', 'x-zippy-api-key', 'x-sbl-lead-key', 'x-api-key'] as $hk) {
+                    if (!empty($lower[$hk])) {
+                        return $lower[$hk];
+                    }
+                }
+                if (!empty($lower['authorization']) && str_starts_with($lower['authorization'], 'Bearer ')) {
+                    return trim(substr($lower['authorization'], 7));
+                }
+            }
+        }
+
+        $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
         if (str_starts_with($auth, 'Bearer ')) {
             return trim(substr($auth, 7));
         }

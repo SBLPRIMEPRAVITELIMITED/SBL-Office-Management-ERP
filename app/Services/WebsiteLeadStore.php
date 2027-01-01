@@ -121,12 +121,21 @@ final class WebsiteLeadStore
 
     public static function envApiKey(): string
     {
-        $key = defined('WEBSITE_LEAD_API_KEY') ? (string)WEBSITE_LEAD_API_KEY : '';
-        if ($key === '') {
-            $envVal = getenv('WEBSITE_LEAD_API_KEY') ?: getenv('ZIPPY_PUBLIC_API_KEY');
-            $key = is_string($envVal) ? $envVal : '';
+        foreach (['SBL_WEBSITE_WEBHOOK_KEY', 'WEBSITE_LEAD_API_KEY'] as $constName) {
+            if (defined($constName) && trim((string)constant($constName)) !== '') {
+                return trim((string)constant($constName));
+            }
         }
-        return trim($key);
+        foreach (['SBL_WEBSITE_WEBHOOK_KEY', 'WEBSITE_LEAD_API_KEY', 'ZIPPY_PUBLIC_API_KEY'] as $envName) {
+            $envVal = getenv($envName);
+            if (is_string($envVal) && trim($envVal) !== '') {
+                return trim($envVal);
+            }
+            if (isset($_ENV[$envName]) && trim((string)$_ENV[$envName]) !== '') {
+                return trim((string)$_ENV[$envName]);
+            }
+        }
+        return '';
     }
 
     public static function getApiKey(): string
@@ -264,7 +273,7 @@ final class WebsiteLeadStore
         $rawSource = trim((string)($input['source'] ?? 'website_instant_form'));
         $sourceLabel = self::normalizeSourceLabel($rawSource);
         $budget = max(0.0, (float)($input['budget'] ?? 0));
-        $externalId = trim((string)($input['external_lead_id'] ?? $input['lead_id'] ?? ''));
+        $externalId = trim((string)($input['website_lead_id'] ?? $input['external_lead_id'] ?? $input['lead_id'] ?? ''));
 
         $phoneDigits = preg_replace('/[^0-9]/', '', $phone) ?? '';
         if (mb_strlen($name) < 2) {
@@ -289,7 +298,7 @@ final class WebsiteLeadStore
             }
         }
         if ($externalId !== '') {
-            $metaParts[] = 'Web Ref #' . substr($externalId, 0, 40);
+            $metaParts[] = 'Website Lead #' . substr($externalId, 0, 40);
         }
         if ($isInternalTest) {
             $metaParts[] = '[Test Submission]';
@@ -426,9 +435,12 @@ final class WebsiteLeadStore
     {
         return [
             'ok'          => true,
+            'synced'      => true,
+            'configured'  => true,
             'status_code' => $duplicate ? 200 : 201,
             'status'      => 'success',
             'lead_id'     => $leadId,
+            'erp_lead_id' => $leadId,
             'erp_synced'  => true,
             'track'       => $track,
             'service'     => $service,
@@ -436,12 +448,15 @@ final class WebsiteLeadStore
             'duplicate'   => $duplicate,
             'message'     => $duplicate ? 'Lead already recorded.' : 'Lead received and synced to SBL Lead Management.',
             'data'        => [
-                'lead_id'    => $leadId,
-                'erp_synced' => true,
-                'track'      => $track,
-                'service'    => $service,
-                'storage'    => $storage,
-                'duplicate'  => $duplicate,
+                'lead_id'     => $leadId,
+                'erp_lead_id' => $leadId,
+                'erp_synced'  => true,
+                'synced'      => true,
+                'configured'  => true,
+                'track'       => $track,
+                'service'     => $service,
+                'storage'     => $storage,
+                'duplicate'   => $duplicate,
             ],
         ];
     }

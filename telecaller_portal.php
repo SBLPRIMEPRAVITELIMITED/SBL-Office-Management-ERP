@@ -425,7 +425,7 @@ $webSyncKey = WebsiteLeadStore::getApiKey();
 $webSyncSource = WebsiteLeadStore::apiKeySource();
 $webScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $webHost = $_SERVER['HTTP_HOST'] ?? 'snug-blue-gnat-94.hostingersite.com';
-$webEndpointUrl = "{$webScheme}://{$webHost}/api/v1/public/enquiries";
+$webEndpointUrl = "{$webScheme}://{$webHost}/api/webhooks/website-lead";
 $websiteLeadCount = count(array_filter($allLeads, static fn(array $r): bool => str_contains(strtolower((string)($r['source'] ?? '')), 'website')));
 
 $stats = ['new' => 0, 'follow_up' => 0, 'quoted' => 0, 'sent_to_team' => 0];
@@ -575,7 +575,7 @@ require __DIR__ . '/includes/header.php';
           </div>
         </div>
         <div class="mb-2">
-          <strong>Auth Header:</strong> <code>X-Zippy-Api-Key</code> (also accepts <code>X-SBL-Lead-Key</code> or <code>Bearer</code>)
+          <strong>Auth Header:</strong> <code>X-SBL-Webhook-Key</code> (also accepts <code>X-Zippy-Api-Key</code>, <code>X-SBL-Lead-Key</code>, <code>Bearer</code>) · Env: <code>SBL_WEBSITE_WEBHOOK_KEY</code>
           <?php if ($webSyncKey !== '' && $revealedWebsiteKey === ''): ?>
             · Current Key: <code><?= e(WebsiteLeadStore::maskKey($webSyncKey)) ?></code>
           <?php endif; ?>
@@ -613,10 +613,10 @@ curl_setopt_array($ch, [
     CURLOPT_TIMEOUT        =&gt; 6,
     CURLOPT_HTTPHEADER     =&gt; [
         'Content-Type: application/json',
-        'X-Zippy-Api-Key: <?= e($revealedWebsiteKey !== '' ? $revealedWebsiteKey : 'YOUR_WEBSITE_SYNC_KEY') ?>',
+        'X-SBL-Webhook-Key: <?= e($revealedWebsiteKey !== '' ? $revealedWebsiteKey : 'YOUR_SBL_WEBSITE_WEBHOOK_KEY') ?>',
     ],
     CURLOPT_POSTFIELDS =&gt; json_encode([
-        'external_lead_id' =&gt; $leadId ?? '',
+        'website_lead_id'  =&gt; $leadId ?? '',
         'full_name'        =&gt; $fullName,
         'phone'            =&gt; $phone,
         'email'            =&gt; $email ?? '',

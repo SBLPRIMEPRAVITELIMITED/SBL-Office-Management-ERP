@@ -85,9 +85,10 @@ $router->get('/api/manager/dashboard', [ManagerController::class, 'dashboard']);
 
 // Public Website Instant Form & Ads Lead Intake (key-protected server-to-server)
 $router->get('/api/v1/public/enquiries/status', [PublicEnquiriesController::class, 'status']);
+$router->post('/api/webhooks/website-lead', [PublicEnquiriesController::class, 'store']);
+$router->post('/api/webhooks/website', [PublicEnquiriesController::class, 'store']);
 $router->post('/api/v1/public/enquiries', [PublicEnquiriesController::class, 'store']);
 $router->post('/api/v1/public/leads', [PublicEnquiriesController::class, 'store']);
-$router->post('/api/webhooks/website', [PublicEnquiriesController::class, 'store']);
 
 // AMC, Startup Products, Finance & Integrations
 $router->get('/api/existing-clients', [ExistingClientsController::class, 'index']);

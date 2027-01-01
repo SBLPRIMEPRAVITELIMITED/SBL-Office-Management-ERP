@@ -100,6 +100,7 @@ define('WA_TAX_RATE', (float)sbl_env('WA_TAX_RATE', '18'));
 
 // Website Instant Form -> Lead Management Auto-Sync
 define('WEBSITE_LEAD_SOURCE_URL', sbl_env('WEBSITE_LEAD_SOURCE_URL', 'https://happy-paleturquoise-penguin-45.hostingersite.com/'));
-define('WEBSITE_LEAD_API_KEY', sbl_env('WEBSITE_LEAD_API_KEY', sbl_env('ZIPPY_PUBLIC_API_KEY', '')));
+define('SBL_WEBSITE_WEBHOOK_KEY', sbl_env('SBL_WEBSITE_WEBHOOK_KEY', sbl_env('WEBSITE_LEAD_API_KEY', sbl_env('ZIPPY_PUBLIC_API_KEY', ''))));
+define('WEBSITE_LEAD_API_KEY', SBL_WEBSITE_WEBHOOK_KEY);
 
 date_default_timezone_set('Asia/Kolkata');
