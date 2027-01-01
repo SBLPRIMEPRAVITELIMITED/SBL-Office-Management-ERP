@@ -11,6 +11,7 @@ require_once __DIR__ . '/../app/Core/Database.php';
 require_once __DIR__ . '/../app/Core/Response.php';
 require_once __DIR__ . '/../app/Core/Router.php';
 
+require_once __DIR__ . '/../app/Services/WebsiteLeadStore.php';
 require_once __DIR__ . '/../app/Services/WhatsApp/bootstrap.php';
 foreach (glob(__DIR__ . '/../app/Controllers/*.php') ?: [] as $controllerFile) {
     require_once $controllerFile;
@@ -28,6 +29,7 @@ use App\Controllers\ItDevelopersController;
 use App\Controllers\LeadsController;
 use App\Controllers\ManagerController;
 use App\Controllers\MarketingController;
+use App\Controllers\PublicEnquiriesController;
 use App\Controllers\SalesController;
 use App\Controllers\StartupClientMaintenanceController;
 use App\Controllers\StartupProductsController;
@@ -80,6 +82,12 @@ $router->get('/api/sales/pipeline', [SalesController::class, 'pipeline']);
 $router->get('/api/developer/projects', [DeveloperController::class, 'index']);
 $router->get('/api/it-developers/tracks', [ItDevelopersController::class, 'tracks']);
 $router->get('/api/manager/dashboard', [ManagerController::class, 'dashboard']);
+
+// Public Website Instant Form & Ads Lead Intake (key-protected server-to-server)
+$router->get('/api/v1/public/enquiries/status', [PublicEnquiriesController::class, 'status']);
+$router->post('/api/v1/public/enquiries', [PublicEnquiriesController::class, 'store']);
+$router->post('/api/v1/public/leads', [PublicEnquiriesController::class, 'store']);
+$router->post('/api/webhooks/website', [PublicEnquiriesController::class, 'store']);
 
 // AMC, Startup Products, Finance & Integrations
 $router->get('/api/existing-clients', [ExistingClientsController::class, 'index']);

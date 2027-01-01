@@ -1,0 +1,8 @@
+# Protect buffered leads, sync keys, and rate-limit state from direct HTTP access
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

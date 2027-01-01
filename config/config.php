@@ -98,4 +98,8 @@ define('WA_APP_SECRET', sbl_env('WA_APP_SECRET', sbl_env('WHATSAPP_APP_SECRET', 
 define('WA_DEFAULT_RATE_LIMIT', (int)sbl_env('WA_DEFAULT_RATE_LIMIT', '60'));
 define('WA_TAX_RATE', (float)sbl_env('WA_TAX_RATE', '18'));
 
+// Website Instant Form -> Lead Management Auto-Sync
+define('WEBSITE_LEAD_SOURCE_URL', sbl_env('WEBSITE_LEAD_SOURCE_URL', 'https://happy-paleturquoise-penguin-45.hostingersite.com/'));
+define('WEBSITE_LEAD_API_KEY', sbl_env('WEBSITE_LEAD_API_KEY', sbl_env('ZIPPY_PUBLIC_API_KEY', '')));
+
 date_default_timezone_set('Asia/Kolkata');

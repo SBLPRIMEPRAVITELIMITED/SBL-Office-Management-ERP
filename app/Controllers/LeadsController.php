@@ -5,6 +5,7 @@ namespace App\Controllers;
 
 use App\Core\Database;
 use App\Core\Response;
+use App\Services\WebsiteLeadStore;
 
 final class LeadsController
 {
@@ -13,11 +14,8 @@ final class LeadsController
         if (empty($_SESSION['sbl_ceo_user'])) {
             Response::error('Authentication required.', 401);
         }
-        try {
-            $leads = Database::query('SELECT * FROM leads ORDER BY id DESC LIMIT 200');
-        } catch (\Throwable) {
-            $leads = [];
-        }
+        $pdo = Database::connection();
+        $leads = WebsiteLeadStore::mergedLeads($pdo, $_SESSION['sbl_mkt_leads'] ?? [], 'all');
         Response::ok(['leads' => $leads]);
     }
 

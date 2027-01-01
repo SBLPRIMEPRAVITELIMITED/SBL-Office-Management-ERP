@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
+require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
 sbl_require_ceo();
 
 $pageTitle = 'CEO & Founder Dashboard — ' . APP_NAME;
@@ -160,8 +161,7 @@ if (!isset($tabs[$activeTab])) {
 $allCampaigns = sbl_query_all('SELECT * FROM campaigns ORDER BY id DESC LIMIT 200');
 if (empty($allCampaigns)) $allCampaigns = $_SESSION['sbl_mkt_campaigns'];
 
-$allLeads = sbl_query_all('SELECT * FROM leads ORDER BY id DESC LIMIT 300');
-if (empty($allLeads)) $allLeads = $_SESSION['sbl_mkt_leads'];
+$allLeads = \App\Services\WebsiteLeadStore::mergedLeads(sbl_db(), $_SESSION['sbl_mkt_leads'], 'all');
 
 $allProjects = sbl_query_all('SELECT * FROM projects ORDER BY id DESC LIMIT 300');
 if (empty($allProjects)) $allProjects = $_SESSION['sbl_projects'];

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
+require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
 sbl_require_ceo();
 
 $pageTitle = 'Sales Management Portal — ' . APP_NAME;
@@ -111,15 +112,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'status'       => 'ready_to_start',
                         'created_at'   => date('Y-m-d H:i:s'),
                     ]);
-                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
-                        if ((int)($item['id'] ?? 0) === $leadId) {
-                            $item['status']              = 'won';
-                            $item['project_track']       = $trackKey;
-                            $item['assigned_project_id'] = $projId;
-                            break;
+                    $fileFields = [
+                        'status'              => 'won',
+                        'project_track'       => $trackKey,
+                        'assigned_project_id' => $projId,
+                    ];
+                    if (!\App\Services\WebsiteLeadStore::updateFileLead($leadId, $fileFields)) {
+                        foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                            if ((int)($item['id'] ?? 0) === $leadId) {
+                                foreach ($fileFields as $fk => $fv) $item[$fk] = $fv;
+                                break;
+                            }
                         }
+                        unset($item);
                     }
-                    unset($item);
                 }
                 $lastRoutedTrack = $trackKey;
                 $flashMsg = "Project '{$title}' sent to {$tracks[$trackKey]['label']} department!";
@@ -292,13 +298,7 @@ if (empty($allProjects)) {
     $allProjects = $_SESSION['sbl_projects'];
 }
 
-$confirmedSales = sbl_query_all("SELECT * FROM leads WHERE status IN ('confirmed', 'won') ORDER BY id DESC LIMIT 200");
-if (empty($confirmedSales)) {
-    $confirmedSales = array_values(array_filter(
-        $_SESSION['sbl_mkt_leads'],
-        static fn(array $r): bool => in_array((string)($r['status'] ?? ''), ['confirmed', 'won'], true)
-    ));
-}
+$confirmedSales = \App\Services\WebsiteLeadStore::mergedLeads(sbl_db(), $_SESSION['sbl_mkt_leads'], 'confirmed_won');
 
 $amcContracts = sbl_query_all('SELECT * FROM existing_clients ORDER BY id DESC LIMIT 200');
 if (empty($amcContracts)) {

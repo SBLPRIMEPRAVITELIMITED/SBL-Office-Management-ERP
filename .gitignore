@@ -6,6 +6,9 @@ client/dist/
 .env.production
 storage/uploads/*
 !storage/uploads/.gitkeep
+storage/website_leads.json
+storage/website_sync.json
+storage/website_rate_limit.json
 *.log
 .DS_Store
 Thumbs.db

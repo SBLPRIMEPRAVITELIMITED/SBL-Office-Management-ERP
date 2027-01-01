@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
+require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
 sbl_require_ceo();
+
+use App\Services\WebsiteLeadStore;
 
 $pageTitle = 'Lead Management — ' . APP_NAME;
 $activePage = 'telecaller';
@@ -11,6 +14,7 @@ $waActionUrl = '';
 $waActionLabel = '';
 $routedTrack = '';
 $showSalesLink = false;
+$revealedWebsiteKey = '';
 
 // Session fallback lists when MySQL is not connected yet
 $_SESSION['sbl_mkt_leads'] = $_SESSION['sbl_mkt_leads'] ?? [];
@@ -36,7 +40,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = (string)($_POST['action'] ?? '');
         $pdo = sbl_db();
 
-        if ($action === 'add_lead') {
+        if ($action === 'generate_website_sync_key') {
+            $revealedWebsiteKey = WebsiteLeadStore::generateAndSaveKey(WEBSITE_LEAD_SOURCE_URL);
+            $flashMsg = 'Website Instant Form Sync Key generated! Copy it now and paste it into happy-paleturquoise-penguin-45.hostingersite.com/api/submit-lead.php.';
+        } elseif ($action === 'test_website_lead') {
+            $testRes = WebsiteLeadStore::captureLead([
+                'full_name'   => 'Website Test Lead',
+                'phone'       => '9876543210',
+                'email'       => 'test@sblprime.com',
+                'service'     => 'Web Development',
+                'requirement' => 'Sample instant enquiry test from Website Instant Form sync panel.',
+                'source'      => 'website_instant_form',
+            ], (string)($_SERVER['REMOTE_ADDR'] ?? ''), $pdo, true);
+            if ($testRes['ok']) {
+                $flashMsg = 'Test Instant Lead #' . (int)($testRes['lead_id'] ?? 0) . ' captured and displayed in Leads below (' . ($testRes['storage'] ?? 'file') . ' mode)!';
+            } else {
+                $flashType = 'danger';
+                $flashMsg = 'Test failed: ' . ($testRes['error'] ?? 'Unknown error');
+            }
+        } elseif ($action === 'add_lead') {
             $name         = trim((string)($_POST['lead_name'] ?? ''));
             $phone        = trim((string)($_POST['lead_phone'] ?? ''));
             $email        = trim((string)($_POST['lead_email'] ?? ''));
@@ -155,21 +177,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 if (!$updated) {
-                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
-                        if ((int)($item['id'] ?? 0) === $leadId) {
-                            $item['status']        = 'quoted';
-                            $item['call_outcome']  = 'Quotation Sent';
-                            $item['project_track'] = $projectTrack;
-                            $item['service_type']  = $serviceType;
-                            $item['deal_amount']   = $quoteAmount;
-                            $item['advance_paid']  = $advanceReq;
-                            $item['balance_due']   = $balanceDue;
-                            $item['budget']        = $quoteAmount;
-                            $item['notes']         = $notes;
-                            break;
+                    $fileFields = [
+                        'status'        => 'quoted',
+                        'call_outcome'  => 'Quotation Sent',
+                        'project_track' => $projectTrack,
+                        'service_type'  => $serviceType,
+                        'deal_amount'   => $quoteAmount,
+                        'advance_paid'  => $advanceReq,
+                        'balance_due'   => $balanceDue,
+                        'budget'        => $quoteAmount,
+                        'notes'         => $notes,
+                    ];
+                    if (!WebsiteLeadStore::updateFileLead($leadId, $fileFields)) {
+                        foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                            if ((int)($item['id'] ?? 0) === $leadId) {
+                                foreach ($fileFields as $fk => $fv) $item[$fk] = $fv;
+                                break;
+                            }
                         }
+                        unset($item);
                     }
-                    unset($item);
                 }
 
                 $waDigits = preg_replace('/[^0-9]/', '', $leadPhone);
@@ -252,21 +279,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'status'       => 'ready_to_start',
                         'created_at'   => date('Y-m-d H:i:s'),
                     ]);
-                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
-                        if ((int)($item['id'] ?? 0) === $leadId) {
-                            $item['status']              = 'won';
-                            $item['call_outcome']        = 'Quotation OK — Sent to Team';
-                            $item['project_track']       = $projectTrack;
-                            $item['service_type']        = $serviceType;
-                            $item['deal_amount']         = $dealAmount;
-                            $item['advance_paid']        = $advancePaid;
-                            $item['balance_due']         = $balanceDue;
-                            $item['assigned_project_id'] = $projId;
-                            $item['notes']               = $notes;
-                            break;
+                    $fileFields = [
+                        'status'              => 'won',
+                        'call_outcome'        => 'Quotation OK — Sent to Team',
+                        'project_track'       => $projectTrack,
+                        'service_type'        => $serviceType,
+                        'deal_amount'         => $dealAmount,
+                        'advance_paid'        => $advancePaid,
+                        'balance_due'         => $balanceDue,
+                        'assigned_project_id' => $projId,
+                        'notes'               => $notes,
+                    ];
+                    if (!WebsiteLeadStore::updateFileLead($leadId, $fileFields)) {
+                        foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                            if ((int)($item['id'] ?? 0) === $leadId) {
+                                foreach ($fileFields as $fk => $fv) $item[$fk] = $fv;
+                                break;
+                            }
                         }
+                        unset($item);
                     }
-                    unset($item);
                 }
                 $routedTrack = $projectTrack;
                 $flashMsg = "Quotation OK! '{$projectTitle}' sent directly to {$tracks[$projectTrack]['label']} portal!";
@@ -317,21 +349,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 if (!$updated) {
-                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
-                        if ((int)($item['id'] ?? 0) === $leadId) {
-                            $item['status']        = 'confirmed';
-                            $item['call_outcome']  = 'Confirmed Client — Sent to Sales Management';
-                            $item['project_track'] = $projectTrack;
-                            $item['service_type']  = $serviceType;
-                            $item['deal_amount']   = $dealAmount;
-                            $item['advance_paid']  = $advancePaid;
-                            $item['balance_due']   = $balanceDue;
-                            if ($dealAmount > 0) $item['budget'] = $dealAmount;
-                            $item['notes']         = $notes;
-                            break;
+                    $fileFields = [
+                        'status'        => 'confirmed',
+                        'call_outcome'  => 'Confirmed Client — Sent to Sales Management',
+                        'project_track' => $projectTrack,
+                        'service_type'  => $serviceType,
+                        'deal_amount'   => $dealAmount,
+                        'advance_paid'  => $advancePaid,
+                        'balance_due'   => $balanceDue,
+                        'notes'         => $notes,
+                    ];
+                    if ($dealAmount > 0) $fileFields['budget'] = $dealAmount;
+                    if (!WebsiteLeadStore::updateFileLead($leadId, $fileFields)) {
+                        foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                            if ((int)($item['id'] ?? 0) === $leadId) {
+                                foreach ($fileFields as $fk => $fv) $item[$fk] = $fv;
+                                break;
+                            }
                         }
+                        unset($item);
                     }
-                    unset($item);
                 }
                 $showSalesLink = true;
                 $flashMsg = "Confirmed Client! '{$leadName}' ({$tracks[$projectTrack]['short']} · ₹" . number_format($dealAmount, 2) . ") moved straight to Sales Management!";
@@ -360,15 +397,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 if (!$updated) {
-                    foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
-                        if ((int)($item['id'] ?? 0) === $leadId) {
-                            $item['status']       = $newStatus;
-                            $item['follow_up_at'] = $followUpAt ?? '';
-                            $item['notes']        = $notes;
-                            break;
+                    $fileFields = [
+                        'status'       => $newStatus,
+                        'follow_up_at' => $followUpAt ?? '',
+                        'notes'        => $notes,
+                    ];
+                    if (!WebsiteLeadStore::updateFileLead($leadId, $fileFields)) {
+                        foreach ($_SESSION['sbl_mkt_leads'] as &$item) {
+                            if ((int)($item['id'] ?? 0) === $leadId) {
+                                foreach ($fileFields as $fk => $fv) $item[$fk] = $fv;
+                                break;
+                            }
                         }
+                        unset($item);
                     }
-                    unset($item);
                 }
                 $flashMsg = "Lead #{$leadId} updated to '{$statusLabels[$newStatus][0]}'.";
             }
@@ -376,14 +418,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Fetch ONLY our own SBL Product enquiries
-$allLeads = sbl_query_all("SELECT * FROM leads WHERE (lead_scope = 'own_product' OR lead_scope IS NULL) ORDER BY id DESC LIMIT 200");
-if (empty($allLeads)) {
-    $allLeads = array_values(array_filter(
-        $_SESSION['sbl_mkt_leads'],
-        static fn(array $r): bool => ($r['lead_scope'] ?? 'own_product') === 'own_product'
-    ));
-}
+// Fetch all SBL Product enquiries (MySQL OR file-buffered website leads + session fallback)
+$allLeads = WebsiteLeadStore::mergedLeads(sbl_db(), $_SESSION['sbl_mkt_leads'], 'own_product');
+$webSyncCfg = WebsiteLeadStore::syncConfig();
+$webSyncKey = WebsiteLeadStore::getApiKey();
+$webSyncSource = WebsiteLeadStore::apiKeySource();
+$webScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$webHost = $_SERVER['HTTP_HOST'] ?? 'snug-blue-gnat-94.hostingersite.com';
+$webEndpointUrl = "{$webScheme}://{$webHost}/api/v1/public/enquiries";
+$websiteLeadCount = count(array_filter($allLeads, static fn(array $r): bool => str_contains(strtolower((string)($r['source'] ?? '')), 'website')));
 
 $stats = ['new' => 0, 'follow_up' => 0, 'quoted' => 0, 'sent_to_team' => 0];
 foreach ($allLeads as $row) {
@@ -486,6 +529,111 @@ require __DIR__ . '/includes/header.php';
     </div>
   </div>
 </div>
+
+<!-- Website Live Lead Notification Banner (populated by 15s background polling) -->
+<div id="liveWebsiteLeadAlert" class="alert alert-success py-2 px-3 small mb-3 d-none justify-content-between align-items-center gap-2">
+  <span><i class="bi bi-broadcast me-1"></i><strong id="liveWebsiteLeadText">New instant form lead received!</strong></span>
+  <a href="telecaller_portal.php" class="btn btn-success btn-sm py-0 fw-semibold">Refresh Leads</a>
+</div>
+
+<!-- Website Instant Form Auto-Sync Panel -->
+<details class="bg-white border border-success rounded-3 px-3 py-2 mb-4 shadow-sm" <?= $revealedWebsiteKey !== '' ? 'open' : '' ?>>
+  <summary class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1" style="cursor:pointer;list-style:none;">
+    <span class="d-flex align-items-center gap-2 small">
+      <i class="bi bi-globe2 text-success fs-6"></i>
+      <strong>Website Instant Form Auto-Sync</strong>
+      <span class="badge <?= $webSyncKey !== '' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-dark' ?>">
+        <?= $webSyncKey !== '' ? 'Ready · Key ' . strtoupper($webSyncSource) : 'Setup Key Needed' ?>
+      </span>
+      <span class="badge bg-primary-subtle text-primary"><?= $websiteLeadCount ?> Website Lead(s)</span>
+    </span>
+    <span class="small text-secondary">
+      <?= !empty($webSyncCfg['last_received_at']) ? 'Last synced: ' . e((string)$webSyncCfg['last_received_at']) : 'Waiting for first form submission' ?>
+      <i class="bi bi-chevron-down ms-1"></i>
+    </span>
+  </summary>
+
+  <div class="border-top mt-2 pt-3 small">
+    <?php if ($revealedWebsiteKey !== ''): ?>
+      <div class="alert alert-dark py-2 px-3 mb-3">
+        <div class="fw-bold text-warning mb-1"><i class="bi bi-key-fill me-1"></i>Copy Your Website Sync API Key Now (shown once):</div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <code id="webSyncKeyVal" class="text-white user-select-all fs-6"><?= e($revealedWebsiteKey) ?></code>
+          <button type="button" class="btn btn-outline-light btn-sm py-0" onclick="copyTextById('webSyncKeyVal', this)">Copy Key</button>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="mb-2"><strong>Connected Website:</strong> <a href="<?= e(WEBSITE_LEAD_SOURCE_URL) ?>" target="_blank" rel="noopener noreferrer"><?= e(WEBSITE_LEAD_SOURCE_URL) ?></a></div>
+        <div class="mb-2">
+          <strong>ERP Intake Endpoint (POST):</strong>
+          <div class="d-flex align-items-center gap-2 mt-1 p-2 bg-light border rounded-2">
+            <code id="webSyncEndpoint" class="user-select-all text-break flex-grow-1"><?= e($webEndpointUrl) ?></code>
+            <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2" onclick="copyTextById('webSyncEndpoint', this)">Copy</button>
+          </div>
+        </div>
+        <div class="mb-2">
+          <strong>Auth Header:</strong> <code>X-Zippy-Api-Key</code> (also accepts <code>X-SBL-Lead-Key</code> or <code>Bearer</code>)
+          <?php if ($webSyncKey !== '' && $revealedWebsiteKey === ''): ?>
+            · Current Key: <code><?= e(WebsiteLeadStore::maskKey($webSyncKey)) ?></code>
+          <?php endif; ?>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <?php if ($webSyncSource !== 'env'): ?>
+            <form method="post" action="telecaller_portal.php" class="d-inline">
+              <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+              <input type="hidden" name="action" value="generate_website_sync_key">
+              <button type="submit" class="btn btn-dark btn-sm fw-semibold">
+                <i class="bi bi-key me-1"></i><?= $webSyncKey !== '' ? 'Rotate Sync Key' : 'Generate Sync Key' ?>
+              </button>
+            </form>
+          <?php endif; ?>
+          <form method="post" action="telecaller_portal.php" class="d-inline">
+            <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+            <input type="hidden" name="action" value="test_website_lead">
+            <button type="submit" class="btn btn-success btn-sm fw-semibold">
+              <i class="bi bi-lightning-charge me-1"></i> Send Test Instant Lead
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <strong>Paste in Website <code>api/submit-lead.php</code> (after local save):</strong>
+          <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2" onclick="copyTextById('webSyncSnippet', this)">Copy PHP</button>
+        </div>
+        <pre id="webSyncSnippet" class="bg-dark text-light rounded-2 p-2 mb-0" style="font-size:0.7rem;overflow-x:auto;max-height:195px;">$erpSynced = false;
+$ch = curl_init('<?= e($webEndpointUrl) ?>');
+curl_setopt_array($ch, [
+    CURLOPT_POST           =&gt; true,
+    CURLOPT_RETURNTRANSFER =&gt; true,
+    CURLOPT_TIMEOUT        =&gt; 6,
+    CURLOPT_HTTPHEADER     =&gt; [
+        'Content-Type: application/json',
+        'X-Zippy-Api-Key: <?= e($revealedWebsiteKey !== '' ? $revealedWebsiteKey : 'YOUR_WEBSITE_SYNC_KEY') ?>',
+    ],
+    CURLOPT_POSTFIELDS =&gt; json_encode([
+        'external_lead_id' =&gt; $leadId ?? '',
+        'full_name'        =&gt; $fullName,
+        'phone'            =&gt; $phone,
+        'email'            =&gt; $email ?? '',
+        'service'          =&gt; $service,
+        'requirement'      =&gt; $requirement,
+        'source'           =&gt; $source ?? 'website_instant_form',
+        'website'          =&gt; '',
+    ]),
+]);
+$erpResp = curl_exec($ch);
+$erpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+$erpSynced = ($erpCode &gt;= 200 &amp;&amp; $erpCode &lt; 300);</pre>
+      </div>
+    </div>
+  </div>
+</details>
 
 <!-- Add New SBL Product Enquiry -->
 <div class="sbl-panel mb-4 border-primary">
@@ -822,6 +970,36 @@ require __DIR__ . '/includes/header.php';
     document.getElementById('lNotes').value = d.notes || '';
     new bootstrap.Modal(document.getElementById('logModal')).show();
   };
+  window.copyTextById = function (id, btn) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const orig = btn.textContent;
+    navigator.clipboard?.writeText(el.textContent || '').then(() => {
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = orig; }, 1600);
+    }).catch(() => {});
+  };
+
+  // Lightweight live poll so newly submitted website instant form leads alert automatically
+  const initialLeadCount = <?= count($allLeads) ?>;
+  setInterval(async () => {
+    try {
+      const res = await fetch('api/leads', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+      if (!res.ok) return;
+      const json = await res.json();
+      const rows = Array.isArray(json.leads) ? json.leads : [];
+      if (rows.length > initialLeadCount) {
+        const diff = rows.length - initialLeadCount;
+        const bar = document.getElementById('liveWebsiteLeadAlert');
+        const txt = document.getElementById('liveWebsiteLeadText');
+        if (bar && txt) {
+          txt.textContent = diff + ' new lead(s) arrived from website! Click Refresh Leads to view.';
+          bar.classList.remove('d-none');
+          bar.classList.add('d-flex');
+        }
+      }
+    } catch (_) {}
+  }, 15000);
 </script>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

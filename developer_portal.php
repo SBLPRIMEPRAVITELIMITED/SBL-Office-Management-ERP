@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/tracks.php';
+require_once __DIR__ . '/app/Services/WebsiteLeadStore.php';
 sbl_require_ceo();
 
 $tracks = sbl_all_tracks();
@@ -146,10 +147,7 @@ if ($isSingleDept) {
         $allProjects = $_SESSION['sbl_projects'];
     }
 
-    $allLeads = sbl_query_all('SELECT * FROM leads ORDER BY id DESC LIMIT 300');
-    if (empty($allLeads)) {
-        $allLeads = $_SESSION['sbl_mkt_leads'];
-    }
+    $allLeads = \App\Services\WebsiteLeadStore::mergedLeads(sbl_db(), $_SESSION['sbl_mkt_leads'], 'all');
 
     foreach ($allLeads as $ld) {
         if (sbl_resolve_lead_track($ld) === $activeTrack) {

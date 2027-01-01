@@ -68,7 +68,7 @@ function sbl_track_from_service(?string $service): string
     if (preg_match('/\bai\b/', $s) === 1 || str_contains($s, 'agent') || str_contains($s, 'automation') || str_contains($s, 'chatbot') || preg_match('/\bbots?\b/', $s) === 1) {
         return 'ai_agent';
     }
-    if (str_contains($s, 'erp') || str_contains($s, 'software') || str_contains($s, 'custom') || str_contains($s, 'crm') || str_contains($s, 'billing') || str_contains($s, 'inventory')) {
+    if (str_contains($s, 'erp') || str_contains($s, 'software') || str_contains($s, 'custom') || str_contains($s, 'crm') || str_contains($s, 'billing') || str_contains($s, 'inventory') || str_contains($s, 'analytics') || str_contains($s, 'business intelligence') || str_contains($s, 'power bi') || preg_match('/\bbi\b/', $s) === 1) {
         return 'erp';
     }
     if (str_contains($s, 'mobile') || str_contains($s, 'android') || str_contains($s, 'ios') || str_contains($s, 'flutter') || preg_match('/\bapp\b/', $s) === 1) {
